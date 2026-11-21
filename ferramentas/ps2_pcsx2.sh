@@ -27,6 +27,18 @@ limpar() {
 trap limpar EXIT
 trap 'exit 130' INT    # Ctrl+C: sai (o EXIT limpa)
 trap 'exit 143' TERM
+# Config própria do PCSX2 (cópia da ~/.config/PCSX2, que o port do Tekken também
+# usa), com o som em "Null": no Xvfb não há saída de áudio e o PCSX2 abria uma
+# caixa de erro no meio da tela, tapando a imagem do jogo nas capturas.
+CFG="$RAIZ/ELF OU ISO TESTE/pcsx2_config"
+mkdir -p "$CFG/PCSX2/inis"
+for d in "$HOME/.config/PCSX2"/*; do
+    n=$(basename "$d")
+    [ "$n" = inis ] || ln -sfn "$d" "$CFG/PCSX2/$n"
+done
+sed 's/^Backend = Cubeb$/Backend = Null/' "$HOME/.config/PCSX2/inis/PCSX2.ini" \
+    > "$CFG/PCSX2/inis/PCSX2.ini"
+export XDG_CONFIG_HOME="$CFG"
 export QT_QPA_PLATFORM=xcb
 # Vulkan falha no Xvfb; sem ele o PCSX2 usa OpenGL (igual ao script do Tekken)
 export VK_DRIVER_FILES=/nonexistent VK_ICD_FILENAMES=/nonexistent

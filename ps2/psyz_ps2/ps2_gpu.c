@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: MIT
+// Backend PS2 do PsyZ: desenho (etapa 3).
+//
+// Dois caminhos:
+//  - GS (padrão): cada primitiva vai para o gs_render.c (do port do Tekken 3,
+//    testado no console), que desenha na VRAM do PS1 guardada na memória do
+//    GS. O estado E1..E6 do PS1 é remontado a partir dos Draw_Set* do PsyZ.
+//  - software: o rasterizador do próprio PsyZ (sdl3_software.c, sem SDL)
+//    desenha numa VRAM na RAM, mostrada como textura. Correto, mas lento
+//    (~6 quadros/s no título, PCSX2 21/11/2026). Usado se o GS não iniciar ou
+//    com -DPS2_SOFTWARE (compilar com PS2_SOFTWARE=1): é a imagem de referência.
+//
+// Nos dois casos a VRAM na RAM ("sombra") recebe uploads, cópias e
+// preenchimentos (pelo rasterizador): o gs_render monta as texturas de 4/8
+// bits a partir dela e o jogo lê a VRAM de volta (StoreImage) dela, como no
+// Tekken. O que o GS desenha não volta para a sombra.
+//
+// rasterizer.h primeiro: ele inclui o libgpu.h com RECT renomeado para
+// PS1_RECT (como o sdl3_software.c), e o draw.h declara Draw_* com PS1_RECT.
+#include "platform/rasterizer.h" // psyz/src/platform: software_rasterizer
+#include <psyz.h>
+#include <psyz/log.h>
+#include <psyz/video.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "gs_render.h"
+#include "psyz/os.h" // psyz/src/psyz/os.h
+#include "ps2_interno.h"
+
+#define QUADRO_US 16683 // NTSC: 1/59,94 s (relógio, se a tela não iniciar)
+#define R software_rasterizer
+
+static bool iniciado, tela_ok, usa_gs;
+static uint32_t vsync_anterior_us, log_anterior_us;
+static unsigned int vblank_anterior;
+static PsyzVsyncMode vsync_mode = PSYZ_VSYNC_AUTO;
+static PsyzDitherMode dither_mode = PSYZ_DITHER_AUTO;
+static PsyzAspectMode aspect_mode = PSYZ_ASPECT_DISPLAY;
+static PsyzAnchor anchor = PSYZ_ANCHOR_CENTER;
+
+// estado do PS1 no formato dos comandos GP0 E1..E6 (o gs_render usa assim)
+static struct {
+    uint32_t modo;     // E1 (bits 0-13)
+    uint32_t janela;   // E2
+    uint32_t area_ini; // E3: x 0-9, y 10-18
+    uint32_t area_fim; // E4
+    int ox, oy;        // E5 (já com sinal)
+    uint32_t mascara;  // E6: bit 0 grava máscara, bit 1 respeita
+} gp;
+
+// o que o PS1 mostra
+static struct {
+    int x, y, w, h;
+    bool cor24, ligado;
+} disp = {0, 0, 256, 240, false, true};
+
+static struct {
+    unsigned quadros, prims, carrega, le;
+    uint32_t quadro_max_us, desenho_us, tela_us;
+} conta;
+unsigned int g_Ps2QuadrosTotal; // ps2_interno.h
+
+bool InitPlatform(void) {
+    if (iniciado) {
+        return true;
+    }
+    iniciado = true;
+    SoftwareRasterizer_Reset();
+    gp.area_fim = 1023u | (511u << 10);
+    tela_ok = Ps2Tela_Iniciar(SoftwareRasterizer_GetVram()) == 0;
+#ifdef PS2_SOFTWARE
+    usa_gs = false;
+#else
+    usa_gs = tela_ok && g_gsr_ativo;
+#endif
+    vblank_anterior = Ps2Tela_VBlanks();
+    vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();
+    INFOF("ps2: desenho %s, tela %s", usa_gs ? "no GS (gs_render)" : "por software",
+          tela_ok ? "no GS" : "FALHOU (sem imagem)");
+    return true;
+}
+
+// ---- estado ------------------------------------------------------------------
+void Draw_Reset(void) {
+    R.reset();
+    memset(&gp, 0, sizeof(gp));
+    gp.area_fim = 1023u | (511u << 10);
+}
+void Draw_SetTexpageMode(ParamDrawTexpageMode* p) {
+    R.texpage_mode(p);
+    gp.modo = *(u16*)p & 0x3fffu; // mesmo campo que o sdl3_software.c lê
+}
+void Draw_SetTextureWindow(unsigned int mx, unsigned int my, unsigned int ox,
+                           unsigned int oy) {
+    R.texture_window(mx, my, ox, oy);
+    gp.janela = (mx & 31u) | ((my & 31u) << 5) | ((ox & 31u) << 10) | ((oy & 31u) << 15);
+}
+void Draw_SetAreaStart(int x, int y) {
+    R.area_start(x, y);
+    gp.area_ini = ((unsigned)x & 1023u) | (((unsigned)y & 511u) << 10);
+}
+void Draw_SetAreaEnd(int x, int y) {
+    R.area_end(x, y);
+    gp.area_fim = ((unsigned)x & 1023u) | (((unsigned)y & 511u) << 10);
+}
+void Draw_SetOffset(int x, int y) {
+    R.offset(x, y);
+    gp.ox = x;
+    gp.oy = y;
+}
+int Draw_SetHorizontalGrid(unsigned int s, unsigned int t) {
+    return R.horizontal_grid(s, t);
+}
+void Draw_SetMask(int a, int b) {
+    R.mask(a, b);
+    gp.mascara = (a ? 1u : 0u) | (b ? 2u : 0u);
+}
+
+static GsrEstado Estado(void) {
+    GsrEstado e;
+    e.modo = gp.modo;
+    e.janela = gp.janela;
+    e.area_ini = gp.area_ini;
+    e.area_fim = gp.area_fim;
+    e.mascara = gp.mascara;
+    return e;
+}
+
+// ---- transferências (sombra sempre; GS também) --------------------------------
+void Draw_ClearImage(PS1_RECT* r, u_char cr, u_char cg, u_char cb) {
+    // GP0 02: x em múltiplos de 16 e largura arredondada para 16 (como o PS1
+    // e o Tekken); a sombra recebe o mesmo retângulo
+    PS1_RECT a = *r;
+    a.x = (short)(a.x & 0x3f0);
+    a.y = (short)(a.y & 511);
+    a.w = (short)((a.w + 15) & ~15);
+    R.clear_image(&a, cr, cg, cb);
+    if (usa_gs && a.w > 0 && a.h > 0) {
+        uint16_t c = (uint16_t)((cr >> 3) | ((cg >> 3) << 5) | ((cb >> 3) << 10));
+        gsr_preencher((unsigned)a.x, (unsigned)a.y, (unsigned)a.w, (unsigned)a.h, c);
+    }
+}
+void Draw_LoadImage(PS1_RECT* r, u_long* p) {
+    conta.carrega++;
+    R.load_image(r, p);
+    if (usa_gs && r->w > 0 && r->h > 0) {
+        gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)r->x & 1023u,
+                   (unsigned)r->y & 511u, (unsigned)r->w, (unsigned)r->h);
+    }
+}
+void Draw_StoreImage(PS1_RECT* r, u_long* p) {
+    conta.le++;
+    R.store_image(r, p); // da sombra: o que o GS desenhou não volta
+}
+void Draw_MoveImage(PS1_RECT* r, unsigned int x, unsigned int y) {
+    R.move_image(r, x, y);
+    if (usa_gs && r->w > 0 && r->h > 0) {
+        gsr_copiar((unsigned)r->x & 1023u, (unsigned)r->y & 511u, x & 1023u,
+                   y & 511u, (unsigned)r->w, (unsigned)r->h);
+    }
+}
+void Draw_ResetBuffer(void) { R.reset_buffer(); }
+void Draw_FlushBuffer(void) {
+    R.flush_buffer();
+    if (usa_gs) {
+        gsr_flush();
+    }
+}
+int Draw_ExequeSync(void) { return R.exeque_sync(); }
+
+// ---- primitivas no GS --------------------------------------------------------
+static inline int S11(uint32_t n) { return (int)((int32_t)(n << 21) >> 21); }
+
+static GsrVertice Vertice(uint32_t pos, uint32_t cor, uint32_t uv) {
+    GsrVertice v;
+    v.x = S11(pos) + gp.ox;
+    v.y = S11(pos >> 16) + gp.oy;
+    v.u = (int)(uv & 255u);
+    v.v = (int)((uv >> 8) & 255u);
+    v.r = (int)(cor & 255u);
+    v.g = (int)((cor >> 8) & 255u);
+    v.b = (int)((cor >> 16) & 255u);
+    return v;
+}
+
+// Mesmo tamanho de pacote que o sdl3_software.c/PSP devolvem
+static int PrimGs(const uint32_t* pk, int max_len) {
+    uint32_t op = pk[0] >> 24;
+    if (op >= 0x20 && op <= 0x3f) { // polígono
+        int n = (op & 8u) ? 4 : 3, tex = (op & 4u) ? 1 : 0, gour = (op & 16u) ? 1 : 0;
+        int tam = 1 + n * (1 + tex) + (n - 1) * gour;
+        if (max_len < tam) {
+            return max_len;
+        }
+        uint32_t clut = 0;
+        if (tex) {
+            clut = pk[2] >> 16;
+            // a página de textura vem no 2º vértice (como no Tekken/PS1)
+            gp.modo = (gp.modo & ~0x9ffu) | ((pk[gour ? 5 : 4] >> 16) & 0x9ffu);
+        }
+        GsrEstado e = Estado();
+        gsr_poligono_pk(&e, pk, op, clut, gp.ox, gp.oy);
+        return tam;
+    }
+    if (op >= 0x60 && op <= 0x7f) { // retângulo
+        int tex = (op & 4u) ? 1 : 0, var = ((op >> 3) & 3u) == 0;
+        int tam = 2 + tex + var;
+        if (max_len < tam) {
+            return max_len;
+        }
+        uint32_t uv = tex ? pk[2] : 0, clut = uv >> 16;
+        int w, h;
+        switch ((op >> 3) & 3u) {
+        case 0:
+            w = (int)(pk[2 + tex] & 1023u);
+            h = (int)((pk[2 + tex] >> 16) & 511u);
+            break;
+        case 1: w = h = 1; break;
+        case 2: w = h = 8; break;
+        default: w = h = 16; break;
+        }
+        GsrVertice a = Vertice(pk[1], pk[0], uv);
+        GsrEstado e = Estado();
+        gsr_sprite(&e, &a, w, h, op, clut);
+        return tam;
+    }
+    if (op >= 0x40 && op <= 0x5f) { // linha / polilinha
+        int gour = (op & 16u) ? 1 : 0, poli = (op & 8u) ? 1 : 0;
+        int passo = gour ? 2 : 1;
+        // [cor] xy0 ([cor] xy1)... ; polilinha termina em 0x5xxx5xxx
+        int i = 1;
+        uint32_t cor = pk[0];
+        if (i >= max_len) {
+            return max_len;
+        }
+        GsrVertice a = Vertice(pk[i++], cor, 0);
+        GsrEstado e = Estado();
+        int seg = 0;
+        while (i + passo - 1 < max_len) {
+            if (poli && seg >= 1 && (pk[i] & 0xF000F000u) == 0x50005000u) {
+                i++; // terminadora
+                break;
+            }
+            uint32_t c2 = gour ? pk[i++] : pk[0];
+            GsrVertice b = Vertice(pk[i++], c2, 0);
+            gsr_linha(&e, &a, &b, op);
+            a = b;
+            seg++;
+            if (!poli) {
+                break;
+            }
+        }
+        return i < max_len ? i : max_len;
+    }
+    LOG_ONCE("comando GP0 %02X fora do esperado", (unsigned)op);
+    return 1;
+}
+
+int Draw_PushPrim(u_long* packets, int max_len) {
+    if (!iniciado) {
+        InitPlatform();
+    }
+    uint32_t t0 = Psyz_OsNowUs();
+    int n = usa_gs ? PrimGs((const uint32_t*)packets, max_len)
+                   : R.push_prim(packets, max_len);
+    conta.desenho_us += Psyz_OsNowUs() - t0;
+    conta.prims++;
+    return n;
+}
+
+// ---- área mostrada -----------------------------------------------------------
+void Draw_DisplayEnable(unsigned int on) { disp.ligado = on != 0; }
+void Draw_DisplayArea(unsigned int x, unsigned int y) {
+    disp.x = (int)x;
+    disp.y = (int)y;
+}
+void Draw_DisplayHorizontalRange(unsigned int a, unsigned int b) { (void)a; (void)b; }
+void Draw_DisplayVerticalRange(unsigned int a, unsigned int b) { (void)a; (void)b; }
+void Draw_SetDisplayMode(DisplayMode* m) {
+    static const int larguras[4] = {256, 320, 512, 640};
+    disp.w = m->horizontal_resolution_384 ? 384 : larguras[m->horizontal_resolution];
+    disp.h = m->vertical_resolution ? 480 : 240;
+    disp.cor24 = m->rgb24 != 0;
+}
+void Draw_PutDispEnv(DISPENV* d) { (void)d; } // chega por DisplayArea/Mode
+
+// ---- VSync -----------------------------------------------------------------
+static void LogQuadro(uint32_t agora) {
+    if (agora - log_anterior_us < 2000000) {
+        return;
+    }
+    uint32_t dt = agora - log_anterior_us;
+    unsigned q = conta.quadros ? conta.quadros : 1;
+    INFOF("quadro: total=%u em2s=%u (%u.%u/s) max=%uus desenho=%uus/q tela=%uus/q "
+          "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s",
+          g_Ps2QuadrosTotal, conta.quadros,
+          (unsigned)((conta.quadros * 1000000ull) / dt),
+          (unsigned)(((conta.quadros * 10000000ull) / dt) % 10),
+          (unsigned)conta.quadro_max_us, (unsigned)(conta.desenho_us / q),
+          (unsigned)(conta.tela_us / q), conta.prims / q, conta.carrega, conta.le,
+          disp.x, disp.y, disp.w, disp.h, disp.cor24 ? " 24b" : "");
+    memset(&conta, 0, sizeof(conta));
+    log_anterior_us = agora;
+}
+
+static void Mostrar(void) {
+    uint32_t t0 = Psyz_OsNowUs();
+    if (!tela_ok) {
+        return;
+    }
+    if (!disp.ligado) {
+        Ps2Tela_Mostrar(NULL, 0, 0, 0, 0, 0); // tela preta
+    } else if (usa_gs && !disp.cor24) {
+        Ps2Tela_MostrarGs(disp.x, disp.y, disp.w, disp.h); // direto da VRAM no GS
+    } else {
+        // software, ou 24 bits (vídeos: os quadros chegam por LoadImage na sombra)
+        Ps2Tela_Mostrar(SoftwareRasterizer_GetVram(), disp.x, disp.y, disp.w,
+                        disp.h, disp.cor24);
+    }
+    conta.tela_us += Psyz_OsNowUs() - t0;
+}
+
+int Psyz_VideoVSync(int mode) {
+    if (!iniciado) {
+        InitPlatform();
+    }
+    uint32_t agora = Psyz_OsNowUs();
+    if (mode < 0) {
+        return (int)(tela_ok ? Ps2Tela_VBlanks() : g_Ps2QuadrosTotal);
+    }
+    int linhas = (int)(((agora - vsync_anterior_us) >> 6) & 0xFFFF); // ~64 us/linha
+    if (mode == 1) {
+        return linhas;
+    }
+    int n = mode > 1 ? mode : 1;
+    uint32_t gasto = agora - vsync_anterior_us;
+    if (gasto > conta.quadro_max_us) {
+        conta.quadro_max_us = gasto;
+    }
+    Mostrar();
+    if (vsync_mode != PSYZ_VSYNC_LIMITLESS) {
+        if (tela_ok) {
+            // VBlank de verdade: até n VBlanks desde o VSync anterior; se já
+            // passou (quadro atrasado), não espera
+            unsigned alvo = vblank_anterior + (unsigned)n;
+            while ((int)(Ps2Tela_VBlanks() - alvo) < 0) {
+            }
+            vblank_anterior = Ps2Tela_VBlanks();
+        } else {
+            uint32_t alvo = vsync_anterior_us + (uint32_t)n * QUADRO_US;
+            while ((int32_t)(Psyz_OsNowUs() - alvo) < 0) {
+            }
+        }
+    }
+    vsync_anterior_us = Psyz_OsNowUs();
+    conta.quadros++;
+    g_Ps2QuadrosTotal++;
+    LogQuadro(vsync_anterior_us);
+    return linhas;
+}
+
+int Psyz_VideoSetVsyncMode(PsyzVsyncMode m) { vsync_mode = m; return 0; }
+PsyzVsyncMode Psyz_VideoGetVsyncMode(void) { return vsync_mode; }
+int Psyz_VideoSetDitheringMode(PsyzDitherMode m) { dither_mode = m; return 0; }
+PsyzDitherMode Psyz_VideoGetDitheringMode(void) { return dither_mode; }
+int Psyz_VideoSetAspectMode(PsyzAspectMode m) { aspect_mode = m; return 0; }
+PsyzAspectMode Psyz_VideoGetAspectMode(void) { return aspect_mode; }
+PsyzSize Psyz_VideoGetDisplaySize(void) { return (PsyzSize){640, 448}; }
+int Psyz_VideoSimulateDisplay(PsyzSize s) { return (s.w == 0 && s.h == 0) ? 0 : -1; }
+int Psyz_VideoSetResolution(PsyzSize s) { (void)s; return -1; }
+int Psyz_VideoSetAnchor(PsyzAnchor a) { anchor = a; return 0; }
+PsyzAnchor Psyz_VideoGetAnchor(void) { return anchor; }
+PsyzRect Psyz_VideoGetDrawArea(void) { return (PsyzRect){0, 0, 640, 448}; }
+int Psyz_VideoSetInternalResolution(unsigned m) { return m <= 1 ? 0 : -1; }
+unsigned Psyz_VideoGetInternalResolution(void) { return 1; }
+
+int Psyz_VideoStats(PsyzVideoStats* s) {
+    if (!s) {
+        return -1;
+    }
+    memset(s, 0, sizeof(*s));
+    s->target_frame_time_us = QUADRO_US;
+    s->total_frames = g_Ps2QuadrosTotal;
+    s->using_driver_vsync = tela_ok;
+    return 0;
+}
+
+unsigned char* Psyz_VideoAllocCapturedFrame(int* w, int* h) {
+    (void)w; (void)h;
+    return NULL;
+}
+unsigned char* Psyz_VideoAllocVramDump(int* w, int* h) {
+    (void)w; (void)h;
+    return NULL;
+}

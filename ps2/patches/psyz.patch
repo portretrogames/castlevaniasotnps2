@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..69b11c3 100644
+index f218b34..14cee3b 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -11,7 +11,7 @@ index f218b34..69b11c3 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,18 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,21 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -23,14 +23,17 @@ index f218b34..69b11c3 100644
 +    endif()
 +    list(APPEND PSYZ_SOURCES src/platform/plat_unix.c)
 +    list(APPEND PSYZ_SOURCES src/psyz/psyz_spu.c)
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu_nulo.c)
++    # desenho: rasterizador por software do PsyZ (sem SDL) + tela pelo GS
++    list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
 +    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
++    list(APPEND PSYZ_LIBS gskit dmakit)
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +338,7 @@ else()
+@@ -326,7 +341,7 @@ else()
      endif()
  endif()
  
@@ -39,7 +42,7 @@ index f218b34..69b11c3 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +353,19 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +356,22 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -48,11 +51,14 @@ index f218b34..69b11c3 100644
 +    # ps2_os.c inclui o <kernel.h> do ps2sdk, que tem o mesmo nome do
 +    # <kernel.h> do PS1 no PsyZ: alvo separado, com o ps2sdk antes.
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c)
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c)
 +    # como opção (não include_directories): o CMake descarta diretórios que
 +    # considera "implícitos" do compilador, e o ps2sdk entra nessa lista
 +    target_compile_options(psyz_ps2_os BEFORE PRIVATE
-+        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include")
++        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include"
++        "-I$ENV{PS2DEV}/gsKit/include")
 +    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 +    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)
 +    target_link_libraries(psyz PUBLIC ${PSYZ_LIBS})

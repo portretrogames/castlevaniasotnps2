@@ -40,7 +40,7 @@ int main(int argc, char* argv[]) {
     SifInitRpc(0);
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
     PastaDoElf(elf, pasta, sizeof(pasta));
-    printf("ps2: Castlevania SOTN port (Retrogames), etapa 2 (sem tela)\n");
+    printf("ps2: Castlevania SOTN port (Retrogames)\n");
     printf("ps2: ELF em '%s', pasta '%s'\n", elf, pasta);
     int mudou = pasta[0] && chdir(pasta) == 0;
     if (pasta[0] && !mudou) {
@@ -65,6 +65,11 @@ int main(int argc, char* argv[]) {
     args[n++] = "sotn";
     args[n++] = "--disk";
     args[n++] = "disks/sotn.us.cue";
+#ifdef PS2_ESTAGIO
+    // teste: entra direto numa área (opção --stage da versão PC), ex. nz0
+    args[n++] = "--stage";
+    args[n++] = PS2_ESTAGIO;
+#endif
     for (int i = 1; i < argc && n < 15; i++) {
         args[n++] = argv[i];
     }

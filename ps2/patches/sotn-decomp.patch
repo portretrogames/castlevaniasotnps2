@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..4fc1d5f 100644
+index f783c2b..fd49506 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -24,7 +24,7 @@ index f783c2b..4fc1d5f 100644
      if(ENABLE_ASAN)
          set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
          set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address")
-@@ -79,6 +83,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+@@ -79,6 +83,20 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
      set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Werror=builtin-declaration-mismatch")
  endif()
  
@@ -35,12 +35,17 @@ index f783c2b..4fc1d5f 100644
 +    add_compile_options(-Wno-error=stringop-overflow -Wno-error=stringop-overread)
 +    # o jogo tem um g_Timer (src/pc/stubs.c) e a libkernel do ps2sdk também
 +    add_compile_definitions(g_Timer=g_SotnTimer)
++    # flags extras do port (ferramentas/ps2_compilar.sh): relidas a cada
++    # configuração, ao contrário do CFLAGS do ambiente
++    set(PS2_CFLAGS_EXTRA "" CACHE STRING "flags extras do port PS2")
++    separate_arguments(_ps2_extra UNIX_COMMAND "${PS2_CFLAGS_EXTRA}")
++    add_compile_options(${_ps2_extra})
 +endif()
 +
  if(MSVC)
      add_compile_options(/J) # Treat char as unsigned
  else()
-@@ -2410,7 +2423,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+@@ -2410,7 +2428,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
      HARD_LINK
      _internal_version_us
      __psyz
@@ -49,7 +54,7 @@ index f783c2b..4fc1d5f 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,7 +2435,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,7 +2440,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -58,7 +63,7 @@ index f783c2b..4fc1d5f 100644
      target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
  endif()
  
-@@ -2452,7 +2465,7 @@ function(add_overlay name)
+@@ -2452,7 +2470,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  

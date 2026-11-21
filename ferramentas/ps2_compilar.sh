@@ -4,6 +4,8 @@
 # Uso:
 #   bash ferramentas/ps2_compilar.sh            # compila
 #   AUTO_START=1 bash ferramentas/ps2_compilar.sh   # "aperta" START sozinho (teste)
+#   ESTAGIO=nz0 bash ferramentas/ps2_compilar.sh    # entra direto numa área (teste)
+#   PS2_SOFTWARE=1 bash ferramentas/ps2_compilar.sh # desenho por software (referência)
 # Antes, uma vez: bash ferramentas/pc_compilar.sh console (extrai o disco e os assets).
 #
 # Saída: Codigo/ps2/teste/sotn.elf, com data/ e disks/ ao lado (links), pronto
@@ -38,21 +40,28 @@ cd "$DECOMP"
 aplicar "$DECOMP" "$AQUI/ps2/patches/sotn-decomp.patch"
 aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 
-# -O2 no código de PS1: o jogo escreve além de campos de struct de propósito e
-# faz type punning. -fno-strict-aliasing/-fwrapv evitam que o gcc "otimize"
-# supondo C bem comportado; os avisos de stringop deixam de ser erro (no PC, sem
-# otimização, eles nem aparecem).
-CFLAGS_PS2="-fno-strict-aliasing -fwrapv" # stringop: ver o CMakeLists (patch)
+# -O2 no código de PS1: o jogo escreve além de campos de struct e de vetores
+# de propósito e faz type punning. -fno-strict-aliasing/-fwrapv e
+# -fno-aggressive-loop-optimizations evitam que o gcc "otimize" supondo C bem
+# comportado (ele avisou que cortaria laços em save_mgr.h, e_lava.c,
+# giantbro_helpers_2.h). Os avisos de stringop deixam de ser erro no CMakeLists.
+CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
-# por CFLAGS (soma aos flags do ps2dev.cmake; -DCMAKE_C_FLAGS os substituiria).
-# O CMake só lê CFLAGS na 1ª configuração: uma pasta de build por variante.
+[ "${PS2_SOFTWARE:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SOFTWARE"
+[ -n "${ESTAGIO:-}" ] && CFLAGS_PS2+=" -DPS2_ESTAGIO=\\\"$ESTAGIO\\\""
+# Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
+# cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
+# Uma pasta de build por variante, para trocar de variante sem recompilar tudo.
 B=build/ps2
 [ "${AUTO_START:-0}" = 1 ] && B=build/ps2_auto
+[ "${PS2_SOFTWARE:-0}" = 1 ] && B="${B}_sw"
+[ -n "${ESTAGIO:-}" ] && B="${B}_$ESTAGIO"
 
-CFLAGS="$CFLAGS_PS2" cmake -B "$B" -G Ninja \
+cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \
-    -DENABLE_ASAN=OFF
+    -DENABLE_ASAN=OFF \
+    -DPS2_CFLAGS_EXTRA="$CFLAGS_PS2"
 cmake --build "$B" -j"$(nproc)" -- -k 0
 
 # pasta de teste: o ELF e links para os dados (nada do jogo é copiado)

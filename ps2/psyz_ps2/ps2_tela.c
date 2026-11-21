@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+// Tela do PS2 (lado ps2sdk: gsKit/dmaKit, interrupção de VBlank).
+// Compilado no alvo psyz_ps2_os (includes do ps2sdk antes; ver ps2_os.c).
+//
+// Inicialização igual à do port do Tekken 3 (testada no console): NTSC
+// entrelaçado 640x448 em FIELD, um buffer só e sem limpar a tela antes de
+// desenhar — limpar fazia a TV mostrar faixas pretas no Tekken. Reserva na
+// memória do GS a VRAM do PS1 (1 MB) e o cache de texturas do gs_render.c.
+// Mostrar: direto da VRAM no GS (gsr_exibir) ou, no desenho por software e
+// nos vídeos de 24 bits, como textura CT16 enviada da RAM.
+#include <kernel.h>
+#include <dmaKit.h>
+#include <gsKit.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "gs_render.h"
+#include "ps2_interno.h"
+
+#define TELA_W 640
+#define TELA_H 448
+#define TEX_W_MAX 640 // maior largura do PS1 (modo 640)
+#define TEX_H_MAX 512 // 480 linhas (entrelaçado) arredondado
+
+static GSGLOBAL* gs;
+static GSTEXTURE tex;
+static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
+static volatile unsigned int vblanks;
+
+static int AoVBlank(int causa) {
+    (void)causa;
+    vblanks++;
+    ExitHandler();
+    return -1;
+}
+
+unsigned int Ps2Tela_VBlanks(void) { return vblanks; }
+
+int Ps2Tela_Iniciar(const unsigned short* sombra) {
+    if (dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
+                    D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1u << DMA_CHANNEL_GIF) < 0 ||
+        dmaKit_chan_init(DMA_CHANNEL_GIF) < 0) {
+        printf("ps2: tela: falha no DMA do GS\n");
+        return -1;
+    }
+    gs = gsKit_init_global();
+    if (!gs) {
+        printf("ps2: tela: falha no gsKit\n");
+        return -1;
+    }
+    gs->Mode = GS_MODE_NTSC;
+    gs->Interlace = GS_INTERLACED;
+    gs->Field = GS_FIELD;
+    gs->Width = TELA_W;
+    gs->Height = TELA_H;
+    gs->PSM = GS_PSM_CT32;
+    gs->DoubleBuffering = GS_SETTING_OFF;
+    gs->ZBuffering = GS_SETTING_OFF;
+    gsKit_init_screen(gs);
+    gsKit_mode_switch(gs, GS_ONESHOT);
+
+    memset(&tex, 0, sizeof(tex));
+    tex.PSM = GS_PSM_CT16;
+    tex.Filter = GS_FILTER_NEAREST;
+    tex.Mem = (u32*)imagem;
+    tex.Vram = gsKit_vram_alloc(gs, gsKit_texture_size(TEX_W_MAX, TEX_H_MAX, GS_PSM_CT16),
+                                GSKIT_ALLOC_USERBUFFER);
+    if (tex.Vram == GSKIT_ALLOC_ERROR) {
+        printf("ps2: tela: memória do GS insuficiente para a textura\n");
+        return -1;
+    }
+    // VRAM do PS1 (1 MB, alinhada a página de 8 KB) + cache de texturas de
+    // 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken (video_gs.c)
+    uint32_t a = gsKit_vram_alloc(gs, 1024u * 1024u + 8192u, GSKIT_ALLOC_USERBUFFER);
+    if (a == GSKIT_ALLOC_ERROR) {
+        printf("ps2: tela: sem memória do GS para a VRAM do PS1 (desenho por software)\n");
+    } else {
+        uint32_t vram_ini = (a + 8191u) & ~8191u, cache_ini = 0;
+        unsigned fatias = 0;
+        while (fatias < 40u && gs->CurrentPointer + 65536u <= 4u * 1024u * 1024u) {
+            uint32_t f = gsKit_vram_alloc(gs, 65536u, GSKIT_ALLOC_USERBUFFER);
+            if (f == GSKIT_ALLOC_ERROR) {
+                break;
+            }
+            if (!fatias) {
+                cache_ini = f;
+            }
+            fatias++;
+        }
+        if (fatias >= 8u) {
+            gsr_definir_sombra(sombra);
+            gsr_init(vram_ini, cache_ini, fatias);
+        } else {
+            printf("ps2: tela: cache de texturas pequeno demais (%u), desenho por software\n",
+                   fatias);
+        }
+    }
+    if (AddIntcHandler(INTC_VBLANK_S, AoVBlank, 0) >= 0) {
+        EnableIntc(INTC_VBLANK_S);
+    }
+    gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
+    gsKit_queue_exec(gs);
+    printf("ps2: tela: GS %dx%d NTSC entrelaçado, textura CT16\n", TELA_W, TELA_H);
+    return 0;
+}
+
+// Copia o retângulo da VRAM (dá a volta em 1024x512 como no PS1) para a
+// imagem contígua. 24 bits: cada linha tem w*3 bytes a partir de x*2; vira
+// 15 bits (perde 3 bits por cor; serve para os vídeos até a etapa de vídeo).
+static void Copiar(const u16* vram, int x, int y, int w, int h, int cor24) {
+    for (int j = 0; j < h; j++) {
+        const u16* linha = vram + ((y + j) & 511) * 1024;
+        u16* dst = imagem + j * w;
+        if (!cor24) {
+            if (x + w <= 1024) {
+                memcpy(dst, linha + x, (size_t)w * 2);
+            } else {
+                for (int i = 0; i < w; i++) {
+                    dst[i] = linha[(x + i) & 1023];
+                }
+            }
+        } else {
+            const u8* b = (const u8*)linha;
+            for (int i = 0; i < w; i++) {
+                unsigned o = ((unsigned)x * 2 + (unsigned)i * 3) & 2047;
+                unsigned r = b[o], g = b[(o + 1) & 2047], bl = b[(o + 2) & 2047];
+                dst[i] = (u16)((r >> 3) | ((g >> 3) << 5) | ((bl >> 3) << 10));
+            }
+        }
+    }
+}
+
+void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int cor24) {
+    if (!gs) {
+        return;
+    }
+    if (g_gsr_ativo) {
+        gsr_flush(); // o que o gs_render tem na fila vai antes do gsKit
+        dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    }
+    if (!vram || w <= 0 || h <= 0) {
+        gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
+        gsKit_queue_exec(gs);
+        gsr_estado_perdido();
+        return;
+    }
+    if (w > TEX_W_MAX) {
+        w = TEX_W_MAX;
+    }
+    if (h > TEX_H_MAX) {
+        h = TEX_H_MAX;
+    }
+    Copiar(vram, x, y, w, h, cor24);
+    tex.Width = (u32)w;
+    tex.Height = (u32)h;
+    tex.TBW = (u32)((w + 63) / 64);
+    FlushCache(0); // a imagem sai da RAM por DMA
+    gsKit_texture_upload(gs, &tex);
+    // amostra no centro de cada pixel (igual ao Tekken: meio texel de ajuste)
+    float mu = 0.5f * (float)w / (float)TELA_W;
+    float mv = 0.5f * (float)h / (float)TELA_H;
+    gsKit_prim_sprite_texture(gs, &tex, 0.0f, 0.0f, mu, mv, (float)TELA_W,
+                              (float)TELA_H, (float)w + mu, (float)h + mv, 0,
+                              GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
+    gsKit_queue_exec(gs);
+    dmaKit_wait_fast();
+    gsr_estado_perdido(); // o gsKit mexeu nos registradores do GS
+}
+
+// Desenho no GS: copia a área mostrada da VRAM do PS1 (na memória do GS) para
+// a tela, sem passar pela RAM.
+void Ps2Tela_MostrarGs(int x, int y, int w, int h) {
+    if (!gs || !g_gsr_ativo) {
+        return;
+    }
+    gsr_exibir(gs->ScreenBuffer[0], TELA_W / 64u, gs->PSM, TELA_W, (unsigned)gs->Height,
+               (unsigned)x, (unsigned)y, (unsigned)w, (unsigned)h);
+}

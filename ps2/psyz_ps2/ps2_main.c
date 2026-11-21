@@ -12,9 +12,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include "ps2_interno.h"
 
 int Main(int argc, char* argv[]); // src/pc/main.c
-extern char g_Ps2CaminhoElf[256]; // ps2_modulos.c: reler overlays do ELF
 
 // pasta do ELF a partir do argv[0]: "host:/x/sotn.elf" -> "host:/x"
 static void PastaDoElf(const char* elf, char* pasta, size_t tam) {
@@ -39,12 +39,25 @@ int main(int argc, char* argv[]) {
     static char pasta[256];
     SifInitRpc(0);
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
-    strncpy(g_Ps2CaminhoElf, elf, sizeof(g_Ps2CaminhoElf) - 1);
     PastaDoElf(elf, pasta, sizeof(pasta));
     printf("ps2: Castlevania SOTN port (Retrogames), etapa 2 (sem tela)\n");
-    printf("ps2: ELF em '%s', pasta '%s'\n", argc > 0 ? argv[0] : "?", pasta);
-    if (pasta[0] && chdir(pasta) != 0) {
+    printf("ps2: ELF em '%s', pasta '%s'\n", elf, pasta);
+    int mudou = pasta[0] && chdir(pasta) == 0;
+    if (pasta[0] && !mudou) {
         printf("ps2: chdir('%s') falhou\n", pasta);
+    }
+    // Caminho do ELF para reler os overlays. Com dispositivo ("host:", "mass:")
+    // ou absoluto, vale de qualquer pasta; relativo ("teste/sotn.elf"), depois
+    // do chdir para "teste" só o nome do arquivo continua certo.
+    const char* guardar = elf;
+    if (mudou && !strchr(elf, ':') && elf[0] != '/') {
+        const char* barra = strrchr(elf, '/');
+        guardar = barra ? barra + 1 : elf;
+    }
+    if (strlen(guardar) >= sizeof(g_Ps2CaminhoElf)) {
+        printf("ps2: caminho do ELF longo demais, overlays não serão relidos\n");
+    } else {
+        strcpy(g_Ps2CaminhoElf, guardar);
     }
     // argumentos do jogo (src/pc/main.c): o disco sempre; o resto, se vier
     static char* args[16];

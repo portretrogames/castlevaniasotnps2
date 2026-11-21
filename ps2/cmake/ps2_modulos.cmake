@@ -75,7 +75,11 @@ function(_psyz_ps2_tabela target)
     if(_n EQUAL 0)
         set(_c "#include \"ps2_modulos.h\"\nconst Ps2Modulo g_Ps2Modulos[1];\nconst int g_Ps2ModulosQtd = 0;\n")
     endif()
-    file(WRITE "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c" "${_c}")
+    # grava num rascunho e copia só se mudou: regravar sempre faria religar o
+    # ELF inteiro a cada configuração do CMake
+    file(WRITE "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c.novo" "${_c}")
+    configure_file("${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c.novo"
+        "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c" COPYONLY)
     target_sources(${target} PRIVATE "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c")
     message(STATUS "PS2: ${_n} overlays ligados no ELF")
 endfunction()

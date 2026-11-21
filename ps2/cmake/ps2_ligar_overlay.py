@@ -52,14 +52,19 @@ def main():
           "--keep-global-symbol=psyz_module_stop", r, loc])
 
     t = tamanhos(readelf, loc)
+    # o ps2dev.cmake compila com -G0: nada deve ir para .sdata/.sbss (dados
+    # endereçados pelo $gp, que este script não renomeia nem reinicia)
+    for sec in (".sdata", ".sbss", ".scommon"):
+        if t.get(sec):
+            sys.exit("%s: overlay com %s (%d bytes): compile com -G0" % (nome, sec, t[sec]))
     ren = base + "_ren.o"
     cmd = [objcopy,
            "--redefine-sym", "psyz_module_start=psyz_mod_%s_start" % nome,
            "--redefine-sym", "psyz_module_stop=psyz_mod_%s_stop" % nome]
     simb = []
     for sec, tipo in ((".data", "dados"), (".bss", "bss")):
-        if sec not in t:
-            continue  # sem .data/.bss: a tabela fica com NULL (símbolo fraco)
+        if not t.get(sec):
+            continue  # sem .data/.bss (ou vazio): a tabela fica com NULL (símbolo fraco)
         novo = "%s.m%s_%s" % (sec, sec[1:], nome)
         cmd += ["--rename-section", "%s=%s" % (sec, novo)]
         simb += ["--add-symbol", "__ps2mod_%s_%s_ini=%s:0,global" % (nome, tipo, novo)]

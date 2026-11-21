@@ -20,6 +20,7 @@
 #include <string.h>
 #include "draw.h"     // psyz/src/draw.h
 #include "psyz/os.h"  // psyz/src/psyz/os.h
+#include "ps2_interno.h"
 
 #define VRAM_W 1024
 #define VRAM_H 512
@@ -40,7 +41,7 @@ static struct {
     unsigned quadros, prims, palavras, carrega, le, copia, limpa, desconhecidas;
     uint32_t quadro_max_us;
 } conta;
-unsigned int g_Ps2QuadrosTotal; // lido pelo controle automático (ps2_controle.c)
+unsigned int g_Ps2QuadrosTotal; // ps2_interno.h (controle automático em ps2_resto.c)
 
 bool InitPlatform(void) {
     if (iniciado) {
@@ -84,7 +85,13 @@ void Draw_MoveImage(RECT* r, unsigned int x, unsigned int y) {
     static u16 linha[VRAM_W];
     conta.copia++;
     int w = r->w > VRAM_W ? VRAM_W : r->w;
-    for (int j = 0; j < r->h; j++) {
+    int h = r->h > VRAM_H ? VRAM_H : r->h;
+    // destino abaixo da origem e sobreposto: copia de baixo para cima, senão
+    // as primeiras linhas copiadas apagam origem que ainda vai ser lida
+    int desce = (int)((y - (unsigned)r->y) & (VRAM_H - 1));
+    int de_baixo = desce > 0 && desce < h;
+    for (int k = 0; k < h; k++) {
+        int j = de_baixo ? h - 1 - k : k;
         for (int i = 0; i < w; i++) {
             linha[i] = *Pixel(r->x + i, r->y + j);
         }
@@ -119,10 +126,14 @@ static int TamanhoPrim(const u_long* p, int max_len) {
         if (!(code & 0x08)) {
             n = gour ? 4 : 3;
         } else {
-            // polilinha: vai até a palavra terminadora 0x5xxx5xxx
-            n = 1;
+            // polilinha: 2 vértices obrigatórios, depois até a terminadora
+            // 0x5xxx5xxx. Sem Gouraud: [cor+cmd] v0 v1 [v2...] -> testa do
+            // índice 3 em diante. Com Gouraud: [c0+cmd] v0 c1 v1 [c2 v2...] ->
+            // a terminadora fica no lugar de uma cor (índices 4, 6, ...)
+            int passo = gour ? 2 : 1;
+            n = gour ? 4 : 3;
             while (n < max_len && (p[n] & 0xF000F000) != 0x50005000) {
-                n++;
+                n += passo;
             }
             n++; // a terminadora
         }

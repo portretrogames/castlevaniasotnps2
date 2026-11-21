@@ -15,14 +15,23 @@ DECOMP="$AQUI/referencia/sotn-decomp"
 export PS2DEV="${PS2DEV:-$HOME/ps2dev/ps2dev}" PS2SDK="${PS2SDK:-$HOME/ps2dev/ps2dev/ps2sdk}"
 export PATH="$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$HOME/.local/go/bin:$HOME/.cargo/bin:$PATH"
 
-# Mudanças no CMake da decomp/PsyZ (ps2/patches). Aplica só se ainda não estiverem.
+# Mudanças no CMake da decomp/PsyZ (ps2/patches). Se a versão atual do patch
+# já está aplicada, segue; se não está nada aplicado, aplica; se há uma versão
+# velha aplicada, para (não mistura): limpe com git checkout e rode de novo.
+aplicar() { # <pasta do git> <patch>
+    if git -C "$1" apply --reverse --check "$2" 2>/dev/null; then
+        return 0                                   # já aplicado
+    elif git -C "$1" apply --check "$2" 2>/dev/null; then
+        git -C "$1" apply "$2" && echo "aplicado: $(basename "$2")"
+    else
+        echo "ERRO: $(basename "$2") não aplica em $1 (versão antiga aplicada?)."
+        echo "      Desfaça: git -C \"$1\" checkout -- . e rode de novo."
+        exit 1
+    fi
+}
 cd "$DECOMP"
-if ! grep -q "port PS2" CMakeLists.txt; then
-    git apply "$AQUI/ps2/patches/sotn-decomp.patch"
-fi
-if ! grep -q "elseif(PS2)" tools/psyz/psyz/CMakeLists.txt; then
-    git -C tools/psyz apply "$AQUI/ps2/patches/psyz.patch"
-fi
+aplicar "$DECOMP" "$AQUI/ps2/patches/sotn-decomp.patch"
+aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 
 # -O2 no código de PS1: o jogo escreve além de campos de struct de propósito e
 # faz type punning. -fno-strict-aliasing/-fwrapv evitam que o gcc "otimize"

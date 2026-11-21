@@ -13,10 +13,14 @@ ELF="$AQUI/ps2/teste/sotn.elf"
 PCSX2_DIR="${PCSX2_DIR:-$HOME/work/squashfs-root}"
 SAIDA="$RAIZ/ELF OU ISO TESTE/resultados_logs/pcsx2"
 mkdir -p "$SAIDA"
-LOG="$SAIDA/$(date +%Y-%m-%d_%H-%M)${ROT:+_$ROT}.txt"
+LOG="$SAIDA/$(date +%Y-%m-%d_%H-%M-%S)${ROT:+_$ROT}.txt"
 TELA="${LOG%.txt}.png"
 
 [ -f "$ELF" ] || { echo "falta $ELF (rode ferramentas/ps2_compilar.sh)"; exit 1; }
+[ -x "$PCSX2_DIR/usr/bin/pcsx2-qt" ] || { echo "PCSX2 não achado em $PCSX2_DIR"; exit 1; }
+P=; XP=
+limpar() { [ -n "$P" ] && kill "$P" 2>/dev/null; [ -n "$XP" ] && kill "$XP" 2>/dev/null; }
+trap limpar EXIT INT TERM
 export QT_QPA_PLATFORM=xcb
 # Vulkan falha no Xvfb; sem ele o PCSX2 usa OpenGL (igual ao script do Tekken)
 export VK_DRIVER_FILES=/nonexistent VK_ICD_FILENAMES=/nonexistent
@@ -27,9 +31,16 @@ export DISPLAY="$DISP"
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \
     -fastboot -- "$ELF" >/dev/null 2>&1 & P=$!
 sleep "$SEG"
+if ! kill -0 "$P" 2>/dev/null; then
+    echo "log: $LOG"
+    echo "ERRO: o PCSX2 fechou antes do fim (veja o log)"
+    exit 1
+fi
 import -window root "$TELA" 2>/dev/null
-kill -9 "$P" 2>/dev/null; kill "$XP" 2>/dev/null
+kill "$P" 2>/dev/null; sleep 1; kill -9 "$P" 2>/dev/null   # dá tempo de gravar o log
+kill "$XP" 2>/dev/null; P=; XP=
 echo "log: $LOG"
+[ -s "$LOG" ] || { echo "ERRO: log vazio"; exit 1; }
 echo "=== saída do port ==="
 grep -a -E "^\[[DIWE]\]|^ps2:" "$LOG" | head -60
 echo "..."

@@ -5,22 +5,40 @@
 // Reabrir um overlay: no PS1, entrar de novo numa área lê o overlay do CD, e
 // os dados dele voltam ao valor inicial (no PC o dlclose/dlopen faz o mesmo).
 // Aqui o overlay está sempre na RAM, então na 2ª abertura em diante:
-//   - o .data (seção mdata_<nome>) é lido de novo do próprio ELF, no arquivo;
-//   - o .bss (mbss_<nome>) é zerado.
+//   - o .data (seção .data.mdata_<nome>) é lido de novo do próprio ELF;
+//   - o .bss (.bss.mbss_<nome>) é zerado.
 // Visto no PCSX2 em 21/11/2026: o menu ('sel') fecha e reabre ao sair do título.
 // Ler do ELF não gasta RAM; guardar uma cópia de todos os .data custaria ~6,6 MB.
+//
+// Abrir um overlay que já está aberto (sem fechar antes) não reinicia nada:
+// conta mais uma referência e devolve o mesmo descritor, como o dlopen.
 #include <psyz/log.h>
 #include <psyz/module.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "ps2_interno.h"
 #include "ps2_modulos.h"
 
 #define MAX_ABERTOS 16
 #define MAX_MODULOS 256
-static const Ps2Modulo* abertos[MAX_ABERTOS];
+static struct {
+    const Ps2Modulo* m;
+    int indice; // posição na tabela
+    int refs;
+} abertos[MAX_ABERTOS];
 static unsigned char ja_aberto[MAX_MODULOS]; // índice na tabela -> já rodou
-char g_Ps2CaminhoElf[256];                   // preenchido pelo ps2_main.c
+char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];       // ps2_interno.h
+
+// tamanho de [ini, fim) sem aritmética de ponteiro nulo (overlay sem .data/.bss
+// tem os dois símbolos fracos em NULL)
+static uint32_t Tamanho(const char* ini, const char* fim) {
+    if (!ini || !fim || fim < ini) {
+        return 0;
+    }
+    return (uint32_t)((uintptr_t)fim - (uintptr_t)ini);
+}
 
 static void LogTamanhos(void) {
     static int feito;
@@ -31,37 +49,50 @@ static void LogTamanhos(void) {
     feito = 1;
     for (int i = 0; i < g_Ps2ModulosQtd; i++) {
         const Ps2Modulo* m = &g_Ps2Modulos[i];
-        dados += (unsigned)(m->dados_fim - m->dados_ini);
-        bss += (unsigned)(m->bss_fim - m->bss_ini);
+        dados += Tamanho(m->dados_ini, m->dados_fim);
+        bss += Tamanho(m->bss_ini, m->bss_fim);
     }
     INFOF("ps2: %d overlays no ELF, .data somado %u KB, .bss somado %u KB",
           g_Ps2ModulosQtd, dados / 1024, bss / 1024);
+    if (g_Ps2ModulosQtd > MAX_MODULOS) {
+        ERRORF("mais de %d overlays: os de índice maior não serão reiniciados "
+               "ao reabrir (aumente MAX_MODULOS)", MAX_MODULOS);
+    }
 }
 
 static uint32_t Le32(const unsigned char* p) {
     return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// Relê [ini, fim) do arquivo ELF: acha o segmento PT_LOAD que contém o
+// Relê [ini, ini+tam) do arquivo ELF: acha o segmento PT_LOAD que contém o
 // endereço e converte para posição no arquivo (p_offset + endereço - p_vaddr).
-static int RelerDoElf(char* ini, char* fim) {
+// Lê num buffer à parte e só copia se leu tudo: falha não deixa meio .data.
+static int RelerDoElf(char* ini, uint32_t tam) {
     unsigned char cab[52], ph[32];
-    uint32_t end = (uint32_t)(uintptr_t)ini, tam = (uint32_t)(fim - ini);
+    uint32_t end = (uint32_t)(uintptr_t)ini;
     int ok = -1;
     if (tam == 0) {
         return 0;
     }
+    if (!g_Ps2CaminhoElf[0]) {
+        ERRORF("caminho do ELF desconhecido: não dá para reler o overlay");
+        return -1;
+    }
+    unsigned char* tmp = malloc(tam);
+    if (!tmp) {
+        ERRORF("sem memória para reler %u bytes do overlay", (unsigned)tam);
+        return -1;
+    }
     FILE* f = fopen(g_Ps2CaminhoElf, "rb");
     if (!f) {
         ERRORF("não abriu o ELF '%s' para reler o overlay", g_Ps2CaminhoElf);
+        free(tmp);
         return -1;
     }
     if (fread(cab, 1, sizeof(cab), f) == sizeof(cab) && !memcmp(cab, "\177ELF", 4)) {
         uint32_t phoff = Le32(cab + 0x1C);
         unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
         unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
-        DEBUGF("ELF: phoff=%u phent=%u phnum=%u faixa %08X+%u", (unsigned)phoff,
-               phent, phnum, (unsigned)end, (unsigned)tam);
         for (unsigned i = 0; i < phnum; i++) {
             if (fseek(f, (long)(phoff + i * phent), SEEK_SET) != 0 ||
                 fread(ph, 1, sizeof(ph), f) != sizeof(ph)) {
@@ -69,65 +100,89 @@ static int RelerDoElf(char* ini, char* fim) {
             }
             uint32_t tipo = Le32(ph), off = Le32(ph + 4), vaddr = Le32(ph + 8);
             uint32_t filesz = Le32(ph + 16);
-            DEBUGF("ELF: ph%u tipo=%u off=%08X vaddr=%08X filesz=%08X", i,
-                   (unsigned)tipo, (unsigned)off, (unsigned)vaddr, (unsigned)filesz);
             if (tipo != 1 || end < vaddr || end + tam > vaddr + filesz) {
                 continue; // não é PT_LOAD ou não contém a faixa inteira
             }
             if (fseek(f, (long)(off + (end - vaddr)), SEEK_SET) == 0 &&
-                fread(ini, 1, tam, f) == tam) {
+                fread(tmp, 1, tam, f) == tam) {
+                memcpy(ini, tmp, tam);
                 ok = 0;
             }
             break;
         }
     }
     fclose(f);
+    free(tmp);
     if (ok != 0) {
-        ERRORF("não achou %u bytes em %08X no ELF", (unsigned)tam, (unsigned)end);
+        ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
     }
     return ok;
 }
 
 PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
     LogTamanhos();
-    for (int i = 0; name && i < g_Ps2ModulosQtd; i++) {
+    if (!name) {
+        ERRORF("overlay sem nome");
+        return 0;
+    }
+    // já aberto: mais uma referência, sem reiniciar (como o dlopen)
+    for (int d = 0; d < MAX_ABERTOS; d++) {
+        if (abertos[d].m && !strcmp(abertos[d].m->nome, name)) {
+            abertos[d].refs++;
+            WARNF("overlay '%s' aberto de novo sem fechar (refs=%d)", name,
+                  abertos[d].refs);
+            return (PsyzModule)(d + 1);
+        }
+    }
+    for (int i = 0; i < g_Ps2ModulosQtd; i++) {
         const Ps2Modulo* m = &g_Ps2Modulos[i];
         if (strcmp(m->nome, name) != 0) {
             continue;
         }
-        for (int d = 0; d < MAX_ABERTOS; d++) {
-            if (abertos[d]) {
-                continue;
-            }
-            unsigned dados = (unsigned)(m->dados_fim - m->dados_ini);
-            unsigned bss = (unsigned)(m->bss_fim - m->bss_ini);
-            if (i < MAX_MODULOS && ja_aberto[i]) {
-                int r = RelerDoElf(m->dados_ini, m->dados_fim);
-                memset(m->bss_ini, 0, bss);
-                INFOF("ps2: overlay '%s' reaberto: .data relido do ELF (%u B, %s), "
-                      ".bss zerado (%u B)", m->nome, dados, r ? "FALHOU" : "ok", bss);
-            } else {
-                INFOF("ps2: overlay '%s' (.data %u B, .bss %u B)", m->nome, dados, bss);
-            }
-            if (i < MAX_MODULOS) {
-                ja_aberto[i] = 1;
-            }
-            abertos[d] = m;
-            m->start(param);
-            return (PsyzModule)(d + 1);
+        int d;
+        for (d = 0; d < MAX_ABERTOS && abertos[d].m; d++) {
         }
-        ERRORF("muitos overlays abertos ao mesmo tempo");
-        return 0;
+        if (d == MAX_ABERTOS) {
+            ERRORF("muitos overlays abertos ao mesmo tempo");
+            return 0;
+        }
+        uint32_t dados = Tamanho(m->dados_ini, m->dados_fim);
+        uint32_t bss = Tamanho(m->bss_ini, m->bss_fim);
+        if (i < MAX_MODULOS && ja_aberto[i]) {
+            if (RelerDoElf(m->dados_ini, dados) != 0) {
+                ERRORF("overlay '%s' não foi reiniciado: não abre", m->nome);
+                return 0;
+            }
+            if (bss) {
+                memset(m->bss_ini, 0, bss);
+            }
+            INFOF("ps2: overlay '%s' reaberto: .data relido do ELF (%u B), "
+                  ".bss zerado (%u B)", m->nome, (unsigned)dados, (unsigned)bss);
+        } else {
+            INFOF("ps2: overlay '%s' (.data %u B, .bss %u B)", m->nome,
+                  (unsigned)dados, (unsigned)bss);
+        }
+        if (i < MAX_MODULOS) {
+            ja_aberto[i] = 1;
+        }
+        abertos[d].m = m;
+        abertos[d].indice = i;
+        abertos[d].refs = 1;
+        m->start(param);
+        return (PsyzModule)(d + 1);
     }
-    ERRORF("overlay '%s' não está no ELF", name ? name : "(nulo)");
+    ERRORF("overlay '%s' não está no ELF", name);
     return 0;
 }
 
 void Psyz_ModuleClose(PsyzModule module) {
-    if (module == 0 || module > MAX_ABERTOS || !abertos[module - 1]) {
+    if (module == 0 || module > MAX_ABERTOS || !abertos[module - 1].m) {
         WARNF("overlay %u inválido ou já fechado", module);
         return;
     }
-    abertos[module - 1]->stop();
-    abertos[module - 1] = NULL;
+    if (--abertos[module - 1].refs > 0) {
+        return; // ainda tem quem use
+    }
+    abertos[module - 1].m->stop();
+    abertos[module - 1].m = NULL;
 }

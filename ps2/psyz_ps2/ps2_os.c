@@ -13,6 +13,7 @@
 #include <kernel.h>
 #include <timer.h>
 #include <stdint.h>
+#include <string.h>
 #include "psyz/os.h" // psyz/src/psyz/os.h (o CMake inclui psyz/src)
 
 // Relógio do barramento (147,456 MHz) em microssegundos. GetTimerSystemTime
@@ -24,12 +25,13 @@ uint32_t Psyz_OsNowUs(void) {
 }
 
 uintptr_t Psyz_OsThreadSelf(void) {
-    s32 id = GetThreadId();
-    return (uintptr_t)(id > 0 ? id : 1); // nunca 0, como pede o os.h
+    // id 0 é válido no EE: +1 para nunca dar 0 (o os.h pede) nem repetir
+    return (uintptr_t)GetThreadId() + 1;
 }
 
 static void* NovoSema(int inicial) {
     ee_sema_t s;
+    memset(&s, 0, sizeof(s)); // attr e o resto zerados (o kernel lê attr)
     s.init_count = inicial;
     s.max_count = 1;
     s.option = 0;
@@ -58,11 +60,9 @@ void Psyz_OsBellRing(void* bell) {
     if (!bell) {
         return;
     }
-    // sino auto-reset: só toca se ainda não estiver tocando (máximo 1)
-    ee_sema_t st;
-    if (ReferSemaStatus(IdSema(bell), &st) >= 0 && st.count == 0) {
-        SignalSema(IdSema(bell));
-    }
+    // sino auto-reset: o semáforo tem máximo 1; tocar de novo um sino que já
+    // está tocando só faz o SignalSema devolver erro, sem efeito
+    SignalSema(IdSema(bell));
 }
 
 void Psyz_OsBellWait(void* bell, uint32_t timeout_us) {
@@ -73,7 +73,9 @@ void Psyz_OsBellWait(void* bell, uint32_t timeout_us) {
         WaitSema(IdSema(bell));
         return;
     }
-    // o EE não tem WaitSema com prazo: tenta até o prazo acabar
+    // o EE não tem WaitSema com prazo: tenta até o prazo acabar. Hoje só roda
+    // no modo "polled" (uma thread). Quando houver thread de som, ceder a CPU
+    // aqui (RotateThreadReadyQueue): o EE não faz preempção entre iguais.
     uint32_t inicio = Psyz_OsNowUs();
     while (PollSema(IdSema(bell)) < 0) {
         if (Psyz_OsNowUs() - inicio >= timeout_us) {

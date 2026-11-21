@@ -9,6 +9,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include "ps2_interno.h"
 
 // ---- log -------------------------------------------------------------------
 // printf do EE: aparece no console do PCSX2 e no PS2Link. O arquivo de log no
@@ -20,11 +21,26 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
     if (level >= sizeof(niveis) - 1) {
         return;
     }
+    // uma linha inteira por chamada: cada printf no PS2 é uma ida ao IOP
+    char linha[512];
+    int n = snprintf(linha, sizeof(linha), "[%c][%s:%u][%s] ", niveis[level],
+                     file, line, func);
+    if (n < 0 || n >= (int)sizeof(linha) - 2) {
+        n = (int)sizeof(linha) - 2;
+    }
     va_start(args, fmt);
-    printf("[%c][%s:%u][%s] ", niveis[level], file, line, func);
-    vprintf(fmt, args);
-    putchar('\n');
+    int m = vsnprintf(linha + n, sizeof(linha) - n - 1, fmt, args);
     va_end(args);
+    if (m < 0) {
+        m = 0;
+    }
+    n += m;
+    if (n > (int)sizeof(linha) - 2) {
+        n = (int)sizeof(linha) - 2;
+    }
+    linha[n++] = '\n';
+    linha[n] = '\0';
+    fputs(linha, stdout);
 }
 
 // ---- som -------------------------------------------------------------------
@@ -49,7 +65,6 @@ void Psyz_AudioUnlock(void) {}
 // ---- controle --------------------------------------------------------------
 // Etapa 2: sem libpad. Com PS2_AUTO_START o "controle" aperta START por 6
 // quadros a cada 3 s, para o teste no PCSX2 passar das telas que esperam botão.
-extern unsigned int g_Ps2QuadrosTotal; // ps2_gpu_nulo.c
 
 void MyPadInit(int mode) { (void)mode; }
 

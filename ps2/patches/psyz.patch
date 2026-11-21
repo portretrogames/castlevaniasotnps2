@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..dcad7f5 100644
+index f218b34..69b11c3 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -17,11 +17,11 @@ index f218b34..dcad7f5 100644
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
 +elseif(PS2)
 +    # Port PS2 da Retrogames: backend em PSYZ_PS2_DIR (Codigo/ps2), sem SDL.
-+    # Arquivos por fopen do newlib do ps2sdk (plat_unix.c); SPU em software.
++    # Arquivos pelo newlib do ps2sdk (plat_unix.c, sem ioctl); SPU em software.
 +    if(NOT PSYZ_PS2_DIR)
 +        message(FATAL_ERROR "PS2: defina -DPSYZ_PS2_DIR=<Codigo/ps2>")
 +    endif()
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_arquivos.c)
++    list(APPEND PSYZ_SOURCES src/platform/plat_unix.c)
 +    list(APPEND PSYZ_SOURCES src/psyz/psyz_spu.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu_nulo.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
@@ -97,3 +97,31 @@ index e078f03..19618a5 100644
      if(PSP)
          if(ARG_HOST)
              set_property(TARGET ${ARG_HOST} APPEND PROPERTY
+diff --git a/psyz/src/platform/plat_unix.c b/psyz/src/platform/plat_unix.c
+index 28e71a7..107b3b6 100644
+--- a/psyz/src/platform/plat_unix.c
++++ b/psyz/src/platform/plat_unix.c
+@@ -182,7 +182,9 @@ long my_erase(char* path) {
+ #undef ioctl
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifndef __PS2__ // port PS2: o newlib do ps2sdk não tem ioctl
+ #include <sys/ioctl.h>
++#endif
+ int psyz_open(const char* devname, int flag) {
+     int oflag = O_RDONLY;
+     if (flag & FCREAT) {
+@@ -268,4 +270,13 @@ int psyz_write(int fd, char* buf, int n) {
+     raise_card_io_end(fd);
+     return ret;
+ }
++#ifndef __PS2__
+ long psyz_ioctl(int fd, int com, int arg) { return ioctl(fd, com, arg); }
++#else
++long psyz_ioctl(int fd, int com, int arg) {
++    (void)fd;
++    (void)com;
++    (void)arg;
++    return -1;
++}
++#endif

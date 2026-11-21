@@ -105,11 +105,24 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
         FILE* f = fopen("roteiro.txt", "r");
         if (f) {
             char lin[128];
-            while (roteiro_n < ROTEIRO_MAX && fgets(lin, sizeof(lin), f)) {
-                unsigned q = 0;
+            while (fgets(lin, sizeof(lin), f)) {
+                int q = 0, ch;
                 char bt[64] = "";
-                if (lin[0] == '#' || sscanf(lin, "%u %63s", &q, bt) < 1 || !q) {
+                if (!strchr(lin, '\n')) { // linha longa: descarta o resto
+                    while ((ch = fgetc(f)) != '\n' && ch != EOF) {
+                    }
+                }
+                if (lin[0] == '#' || sscanf(lin, "%d %63s", &q, bt) < 1) {
                     continue;
+                }
+                if (q <= 0) {
+                    printf("ps2: roteiro: linha ignorada (quadros <= 0): %s", lin);
+                    continue;
+                }
+                if (roteiro_n == ROTEIRO_MAX) {
+                    printf("ps2: roteiro: mais de %d passos, o resto ficou de fora\n",
+                           ROTEIRO_MAX);
+                    break;
                 }
                 uint16_t b = 0;
                 for (char* c = bt; *c; c++) {
@@ -123,14 +136,19 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                     case 'O': b |= KIT_BOTAO_CIRCULO; break;
                     case 'T': b |= KIT_BOTAO_TRIANGULO; break;
                     case 'Q': b |= KIT_BOTAO_QUADRADO; break;
+                    case '-': break;
+                    default:
+                        printf("ps2: roteiro: botão '%c' desconhecido\n", *c);
+                        break;
                     }
                 }
-                roteiro[roteiro_n].quadros = q;
+                roteiro[roteiro_n].quadros = (unsigned)q;
                 roteiro[roteiro_n].botoes = b;
                 roteiro_n++;
             }
             fclose(f);
-            printf("ps2: roteiro.txt com %d passo(s)\n", roteiro_n);
+            printf("ps2: roteiro.txt com %d passo(s)%s\n", roteiro_n,
+                   roteiro_n ? "" : " (vazio: START periódico)");
         }
     }
     if (!roteiro_n) {

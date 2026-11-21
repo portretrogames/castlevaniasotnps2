@@ -7,6 +7,13 @@
 # Log: ELF OU ISO TESTE/resultados_logs/pcsx2/<data_hora>[_rótulo].txt
 set -u
 SEG="${1:-60}"
+FOTOS="${FOTOS:-0}"
+if [ "$FOTOS" != 0 ]; then
+    [[ "$FOTOS" =~ ^[0-9]+$ && "$SEG" =~ ^[0-9]+$ ]] ||
+        { echo "FOTOS e segundos precisam ser inteiros"; exit 1; }
+    FOTOS=$((10#$FOTOS)); SEG=$((10#$SEG))
+    command -v import >/dev/null || { echo "FOTOS precisa do ImageMagick (import)"; exit 1; }
+fi
 ROT="${2:-}"
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"            # Codigo/
 RAIZ="$(cd "$AQUI/.." && pwd)"
@@ -63,13 +70,14 @@ sleep 2
 export DISPLAY="$DISP"
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \
     -fastboot -- "$ELF" >/dev/null 2>&1 & P=$!
-if [ "${FOTOS:-0}" -gt 0 ]; then      # FOTOS=n: captura a cada n segundos
+if [ "$FOTOS" -gt 0 ]; then          # FOTOS=n: captura a cada n segundos
     t=0
-    while [ $((t + FOTOS)) -lt "$SEG" ]; do
+    while [ $((t + FOTOS)) -lt "$SEG" ] && kill -0 "$P" 2>/dev/null; do
         sleep "$FOTOS"; t=$((t + FOTOS))
-        import -window root "${LOG%.txt}_$(printf %04d "$t")s.png" 2>/dev/null
+        import -window root "${LOG%.txt}_$(printf %04d "$t")s.png" ||
+            echo "aviso: captura de ${t}s falhou"
     done
-    sleep $((SEG - t))
+    kill -0 "$P" 2>/dev/null && sleep $((SEG - t))
 else
     sleep "$SEG"
 fi

@@ -439,7 +439,8 @@ static inline uint64_t meio_texel_quad(const int *x, const int *y, const int *u,
     if (v[1] == v[0] && v[3] == v[2] && (dv == dy || dv == -dy)) m |= 8ull << 16;
     return m;
 }
-#define MEIO_TEXEL (8ull | (8ull << 16))   /* +0,5 texel em U e V (somado a um uv() inteiro) */
+/* +0,5 texel em U e V: preenche a fração (zerada) de um uv() inteiro com OU */
+#define MEIO_TEXEL (8ull | (8ull << 16))
 
 /* ---------------- chave de estado ---------------- */
 /* Se nada que afeta os registradores mudou desde o último desenho, pula
@@ -510,7 +511,7 @@ void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, u
             p[1] = R_RGBAQ;
             p += 2;
             if (tex) {
-                p[0] = uv(v[i].u + du, v[i].v + dv) + meio; p[1] = R_UV;
+                p[0] = uv(v[i].u + du, v[i].v + dv) | meio; p[1] = R_UV;
                 p += 2;
             }
             p[0] = xyz(v[i].x, v[i].y); p[1] = R_XYZ2;
@@ -588,7 +589,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
             p += 2;
             if (tex) {
                 uint32_t u = ((uvw[i] & 255u) + (uint32_t)du) << 4, v = (((uvw[i] >> 8) & 255u) + (uint32_t)dv) << 4;
-                p[0] = ((uint64_t)(u & 0x3FFFu) | ((uint64_t)(v & 0x3FFFu) << 16)) + meio; p[1] = R_UV;
+                p[0] = (uint64_t)(u & 0x3FFFu) | ((uint64_t)(v & 0x3FFFu) << 16) | meio; p[1] = R_UV;
                 p += 2;
             }
             p[0] = (uint64_t)coord(xs[i]) | ((uint64_t)coord(ys[i]) << 16);
@@ -622,9 +623,9 @@ void gsr_sprite(const GsrEstado *e, const GsrVertice *p, int w, int h, unsigned 
     ad(R_PRIM, prim);
     ad(R_RGBAQ, rgba(r, g, b, a));
     /* V50 do Tekken: UV no centro do texel (o sprite do PS1 é sempre 1:1) */
-    if (tex) ad(R_UV, uv(p->u + du, p->v + dv) + MEIO_TEXEL);
+    if (tex) ad(R_UV, uv(p->u + du, p->v + dv) | MEIO_TEXEL);
     ad(R_XYZ2, xyz(p->x, p->y));
-    if (tex) ad(R_UV, uv(p->u + du + w, p->v + dv + h) + MEIO_TEXEL);
+    if (tex) ad(R_UV, uv(p->u + du + w, p->v + dv + h) | MEIO_TEXEL);
     ad(R_XYZ2, xyz(p->x + w, p->y + h));
 }
 

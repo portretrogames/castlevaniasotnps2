@@ -1,6 +1,7 @@
 /* kit/src/som.c — ver kit/som.h. */
 #include "kit/som.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <kernel.h>
@@ -8,6 +9,7 @@
 #include <loadfile.h>
 #include <sbv_patches.h>
 #include <audsrv.h>
+#include "kit/diagnostico.h"     /* kit_relogio, kit_ms_desde */
 
 /* gerados por bin2c (kit/kit.mk): freesd do PS2SDK, audsrv de kit/iop/audsrv */
 extern unsigned char freesd_irx[], audsrv_irx[];
@@ -30,6 +32,33 @@ static unsigned voo_q;           /* quadros do envio em voo (ou já respondido e
 static unsigned long erros_rpc;
 
 static void fim_envio(void *p) { (void)p; em_voo = 0; }   /* roda na interrupção da SIF */
+
+/* 0.3.0: canal da SPU do PS1 (cliente próprio, servidor próprio no IOP) */
+#define PS1_SID 0x8708850         /* AUDSRV_PS1_SID: servidor próprio (o SIF RPC só aguenta
+                                  * uma chamada em andamento por servidor) */
+static SifRpcClientData_t cli1 __attribute__((aligned(64)));
+static uint32_t pacote1[KIT_SPU1_PALAVRAS] __attribute__((aligned(64)));
+static uint32_t resposta1[16] __attribute__((aligned(64)));
+static volatile int em_voo1;
+static int pronto1;
+static volatile int resposta1_nova;   /* escrita na interrupção da SIF */
+static void fim_envio1(void *p) { (void)p; resposta1_nova = 1; em_voo1 = 0; }
+
+/* Liga um cliente ao servidor do audsrv sem esperar dentro da chamada, com
+ * prazo (ver a nota em kit_som_iniciar). */
+static int ligar(SifRpcClientData_t *c, unsigned sid, unsigned prazo_ms)
+{
+    uint32_t ini = kit_relogio();
+    for (;;) {
+        /* com um pedido ainda pendente (de uma tentativa anterior) não
+         * reenvia: a resposta atrasada liberaria o pacote do novo */
+        int pedido = SifCheckStatRpc(c) ? 1 : SifBindRpc(c, (int)sid, SIF_RPC_M_NOWAIT) >= 0;
+        while (pedido && SifCheckStatRpc(c) && kit_ms_desde(ini) < prazo_ms) nopdelay();
+        if (pedido && !SifCheckStatRpc(c) && c->server != NULL) return 1;
+        if (kit_ms_desde(ini) >= prazo_ms) return 0;
+        nopdelay();
+    }
+}
 
 static int carregar(const char *nome, unsigned char *irx, unsigned int tam)
 {
@@ -84,7 +113,20 @@ int kit_som_iniciar(int freq)
         capacidade = (unsigned)(livre + fila);
     }
     /* cliente RPC próprio para o envio sem esperar (kit_som_mandar) */
-    while (SifBindRpc(&cli, AUDSRV_IRX, 0) < 0 || cli.server == NULL) nopdelay();
+    /* 0.2.1: com prazo (antes laço sem fim se o servidor não subisse).
+     * O bind é pedido sem esperar (SifBindRpc com 0 espera a resposta por
+     * dentro e o prazo não pegaria uma chamada presa); cli é estático,
+     * então uma resposta atrasada não escreve em memória solta. O
+     * servidor já respondeu ao audsrv_init, então na prática liga logo. */
+    if (!ligar(&cli, AUDSRV_IRX, 2000u)) {
+        snprintf(estado, sizeof(estado), "som: servidor RPC do audsrv nao respondeu");
+        printf("%s\n", estado);
+        /* sem audsrv_quit: ele também espera o IOP e travaria aqui */
+        return 0;
+    }
+    /* 0.3.0: canal da SPU do PS1; sem ele o PCM segue normal */
+    pronto1 = ligar(&cli1, PS1_SID, 2000u);
+    if (!pronto1) printf("som: canal da SPU do PS1 nao ligou\n");
     snprintf(estado, sizeof(estado), "som: audsrv %d Hz, fila %u bytes", freq, capacidade);
     printf("%s\n", estado);
     pronto = 1;
@@ -188,4 +230,45 @@ const char *kit_som_estado(void)
         snprintf(estado, sizeof(estado), "som: audsrv, fila %u bytes, %lu erros de envio",
                  capacidade, erros_rpc);
     return estado;
+}
+
+/* ---- 0.3.0: SPU do PS1 ---------------------------------------------- */
+int kit_spu1_pronto(void) { return pronto && pronto1; }
+int kit_spu1_ocupado(void) { return em_voo1; }
+
+int kit_spu1_enviar(const uint32_t *p, unsigned palavras)
+{
+    if (!p || !pronto || !pronto1 || em_voo1 || !palavras || palavras > KIT_SPU1_PALAVRAS) return 0;
+    memcpy(pacote1, p, palavras * 4u);
+    em_voo1 = 1;
+    /* NOWAIT: SifCallRpc grava o cache do pacote e da resposta antes da DMA */
+    if (SifCallRpc(&cli1, 0, SIF_RPC_M_NOWAIT, pacote1, (int)(palavras * 4u),
+                   resposta1, 64, fim_envio1, NULL) < 0) {
+        em_voo1 = 0; erros_rpc++;
+        return 0;
+    }
+    return 1;
+}
+
+void kit_spu1_esperar(void)
+{
+    uint32_t ini = kit_relogio();
+    while (em_voo1 && kit_ms_desde(ini) < 1000u) nopdelay();
+}
+
+int kit_spu1_resposta_nova(kit_spu1_resposta *r)
+{
+    volatile uint32_t *u = (volatile uint32_t *)UNCACHED_SEG(&resposta1[0]);
+    unsigned v;
+    if (em_voo1 || !resposta1_nova) return 0;
+    resposta1_nova = 0;
+    r->endx = u[0];
+    for (v = 0; v < 24u; v += 2u) {
+        uint32_t e = u[1u + v / 2u];
+        r->envx[v] = (uint16_t)e;
+        r->envx[v + 1u] = (uint16_t)(e >> 16);
+    }
+    r->pacotes = u[13];
+    r->erros = u[14];
+    return 1;
 }

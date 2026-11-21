@@ -47,7 +47,12 @@ int create_thread(void (*func)(void *param), int priority, void *param)
 		return 0;
 	}
 
-	StartThread(tid, param);
+	/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): falha ao iniciar apaga a thread e devolve 0 */
+	if (StartThread(tid, param) < 0)
+	{
+		DeleteThread(tid);
+		return 0;
+	}
 	return tid;
 }
 

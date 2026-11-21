@@ -28,11 +28,21 @@
 
 /* rpc server variables */
 /** buffer for RPC DMA */
-static int rpc_buffer[18000/4] __attribute__((__aligned__(4)));
+static int rpc_buffer[18000/4] __attribute__((__aligned__(64)));
 /** RPC thread variables */
 static SifRpcDataQueue_t qd;
 /** RPC thread variables */
 static SifRpcServerData_t sd0;
+/* kit 0.3.0: servidor da SPU do PS1 (ps1spu.c), com buffer próprio */
+static SifRpcServerData_t sd_ps1;
+static int ps1_buffer[16640/4] __attribute__((__aligned__(64)));
+/* o pacote do EE (até PS1SPU_PALAVRAS palavras) tem que caber */
+typedef char ps1_buffer_cabe[(sizeof(ps1_buffer) >= PS1SPU_PALAVRAS * 4) ? 1 : -1];
+static void *rpc_ps1(int func, unsigned *data, int size)
+{
+	(void)func;
+	return ps1spu_comandos((u32 *)data, size);
+}
 
 
 /** RPC command handler.
@@ -53,7 +63,10 @@ static void *rpc_command(int func, unsigned *data, int size)
 	{
 		case AUDSRV_INIT:
 		ret = audsrv_init();
-		initialize_rpc_client();
+		/* kit 0.2.1: cliente dos callbacks só com o init certo (e uma vez só,
+		 * ver initialize_rpc_client) */
+		if (ret == AUDSRV_ERR_NOERROR && initialize_rpc_client() < 0)
+			ret = AUDSRV_ERR_OUT_OF_MEMORY;
 		break;
 
 		case AUDSRV_FORMAT_OK:
@@ -73,10 +86,18 @@ static void *rpc_command(int func, unsigned *data, int size)
 		 * data[0] não passa do que chegou (size - 4); sem nem o cabeçalho,
 		 * nada (data[0] não é lido). */
 		{
-			int n = size < 4 ? 0 : (int)data[0];
-			if (n > size - 4) n = size - 4;
-			if (n < 0) n = 0;
-			ret = audsrv_play_audio((const char *)&data[1], n);
+			/* 0.2.1: pacote sem cabeçalho ou sem amostras não liga a
+			 * reprodução (audsrv_play_audio liga antes de copiar) */
+			if (size < 4)
+			{
+				ret = -AUDSRV_ERR_ARGS;
+			}
+			else
+			{
+				int n = (int)data[0];
+				if (n > size - 4) n = size - 4;
+				ret = n > 0 ? audsrv_play_audio((const char *)&data[1], n) : 0;
+			}
 		}
 		break;
 
@@ -171,6 +192,7 @@ static void *rpc_command(int func, unsigned *data, int size)
 		ret = audsrv_queued();
 		break;
 
+
 		default:
 		ret = -1;
 		break;
@@ -198,9 +220,23 @@ static void rpc_server_thread(void *arg)
 	sceSifRpcLoop(&qd);
 }
 
+/* kit 0.3.0: servidor da SPU do PS1 numa thread e fila próprias (com os
+ * dois servidores na mesma fila a resposta do PCM se perdia no PCSX2) */
+static SifRpcDataQueue_t qd_ps1;
+static void rpc_ps1_thread(void *arg)
+{
+	(void)arg;
+	sceSifInitRpc(0);
+	sceSifSetRpcQueue(&qd_ps1, GetThreadId());
+	sceSifRegisterRpc(&sd_ps1, AUDSRV_PS1_SID, (void *)rpc_ps1, ps1_buffer, NULL, NULL, &qd_ps1);
+	sceSifRpcLoop(&qd_ps1);
+}
+
 int initialize_rpc_thread()
 {
 	int rpc_tid = create_thread(rpc_server_thread, 40, 0);
 	DPRINTF("rpc server thread 0x%x started\n", rpc_tid);
+	if (rpc_tid > 0 && create_thread(rpc_ps1_thread, 41, 0) <= 0)
+		DPRINTF("ps1spu rpc thread failed\n");
 	return (rpc_tid > 0);
 }

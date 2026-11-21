@@ -228,13 +228,16 @@ int audsrv_get_track_offset(int track)
 		return err;
 	}
 
-	if (track < 1 || track > toc.num_tracks)
+	if (track < 1 || track > toc.num_tracks + 1)
 	{
 		return -AUDSRV_ERR_ARGS;
 	}
 
-	offset = (toc.tracks[track].minute) * 60 + toc.tracks[track].second;
-	offset = (offset * 75) + toc.tracks[track].sector - 150;
+	/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): tracks[0] é a faixa 1 e tracks[num_tracks] o
+	 * fim do disco (lead-out); antes a faixa N devolvia o início da N+1 e a
+	 * faixa 1 não tocava. track = num_tracks + 1 devolve o lead-out. */
+	offset = (toc.tracks[track - 1].minute) * 60 + toc.tracks[track - 1].second;
+	offset = (offset * 75) + toc.tracks[track - 1].sector - 150;
 	return offset;
 }
 
@@ -490,8 +493,10 @@ int audsrv_cd_play_sectors(int start, int end)
 
 	/* .. and start a new one! */
 	cdda_play_tid = create_thread(cdda_procedure, 48, 0);
-	if (cdda_play_tid < 0)
+	if (cdda_play_tid <= 0)
 	{
+		/* kit 0.2.1: create_thread devolve 0 na falha */
+		cdda_play_tid = -1;
 		return AUDSRV_ERR_OUT_OF_MEMORY;
 	}
 
@@ -533,8 +538,8 @@ int audsrv_play_cd(int track)
 		return AUDSRV_ERR_ARGS;
 	}
 
-	start = audsrv_get_track_offset(track - 1);
-	end = audsrv_get_track_offset(track);
+	start = audsrv_get_track_offset(track);
+	end = audsrv_get_track_offset(track + 1);
 
 	if (start < 0 || end < 0 || end < start)
 	{

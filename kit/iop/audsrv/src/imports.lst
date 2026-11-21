@@ -61,6 +61,7 @@ libsd_IMPORTS_start
 I_sceSdInit
 I_sceSdSetTransCallback
 I_sceSdSetParam
+I_sceSdGetParam
 I_sceSdSetCoreAttr
 I_sceSdSetAddr
 I_sceSdGetAddr

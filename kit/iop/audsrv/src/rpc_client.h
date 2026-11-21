@@ -15,7 +15,7 @@
 #ifndef __RPC_CLIENT_H__
 #define __RPC_CLIENT_H__
 
-extern void initialize_rpc_client(void);
+extern int initialize_rpc_client(void);
 extern void deinitialize_rpc_client(void);
 extern void call_client_callback(int id);
 

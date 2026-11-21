@@ -13,16 +13,31 @@ static int  estado_ant[2] = { -1, -1 };
 
 int kit_controle_iniciar(int portas)
 {
+    /* 0.2.1: carregar SIO2MAN/PADMAN e chamar padInit de novo trava o libpad:
+     * cada etapa é marcada só depois de dar certo, e uma chamada seguinte só
+     * abre as portas pedidas que ainda estão fechadas */
+    static int sio2man_ok, padman_ok, pad_ok;
     int r, p, n = 0;
     if (portas < 1) portas = 1;
     if (portas > 2) portas = 2;
-    sceSifInitRpc(0);
-    r = SifLoadModule("rom0:SIO2MAN", 0, NULL);
-    if (r < 0) { printf("controle: SIO2MAN falhou (%d)\n", r); return 0; }
-    r = SifLoadModule("rom0:PADMAN", 0, NULL);
-    if (r < 0) { printf("controle: PADMAN falhou (%d)\n", r); return 0; }
-    padInit(0);
+    if (!pad_ok) {
+        sceSifInitRpc(0);
+        if (!sio2man_ok) {
+            r = SifLoadModule("rom0:SIO2MAN", 0, NULL);
+            if (r < 0) { printf("controle: SIO2MAN falhou (%d)\n", r); return 0; }
+            sio2man_ok = 1;
+        }
+        if (!padman_ok) {
+            r = SifLoadModule("rom0:PADMAN", 0, NULL);
+            if (r < 0) { printf("controle: PADMAN falhou (%d)\n", r); return 0; }
+            padman_ok = 1;
+        }
+        r = padInit(0);
+        if (r < 0) { printf("controle: padInit falhou (%d)\n", r); return 0; }
+        pad_ok = 1;
+    }
     for (p = 0; p < portas; p++) {
+        if (aberta[p]) { n++; continue; }
         if (padPortOpen(p, 0, buf_porta[p]) == 0) {
             printf("controle: porta %d nao abriu\n", p + 1);
             continue;

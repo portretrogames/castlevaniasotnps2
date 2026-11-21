@@ -58,6 +58,9 @@ static int playing = 0;
 /* ring buffer properties */
 /** ring buffer itself */
 static char ringbuf[20480];
+#define FILA_BLOCOS 10      /* ringbuf_size = feed_size * 10 (audsrv_set_format) */
+#define FOLGA_REAMOSTRA 64  /* o reamostrador lê um pouco além do passo */
+static unsigned char bloco_contiguo[2048 + FOLGA_REAMOSTRA]; /* kit 0.2.1: ver play_thread */
 /** size of ring buffer in bytes */
 static int ringbuf_size = sizeof(ringbuf);
 /** reading head pointer */
@@ -127,9 +130,11 @@ static void update_volume()
 	sceSdSetParam(SD_CORE_1 | SD_PARAM_BVOLL, vol);
 	sceSdSetParam(SD_CORE_1 | SD_PARAM_BVOLR, vol);
 
-	/* set master volume for core 0 */
-	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLL, 0);
-	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLR, 0);
+	/* set master volume for core 0
+	 * kit 0.3.0: o núcleo 0 toca a SPU do PS1 (ps1spu.c); o volume é o que o
+	 * jogo pôs (0 enquanto ele não usa a SPU) */
+	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLL, ps1spu_mvol[0]);
+	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLR, ps1spu_mvol[1]);
 
 	/* set master volume for core 1 */
 	sceSdSetParam(SD_CORE_1 | SD_PARAM_MVOLL, MAX_VOLUME);
@@ -265,6 +270,19 @@ int audsrv_init()
 	audsrv_set_format(48000, 16, 2);
 
 	play_tid = create_thread(play_thread, 39, 0);
+	if (play_tid <= 0)
+	{
+		/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): sem a thread de reprodução não diz que iniciou;
+		 * desfaz a transferência e os semáforos */
+		play_tid = 0;
+		sceSdSetTransCallback(AUDSRV_BLOCK_DMA_CH, NULL);
+		sceSdBlockTrans(AUDSRV_BLOCK_DMA_CH, SD_TRANS_STOP, 0, 0, 0);
+		DeleteSema(queue_sema);
+		queue_sema = 0;
+		DeleteSema(transfer_sema);
+		transfer_sema = 0;
+		return AUDSRV_ERR_OUT_OF_MEMORY;
+	}
 	DPRINTF("playing thread 0x%x started\n", play_tid);
 
 	DPRINTF("kickstarted\n");
@@ -455,7 +473,30 @@ static void play_thread(void *arg)
 
 		if (playing && upsampler != NULL)
 		{
-			up.src = (const unsigned char *)ringbuf + readpos;
+			/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): o bloco de entrada
+			 * (até 2048 bytes + folga do reamostrador) pode passar do fim
+			 * da fila circular quando o passo não divide o tamanho (taxas
+			 * abaixo de 48 kHz): monta o bloco contíguo e dá a volta com o
+			 * resto, em vez de ler além do fim e voltar a 0. A 48 kHz o
+			 * passo (2048) divide a fila (20480) e nada muda. */
+			/* consumo do bloco = feed_size (a fila tem 10, ver
+			 * audsrv_set_format); folga só nas taxas reamostradas */
+			int total = ringbuf_size / FILA_BLOCOS + (core1_freq == 48000 ? 0 : FOLGA_REAMOSTRA);
+			if (total > (int)sizeof(bloco_contiguo))
+				total = (int)sizeof(bloco_contiguo);
+			if (total > ringbuf_size)
+				total = ringbuf_size;
+			if (readpos + total > ringbuf_size)
+			{
+				int n = ringbuf_size - readpos;
+				memcpy(bloco_contiguo, ringbuf + readpos, n);
+				memcpy(bloco_contiguo + n, ringbuf, total - n);
+				up.src = bloco_contiguo;
+			}
+			else
+			{
+				up.src = (const unsigned char *)ringbuf + readpos;
+			}
 			up.left = rendered_left;
 			up.right = rendered_right;
 			step = upsampler(&up);
@@ -464,7 +505,7 @@ static void play_thread(void *arg)
 			if (readpos >= ringbuf_size)
 			{
 				/* wrap around */
-				readpos = 0;
+				readpos -= ringbuf_size;
 			}
 		}
 		else
@@ -549,6 +590,9 @@ int audsrv_quit()
 		DeleteSema(queue_sema);
 		queue_sema = 0;
 	}
+
+	/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): um audsrv_init depois recria tudo */
+	initialized = 0;
 
 	return 0;
 }

@@ -15,18 +15,32 @@
 static SifRpcClientData_t client;
 static int rpc_sema;
 
-void initialize_rpc_client(void)
+static int cliente_ok; /* kit 0.2.1: init repetido não cria outro semáforo */
+
+int initialize_rpc_client(void)
 {
-	rpc_sema = CreateMutex(IOP_MUTEX_UNLOCKED);
+	int s;
+	if (cliente_ok)
+		return 0;
+	s = CreateMutex(IOP_MUTEX_UNLOCKED);
+	if (s < 0)
+		return -1;
+	rpc_sema = s;
+	cliente_ok = 1;
 
 	client.server = NULL;
 	while(sceSifBindRpc(&client, AUDSRV_IRX, 0) < 0 || client.server == NULL) DelayThread(500);
+	return 0;
 }
 
 void deinitialize_rpc_client(void)
 {
+	if (!cliente_ok)
+		return;
+	cliente_ok = 0;
 	memset(&client, 0, sizeof(client));
 	DeleteSema(rpc_sema);
+	rpc_sema = -1;
 }
 
 static void call_end_callback(void *end_param)

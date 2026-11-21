@@ -176,6 +176,12 @@ void *audsrv_load_adpcm(u32 *buffer, int size, int id)
 		}
 
 		adpcm = alloc_new_sample();
+		if (adpcm == NULL)
+		{
+			/* Mudança do kit (Retrogames, 21/11/2026, 0.2.1): sem memória no IOP */
+			sbuffer[0] = -AUDSRV_ERR_OUT_OF_MEMORY;
+			return sbuffer;
+		}
 		adpcm->id = id;
 		adpcm->spu2_addr = spu2_addr;
 		adpcm->size = size - 16; /* header is 16 bytes */

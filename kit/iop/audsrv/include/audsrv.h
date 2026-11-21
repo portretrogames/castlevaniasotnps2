@@ -54,6 +54,9 @@
 #define AUDSRV_AVAILABLE            0x001a
 #define AUDSRV_QUEUED               0x001b
 
+/* kit 0.3.0 (Retrogames): servidor RPC dos comandos da SPU do PS1 (ps1spu.c) */
+#define AUDSRV_PS1_SID              0x8708850
+
 #define AUDSRV_FILLBUF_CALLBACK     0x0001
 #define AUDSRV_CDDA_CALLBACK        0x0002
 

@@ -31,9 +31,9 @@ if [ "$COMPILAR" = 1 ]; then
     trap 'rm -rf "$TMPD"' EXIT
     LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 ESTAGIO=)
     "${LIMPO[@]}" LOG=0 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/jogo.log" 2>&1 ||
-        { tail -20 "$TMPD/jogo.log"; exit 1; }
+        { grep -E " error|ERRO|FAILED" "$TMPD/jogo.log" | head -20; tail -20 "$TMPD/jogo.log"; exit 1; }
     "${LIMPO[@]}" LOG=1 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/log.log" 2>&1 ||
-        { tail -20 "$TMPD/log.log"; exit 1; }
+        { grep -E " error|ERRO|FAILED" "$TMPD/log.log" | head -20; tail -20 "$TMPD/log.log"; exit 1; }
 fi
 
 mkdir -p "$PACOTE"
@@ -78,12 +78,23 @@ if [ -z "$DEST" ]; then
     exit 0
 fi
 # o disco tem de estar inteiro antes de publicar qualquer coisa no pendrive
-for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin" us/DRA.BIN us/SLUS_000.67; do
-    [ -s "$DECOMP/disks/$f" ] || { echo "falta $DECOMP/disks/$f (rode ferramentas/pc_compilar.sh console)"; exit 1; }
+# (o disco USA tem 296 arquivos; conferido com ferramentas/listar_cd.py)
+for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin" us/DRA.BIN us/SLUS_000.67 \
+         us/BIN us/BOSS us/SERVANT us/ST us/SD us/VAB us/XA; do
+    [ -e "$DECOMP/disks/$f" ] || { echo "falta $DECOMP/disks/$f (rode ferramentas/pc_compilar.sh console)"; exit 1; }
 done
+N_US=$(find "$DECOMP/disks/us" -type f | wc -l)
+[ "$N_US" -ge 296 ] || { echo "disks/us tem só $N_US arquivos (esperado 296): extração incompleta"; exit 1; }
 mkdir -p "$DEST/disks"
+# sobras de uma cópia interrompida antes
+find "$DEST" -name "*.novo" -type f -delete
+# cp/mv com || exit: no lado esquerdo de && o set -e não para o script
+copiar() { # <origem> <destino>
+    cp -L "$1" "$2.novo" || { rm -f "$2.novo"; echo "ERRO copiando $1"; exit 1; }
+    mv -f "$2.novo" "$2" || { rm -f "$2.novo"; echo "ERRO trocando $2"; exit 1; }
+}
 for f in sotn.elf sotn_log.elf title.cfg LEIA-ME.md; do
-    cp "$PACOTE/$f" "$DEST/$f.novo" && mv -f "$DEST/$f.novo" "$DEST/$f"
+    copiar "$PACOTE/$f" "$DEST/$f"
 done
 # disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/).
 # Arquivo do mesmo tamanho com conteúdo diferente não é detectado (comparar
@@ -94,8 +105,7 @@ while IFS= read -r -d '' f; do
     alvo="$DEST/disks/$rel"
     if [ ! -f "$alvo" ] || [ "$(stat -Lc %s "$f")" != "$(stat -c %s "$alvo")" ]; then
         mkdir -p "$(dirname "$alvo")"
-        # cópia para .novo e troca: interromper não deixa um arquivo pela metade
-        cp -L "$f" "$alvo.novo" && mv -f "$alvo.novo" "$alvo"
+        copiar "$f" "$alvo"   # .novo e troca: interromper não deixa arquivo pela metade
         copiou=$((copiou + 1))
     fi
 done < <(find -L "$DECOMP/disks" -type f \( -path "*/disks/us/*" -o -name "sotn.us*" \) -print0)

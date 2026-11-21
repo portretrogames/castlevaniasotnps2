@@ -57,20 +57,38 @@ int main(int argc, char* argv[]) {
         // O pendrive leva alguns segundos para montar. Se o carregador não
         // passou a pasta no argv[0] (ou passou host: com FORCAR_IOP), tenta
         // também a pasta padrão do OPL no USB.
-        static char c0[300], c1[300], c2[300], achado[300];
-        snprintf(c0, sizeof(c0), "%s%s", pasta, DISCO);
-        snprintf(c1, sizeof(c1), "mass:/APPS/SOTN/%s", DISCO);
-        snprintf(c2, sizeof(c2), "mass:APPS/SOTN/%s", DISCO);
-        const char* const lista[] = {c0, c1, c2, NULL};
+        // Pastas candidatas: a do ELF (se o argv[0] trouxe uma que não seja
+        // host:) e as padrões do OPL. Usa a pasta onde o disco aparecer.
+        static const char* const padroes[] = {"mass:/APPS/SOTN/", "mass:APPS/SOTN/"};
+        static char pastas[3][sizeof(pasta)], cands[3][sizeof(pasta) + 32];
+        static char achado[sizeof(pasta) + 32];
+        const char* lista[4];
+        int np = 0;
+        if (tem_pasta && strncmp(pasta, "host", 4) != 0) {
+            snprintf(pastas[np++], sizeof(pastas[0]), "%s", pasta);
+        }
+        for (int i = 0; i < 2; i++) {
+            snprintf(pastas[np++], sizeof(pastas[0]), "%s", padroes[i]);
+        }
+        for (int i = 0; i < np; i++) {
+            snprintf(cands[i], sizeof(cands[0]), "%s%s", pastas[i], DISCO);
+            lista[i] = cands[i];
+        }
+        lista[np] = NULL;
         achou = kit_arm_esperar(lista, 10000u, achado, sizeof(achado)) == KIT_ARM_OK;
-        if (achou && strcmp(achado, c0) != 0) {
-            // usa a pasta onde o disco apareceu ("...APPS/SOTN/")
-            size_t n = strlen(achado) - strlen(DISCO);
-            if (n < sizeof(pasta)) {
-                memcpy(pasta, achado, n);
-                pasta[n] = '\0';
+        for (int i = 0; achou && i < np; i++) {
+            if (strcmp(achado, cands[i]) == 0) {
+                snprintf(pasta, sizeof(pasta), "%s", pastas[i]);
             }
         }
+#ifdef PS2_FORCAR_IOP
+        // teste no PCSX2: depois do reinício do IOP o host: continua valendo
+        if (!achou) {
+            snprintf(caminho, sizeof(caminho), "%s%s", pasta, DISCO);
+            const char* const host[] = {caminho, NULL};
+            achou = kit_arm_esperar(host, 1000u, NULL, 0) == KIT_ARM_OK;
+        }
+#endif
     }
 #ifdef PS2_LOG
     if (arm == KIT_ARM_OK) {

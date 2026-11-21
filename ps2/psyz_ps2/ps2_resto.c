@@ -49,14 +49,14 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
 #ifdef PS2_LOG
     // erro grava na hora, mas no máximo a cada ~0,5 s: cada gravação trava
     // ~50 ms, e um erro que se repete todo quadro congelaria o jogo
+    // (um erro que ficou só no buffer sai na gravação periódica de ~10 s)
     if (level == LOG_LEVEL_E) {
+        static int ja_gravou;
         static uint32_t ultimo;
-        if (!ultimo || kit_ms_desde(ultimo) >= 500u) {
+        if (!ja_gravou || kit_ms_desde(ultimo) >= 500u) {
             kit_log_gravar();
             ultimo = kit_relogio();
-            if (!ultimo) {
-                ultimo = 1;
-            }
+            ja_gravou = 1;
         }
     }
 #endif

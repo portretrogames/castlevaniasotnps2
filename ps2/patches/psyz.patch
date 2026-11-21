@@ -1,0 +1,99 @@
+diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
+index f218b34..dcad7f5 100644
+--- a/psyz/CMakeLists.txt
++++ b/psyz/CMakeLists.txt
+@@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
+ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ios.cmake)
+ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/web.cmake)
+ 
+-if(NOT PSP)
++if(NOT PSP AND NOT PS2)
+     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+     set(SDL_STATIC ON CACHE BOOL "" FORCE)
+     set(SDL_TEST OFF CACHE BOOL "" FORCE)
+@@ -288,6 +288,18 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+         message(FATAL_ERROR "UIKit framework not found for iOS target")
+     endif()
+     list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
++elseif(PS2)
++    # Port PS2 da Retrogames: backend em PSYZ_PS2_DIR (Codigo/ps2), sem SDL.
++    # Arquivos por fopen do newlib do ps2sdk (plat_unix.c); SPU em software.
++    if(NOT PSYZ_PS2_DIR)
++        message(FATAL_ERROR "PS2: defina -DPSYZ_PS2_DIR=<Codigo/ps2>")
++    endif()
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_arquivos.c)
++    list(APPEND PSYZ_SOURCES src/psyz/psyz_spu.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu_nulo.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
++    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
+ elseif(PSP)
+     # The pspdev toolchain provides the SDK include/link paths; the GE, the
+     # display, the controller and the audio channel are driven directly, so
+@@ -326,7 +338,7 @@ else()
+     endif()
+ endif()
+ 
+-if(NOT PSP AND NOT EMSCRIPTEN AND PSYZ_RENDERER STREQUAL "sdl3_gpu")
++if(NOT PSP AND NOT PS2 AND NOT EMSCRIPTEN AND PSYZ_RENDERER STREQUAL "sdl3_gpu")
+     list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
+ endif()
+ 
+@@ -341,7 +353,19 @@ if(PSYZ_IS_IOS)
+ endif()
+ target_include_directories(psyz PUBLIC ${PSYZ_INC})
+ set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
+-if(PSP)
++if(PS2)
++    # ps2_os.c inclui o <kernel.h> do ps2sdk, que tem o mesmo nome do
++    # <kernel.h> do PS1 no PsyZ: alvo separado, com o ps2sdk antes.
++    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c)
++    # como opção (não include_directories): o CMake descarta diretórios que
++    # considera "implícitos" do compilador, e o ps2sdk entra nessa lista
++    target_compile_options(psyz_ps2_os BEFORE PRIVATE
++        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include")
++    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
++    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)
++    target_link_libraries(psyz PUBLIC ${PSYZ_LIBS})
++elseif(PSP)
+     target_link_libraries(psyz PUBLIC ${PSYZ_LIBS})
+ else()
+     target_link_libraries(psyz PUBLIC SDL3::SDL3 ${PSYZ_LIBS})
+diff --git a/psyz/cmake/module.cmake b/psyz/cmake/module.cmake
+index e078f03..19618a5 100644
+--- a/psyz/cmake/module.cmake
++++ b/psyz/cmake/module.cmake
+@@ -10,6 +10,9 @@ set(PSYZ_MODULE_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../include"
+ if(WIN32)
+     include(${CMAKE_CURRENT_LIST_DIR}/module_win.cmake)
+ endif()
++if(PS2)
++    include(${PSYZ_PS2_DIR}/cmake/ps2_modulos.cmake)
++endif()
+ 
+ # psyz_exports(<target>)
+ #
+@@ -20,7 +23,9 @@ function(psyz_exports target)
+         message(FATAL_ERROR "psyz_exports: '${target}' is not a target")
+     endif()
+ 
+-    if(PSP)
++    if(PS2)
++        psyz_ps2_host(${target})
++    elseif(PSP)
+         psyz_psp_host_exports(${target})
+     elseif(WIN32)
+         psyz_win_export_closure(${target})
+@@ -44,6 +49,11 @@ function(psyz_add_module target)
+         message(FATAL_ERROR "psyz_add_module: HOST '${ARG_HOST}' is not a target")
+     endif()
+ 
++    if(PS2)
++        psyz_ps2_module(${target} SOURCES ${ARG_SOURCES} HOST ${ARG_HOST})
++        return()
++    endif()
++
+     if(PSP)
+         if(ARG_HOST)
+             set_property(TARGET ${ARG_HOST} APPEND PROPERTY

@@ -1,0 +1,80 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f783c2b..4fc1d5f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -14,7 +14,9 @@ if(MSVC)
+ endif()
+ 
+ # Overlay compatibility
+-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
++if(NOT PS2) # port PS2: overlays ligados no ELF, sem PIC (ps2/cmake/ps2_modulos.cmake)
++    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
++endif()
+ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ 
+@@ -41,7 +43,9 @@ endforeach()
+ add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
+ 
+ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+-    set(CMAKE_BUILD_TYPE Debug)
++    if(NOT PS2) # port PS2: mantém o -O2 do ps2dev.cmake
++        set(CMAKE_BUILD_TYPE Debug)
++    endif()
+     if(ENABLE_ASAN)
+         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
+         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address")
+@@ -79,6 +83,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Werror=builtin-declaration-mismatch")
+ endif()
+ 
++if(PS2)
++    # port PS2 (-O2): o jogo escreve além de campos de struct de propósito; com
++    # otimização o gcc avisa (stringop). Fica aviso, não erro. Vem depois dos
++    # -Werror= acima na linha de comando, então vale.
++    add_compile_options(-Wno-error=stringop-overflow -Wno-error=stringop-overread)
++    # o jogo tem um g_Timer (src/pc/stubs.c) e a libkernel do ps2sdk também
++    add_compile_definitions(g_Timer=g_SotnTimer)
++endif()
++
+ if(MSVC)
+     add_compile_options(/J) # Treat char as unsigned
+ else()
+@@ -2410,7 +2423,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+     HARD_LINK
+     _internal_version_us
+     __psyz
+-    SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}"
++    SOTN_DATA_DIR="$<IF:$<BOOL:${PS2}>,data,${SOTN_RUNTIME_DATA_DIR}>"
+ )
+ 
+ target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
+@@ -2422,7 +2435,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+ if(NOT MSVC)
+     target_link_libraries(${PROJECT_NAME} PRIVATE m)
+ endif()
+-if(NOT WIN32)
++if(NOT WIN32 AND NOT PS2) # PS2: sem dlopen (overlays no ELF)
+     target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
+ endif()
+ 
+@@ -2452,7 +2465,7 @@ function(add_overlay name)
+         OVERLAY_BUILD
+     )
+ 
+-    if(NOT MSVC AND NOT APPLE)
++    if(NOT MSVC AND NOT APPLE AND NOT PS2)
+         target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
+     endif()
+ 
+diff --git a/src/pc/main.c b/src/pc/main.c
+index fb0b59c..0c90b3f 100644
+--- a/src/pc/main.c
++++ b/src/pc/main.c
+@@ -189,4 +189,6 @@ int Main(int argc, char* argv[]) {
+     return 0;
+ }
+ 
++#ifndef __PS2__ // port PS2: main em ps2/psyz_ps2/ps2_main.c
+ int main(int argc, char* argv[]) { return Main(argc, argv); }
++#endif

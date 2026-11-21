@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Compila o port para o PS2 (EE) — etapa 2: backend vazio (sem tela, sem som).
+#
+# Uso:
+#   bash ferramentas/ps2_compilar.sh            # compila
+#   AUTO_START=1 bash ferramentas/ps2_compilar.sh   # "aperta" START sozinho (teste)
+# Antes, uma vez: bash ferramentas/pc_compilar.sh console (extrai o disco e os assets).
+#
+# Saída: Codigo/ps2/teste/sotn.elf, com data/ e disks/ ao lado (links), pronto
+# para o PCSX2 (host:) — ver ferramentas/ps2_pcsx2.sh.
+set -euo pipefail
+
+AQUI="$(cd "$(dirname "$0")/.." && pwd)"   # Codigo/
+DECOMP="$AQUI/referencia/sotn-decomp"
+export PS2DEV="${PS2DEV:-$HOME/ps2dev/ps2dev}" PS2SDK="${PS2SDK:-$HOME/ps2dev/ps2dev/ps2sdk}"
+export PATH="$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$HOME/.local/go/bin:$HOME/.cargo/bin:$PATH"
+
+# Mudanças no CMake da decomp/PsyZ (ps2/patches). Aplica só se ainda não estiverem.
+cd "$DECOMP"
+if ! grep -q "port PS2" CMakeLists.txt; then
+    git apply "$AQUI/ps2/patches/sotn-decomp.patch"
+fi
+if ! grep -q "elseif(PS2)" tools/psyz/psyz/CMakeLists.txt; then
+    git -C tools/psyz apply "$AQUI/ps2/patches/psyz.patch"
+fi
+
+# -O2 no código de PS1: o jogo escreve além de campos de struct de propósito e
+# faz type punning. -fno-strict-aliasing/-fwrapv evitam que o gcc "otimize"
+# supondo C bem comportado; os avisos de stringop deixam de ser erro (no PC, sem
+# otimização, eles nem aparecem).
+CFLAGS_PS2="-fno-strict-aliasing -fwrapv" # stringop: ver o CMakeLists (patch)
+[ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
+# por CFLAGS (soma aos flags do ps2dev.cmake; -DCMAKE_C_FLAGS os substituiria).
+# O CMake só lê CFLAGS na 1ª configuração: uma pasta de build por variante.
+B=build/ps2
+[ "${AUTO_START:-0}" = 1 ] && B=build/ps2_auto
+
+CFLAGS="$CFLAGS_PS2" cmake -B "$B" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
+    -DPSYZ_PS2_DIR="$AQUI/ps2" \
+    -DENABLE_ASAN=OFF
+cmake --build "$B" -j"$(nproc)" -- -k 0
+
+# pasta de teste: o ELF e links para os dados (nada do jogo é copiado)
+T="$AQUI/ps2/teste"
+mkdir -p "$T"
+cp "$B/sotn" "$T/sotn.elf"
+ln -sfn "$DECOMP/$B/data" "$T/data"
+ln -sfn "$DECOMP/disks" "$T/disks"
+mips64r5900el-ps2-elf-size "$T/sotn.elf"
+ls -la "$T/sotn.elf"

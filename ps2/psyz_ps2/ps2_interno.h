@@ -45,6 +45,9 @@ typedef struct {
 } Ps2SomEst;
 void Ps2Som_Estatisticas(Ps2SomEst* e);
 
+// libcd.c do PsyZ (patch): setores lidos do disco para a música XA (só cresce)
+extern volatile unsigned int g_psyz_ps2_xa_lidos;
+
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];

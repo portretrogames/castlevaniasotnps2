@@ -360,9 +360,10 @@ static void LogQuadro(uint32_t agora) {
     unsigned q = conta.quadros ? conta.quadros : 1;
     Ps2SomEst som;
     Ps2Som_Estatisticas(&som);
-    extern unsigned int g_psyz_ps2_xa_lidos; // libcd.c (patch): setores de XA lidos
-    unsigned xa_lidos = g_psyz_ps2_xa_lidos;
-    g_psyz_ps2_xa_lidos = 0;
+    // libcd.c (patch): setores de XA lidos; só cresce (a thread de som soma)
+    static unsigned xa_antes;
+    unsigned xa_agora = g_psyz_ps2_xa_lidos, xa_lidos = xa_agora - xa_antes;
+    xa_antes = xa_agora;
     INFOF("quadro: total=%u em2s=%u (%u.%u/s) max=%uus desenho=%uus/q tela=%uus/q "
           "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s som=%uus/vb (spu %u) vb=%u fila=%u aj=%d desc=%u sil=%u voo=%u est=%u%% xa=%u",
           g_Ps2QuadrosTotal, conta.quadros,

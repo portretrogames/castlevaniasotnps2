@@ -3,11 +3,20 @@
 // música XA/CD do disco) tocada pelo audsrv do kit (kit/som.h).
 //
 // Uma thread de som, de prioridade maior que a do jogo, é acordada a cada
-// VBlank (ps2_tela.c). Ela gera as amostras de 44,1 kHz que passaram desde o
-// último VBlank, converte para 48 kHz (a taxa da SPU2: o IOP não precisa
-// reamostrar) e manda ao IOP sem esperar. Thread e não "uma vez por quadro do
-// jogo" porque o jogo para em carregamentos: com a thread o som continua
-// enquanto o jogo lê o pendrive (o EE troca para ela na volta da interrupção).
+// VBlank (ps2_tela.c). Ela manda ao IOP o que já está pronto, gera as amostras
+// de 44,1 kHz que passaram desde o último VBlank e converte para 48 kHz (a taxa
+// da SPU2: o IOP não reamostra). Thread e não "uma vez por quadro do jogo"
+// porque o jogo para em carregamentos: com a thread o som continua enquanto o
+// jogo lê o pendrive (o EE troca para ela na volta da interrupção).
+//
+// Malha fechada: o VBlank (GS) e a SPU2 têm cristais diferentes; gerando só
+// pelo VBlank a fila do IOP esvaziaria ou encheria aos poucos. A cada ~0,5 s a
+// thread pergunta ao IOP quanto há na fila e ajusta a quantidade gerada por
+// VBlank (até ±1%) para a fila ficar perto do ALVO. Se a fila cair muito
+// completa com silêncio; se passar do dobro (depois de a thread ficar parada
+// e gerar vários VBlanks de uma vez) joga fora o mais velho, para o atraso não
+// ficar grande. No começo a fila do IOP já vem com meia capacidade de zeros
+// (audsrv_set_format), que serve de folga.
 //
 // Trava (Psyz_AudioLock): o libcd do PsyZ trava ao mexer no CD/XA, e esta
 // thread trava enquanto puxa as amostras — igual à trava do SDL na versão PC.
@@ -27,14 +36,18 @@ extern void* _gp;
 #define SAIDA_HZ 48000u
 #define ENTRADA_HZ 44100u
 // VBlank do NTSC: 60000/1001 Hz. Quadros de 48 kHz por VBlank = 48000*1001/60000
+// (a malha fechada corrige a diferença real entre os relógios)
 #define VB_NUM (SAIDA_HZ * 1001u)
 #define VB_DEN 60000u
 // passo do reamostrador em Q16: 44100/48000 (erro de 3 ppm, inaudível)
 #define PASSO_Q16 ((ENTRADA_HZ << 16) / SAIDA_HZ)
-#define ANEL 8192u      // quadros (L, R) de 48 kHz esperando o IOP (~170 ms)
-#define BLOCO 256       // quadros de 44,1 kHz puxados da SPU por vez
-#define FOLGA 2400u     // silêncio inicial na fila do IOP (50 ms de atraso)
-#define VB_MAX 8u       // depois de ficar parada: no máximo 8 VBlanks de uma vez
+#define ANEL 8192u       // quadros (L, R) de 48 kHz esperando o IOP (~170 ms)
+#define BLOCO 256        // quadros de 44,1 kHz puxados da SPU por vez
+#define ALVO 2400u       // fila do IOP + anel do EE: 50 ms de atraso
+#define VB_MAX 8u        // depois de ficar parada: no máximo 8 VBlanks de uma vez
+#define CONFERIR_VB 30u  // pergunta a fila ao IOP a cada 30 VBlanks
+#define AJUSTE_MAX 8     // quadros a mais/menos por VBlank (~1%)
+#define CICLOS_POR_US 295u // contador do EE: 294,912 MHz
 
 volatile int g_Ps2SomThread = -1;
 
@@ -45,12 +58,14 @@ static int entrada_pos = BLOCO, entrada_n = BLOCO;
 static int16_t s0[2], s1[2];   // amostras vizinhas do reamostrador
 static uint32_t fase;          // Q16 entre s0 e s1
 static uint32_t resto_vb;      // fração de quadro de 48 kHz entre VBlanks
-static int pausado;
-static int silencio_em_voo, comecou;
+static int ajuste;             // quadros a mais (ou menos) por VBlank
+static unsigned silencio;      // quadros de silêncio ainda a mandar ao IOP
+static unsigned voo_silencio;  // o envio em voo é de silêncio (quantos)
+static volatile int pausado;
 
 // estatísticas (lidas pelo LogQuadro do ps2_gpu.c)
 static volatile uint32_t est_ciclos, est_acordou, est_descartado, est_ocupado;
-static volatile uint32_t est_spu, est_dif; // ciclos na SPU do PsyZ; quadros com L != R
+static volatile uint32_t est_spu, est_dif, est_quadros, est_fila, est_silencio;
 
 // ---- trava recursiva --------------------------------------------------------
 static int trava = -1;
@@ -110,6 +125,7 @@ static void ProximaEntrada(void) {
 // Gera n quadros de 48 kHz no fim do anel; o que não couber é descartado
 // (a SPU anda do mesmo jeito, para a música e os efeitos não atrasarem).
 static void Produzir(unsigned n) {
+    unsigned dif = 0, desc = 0;
     for (unsigned i = 0; i < n; i++) {
         while (fase >= 0x10000u) {
             ProximaEntrada();
@@ -120,40 +136,84 @@ static void Produzir(unsigned n) {
         int l = s0[0] + (((s1[0] - s0[0]) * f) >> 15);
         int r = s0[1] + (((s1[1] - s0[1]) * f) >> 15);
         fase += PASSO_Q16;
-        est_dif += l != r;
+        dif += l != r;
         if (anel_n < ANEL) {
             unsigned p = (anel_ini + anel_n) % ANEL;
             anel[p * 2] = (int16_t)l;
             anel[p * 2 + 1] = (int16_t)r;
             anel_n++;
         } else {
-            est_descartado++;
+            desc++;
         }
+    }
+    est_dif += dif;
+    est_descartado += desc;
+    est_quadros += n;
+}
+
+// A cada CONFERIR_VB: fila do IOP + anel perto do ALVO. Só sem envio em voo
+// (kit_som_livre é uma pergunta ao IOP que espera a resposta, ~0,2 ms).
+static void Conferir(void) {
+    kit_som_livre();
+    unsigned total = kit_som_na_fila() + anel_n + silencio;
+    est_fila = total;
+    if (total > 2u * ALVO) {
+        unsigned tirar = total - ALVO;
+        if (tirar > anel_n) {
+            tirar = anel_n;
+        }
+        anel_ini = (anel_ini + tirar) % ANEL;
+        anel_n -= tirar;
+        est_descartado += tirar;
+        ajuste = 0;
+        return;
+    }
+    if (total < ALVO / 2u) {
+        // fila quase no fim (thread ficou parada): repõe com silêncio
+        silencio += ALVO - total;
+        est_silencio += ALVO - total;
+        ajuste = 0;
+        return;
+    }
+    // espalha a diferença pelos próximos CONFERIR_VB VBlanks
+    int erro = (int)ALVO - (int)total;
+    ajuste = erro / (int)CONFERIR_VB;
+    if (ajuste > AJUSTE_MAX) {
+        ajuste = AJUSTE_MAX;
+    } else if (ajuste < -AJUSTE_MAX) {
+        ajuste = -AJUSTE_MAX;
     }
 }
 
-// Tira do anel o que o IOP aceitou e manda o próximo lote (sem esperar).
-static void Enviar(void) {
+// Tira do anel o que o IOP aceitou, confere a fila se pedido e manda o
+// próximo lote (sem esperar). Com um envio ainda em voo não faz nada.
+static int Enviar(int conferir) {
     int aceitos = kit_som_concluir();
     if (aceitos < 0) { // o envio anterior ainda não voltou
         est_ocupado++;
-        return;
+        return 0;
     }
-    if (!silencio_em_voo) {
+    if (voo_silencio) {
+        unsigned a = (unsigned)aceitos > silencio ? silencio : (unsigned)aceitos;
+        silencio -= a;
+    } else {
         unsigned a = (unsigned)aceitos > anel_n ? anel_n : (unsigned)aceitos;
         anel_ini = (anel_ini + a) % ANEL;
         anel_n -= a;
     }
-    silencio_em_voo = 0;
-    if (!comecou) { // folga inicial: a fila do IOP nunca começa vazia
-        comecou = 1;
-        if (kit_som_mandar_silencio(FOLGA)) {
-            silencio_em_voo = 1;
+    voo_silencio = 0;
+    if (conferir) {
+        Conferir();
+    }
+    if (silencio) { // silêncio antes do som novo (começo, ou depois de parada)
+        unsigned n = silencio < KIT_SOM_LOTE ? silencio : KIT_SOM_LOTE;
+        if (kit_som_mandar_silencio(n)) {
+            voo_silencio = n;
         }
-        return;
+        return 1;
     }
     if (!anel_n) {
-        return;
+        return 1;
     }
     unsigned n = anel_n < KIT_SOM_LOTE ? anel_n : KIT_SOM_LOTE;
     unsigned a = ANEL - anel_ini;
@@ -161,31 +221,37 @@ static void Enviar(void) {
         a = n;
     }
     kit_som_mandar(&anel[anel_ini * 2], a, anel, n - a);
+    return 1;
 }
 
 static uint8_t pilha[64 * 1024] __attribute__((aligned(16)));
 
 static void Laco(void* arg) {
     (void)arg;
-    unsigned vb_ult = Ps2Tela_VBlanks();
+    unsigned vb_ult = Ps2Tela_VBlanks(), conta = 0;
     for (;;) {
         SleepThread();
         unsigned vb = Ps2Tela_VBlanks();
         unsigned dv = vb - vb_ult;
         vb_ult = vb;
         if (!dv) {
-            continue;
+            continue; // acordada de novo no mesmo VBlank
         }
         if (dv > VB_MAX) {
             dv = VB_MAX;
         }
         uint32_t t0, t1;
         __asm__ volatile("mfc0 %0, $9" : "=r"(t0));
+        // primeiro o que já está pronto: se a geração travar (o jogo com a
+        // trava do CD), a fila do IOP não fica sem o que já foi gerado
+        conta += dv;
+        if (Enviar(conta >= CONFERIR_VB) && conta >= CONFERIR_VB) {
+            conta = 0; // conferiu (com envio em voo fica para o próximo VBlank)
+        }
         resto_vb += dv * VB_NUM;
-        unsigned n = resto_vb / VB_DEN;
+        int n = (int)(resto_vb / VB_DEN) + ajuste * (int)dv;
         resto_vb %= VB_DEN;
-        Produzir(n);
-        Enviar();
+        Produzir(n > 0 ? (unsigned)n : 0u);
         __asm__ volatile("mfc0 %0, $9" : "=r"(t1));
         est_ciclos += t1 - t0;
         est_acordou++;
@@ -198,15 +264,6 @@ int Ps2Som_Iniciar(void) {
         return ok;
     }
     feito = 1;
-    ee_sema_t s;
-    memset(&s, 0, sizeof(s));
-    s.init_count = 1;
-    s.max_count = 1;
-    trava = CreateSema(&s);
-    if (trava < 0) {
-        printf("ps2: som: sem semáforo\n");
-        return 0;
-    }
     if (!Ps2Tela_TemVBlank()) {
         printf("ps2: som: sem interrupção de VBlank, som desligado\n");
         return 0;
@@ -215,12 +272,21 @@ int Ps2Som_Iniciar(void) {
         printf("ps2: som: %s\n", kit_som_estado());
         return 0;
     }
+    ee_sema_t s;
+    memset(&s, 0, sizeof(s));
+    s.init_count = 1;
+    s.max_count = 1;
+    int sema = CreateSema(&s);
+    if (sema < 0) {
+        printf("ps2: som: sem semáforo\n");
+        return 0;
+    }
     // prioridade: menor número = mais alta. A thread de som fica acima do jogo.
     ee_thread_status_t st;
     int principal = GetThreadId();
     memset(&st, 0, sizeof(st));
     ReferThreadStatus(principal, &st);
-    int prio_jogo = st.current_priority;
+    int prio_antes = st.current_priority, prio_jogo = prio_antes;
     if (prio_jogo < 32) {
         ChangeThreadPriority(principal, 32);
         prio_jogo = 32;
@@ -232,9 +298,18 @@ int Ps2Som_Iniciar(void) {
     t.stack_size = sizeof(pilha);
     t.gp_reg = &_gp;
     t.initial_priority = prio_jogo - 8;
+    trava = sema; // antes da thread: ela trava ao puxar a SPU
     int id = CreateThread(&t);
     if (id < 0 || StartThread(id, NULL) < 0) {
         printf("ps2: som: thread não criada (%d)\n", id);
+        if (id >= 0) {
+            DeleteThread(id);
+        }
+        trava = -1; // Psyz_AudioLock volta a não fazer nada
+        DeleteSema(sema);
+        if (prio_jogo != prio_antes) {
+            ChangeThreadPriority(principal, prio_antes);
+        }
         return 0;
     }
     g_Ps2SomThread = id; // a partir daqui o VBlank acorda a thread
@@ -244,16 +319,20 @@ int Ps2Som_Iniciar(void) {
     return 1;
 }
 
-void Ps2Som_Estatisticas(unsigned* us, unsigned* spu_us, unsigned* acordou,
-                         unsigned* descartado, unsigned* ocupado, unsigned* dif) {
+void Ps2Som_Estatisticas(Ps2SomEst* e) {
     int ligadas = DIntr();
-    *us = est_ciclos / 295u; // contador do EE: 294,912 MHz
-    *spu_us = est_spu / 295u;
-    *acordou = est_acordou;
-    *descartado = est_descartado;
-    *ocupado = est_ocupado;
-    *dif = est_dif;
-    est_ciclos = est_acordou = est_descartado = est_ocupado = est_spu = est_dif = 0;
+    e->us = est_ciclos / CICLOS_POR_US;
+    e->spu_us = est_spu / CICLOS_POR_US;
+    e->acordou = est_acordou;
+    e->quadros = est_quadros;
+    e->descartado = est_descartado;
+    e->ocupado = est_ocupado;
+    e->dif = est_dif;
+    e->fila = est_fila;
+    e->silencio = est_silencio;
+    e->ajuste = ajuste;
+    est_ciclos = est_acordou = est_descartado = est_ocupado = est_spu = 0;
+    est_dif = est_quadros = est_silencio = 0;
     if (ligadas) {
         EIntr();
     }

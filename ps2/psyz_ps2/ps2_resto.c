@@ -76,7 +76,8 @@ int Psyz_AudioInit(void) {
     }
     return 0;
 }
-void Psyz_AudioDestroy(void) {}
+// o jogo não chama (o PsyZ usa em testes): só cala a saída
+void Psyz_AudioDestroy(void) { Ps2Som_Pausar(1); }
 void Psyz_AudioPause(void) { Ps2Som_Pausar(1); }
 void Psyz_AudioUnpause(void) { Ps2Som_Pausar(0); }
 void Psyz_AudioLock(void) { Ps2Som_Travar(); }

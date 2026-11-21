@@ -30,11 +30,20 @@ void Ps2Som_Travar(void); // recursiva (Psyz_AudioLock)
 void Ps2Som_Destravar(void);
 void Ps2Som_Pausar(int pausado);
 extern volatile int g_Ps2SomThread; // -1 = sem thread
-// desde a chamada anterior: us na thread (e só na SPU do PsyZ), VBlanks
-// tratados, quadros de 48 kHz descartados (anel cheio), VBlanks com o envio
-// anterior ainda em voo e quadros com esquerda != direita (estéreo de fato)
-void Ps2Som_Estatisticas(unsigned* us, unsigned* spu_us, unsigned* acordou,
-                         unsigned* descartado, unsigned* ocupado, unsigned* dif);
+// estatísticas desde a chamada anterior (zeradas a cada leitura, menos fila
+// e ajuste, que são o último valor)
+typedef struct {
+    unsigned us, spu_us;    // tempo na thread e só na SPU do PsyZ
+    unsigned acordou;       // vezes que a thread trabalhou
+    unsigned quadros;       // quadros de 48 kHz gerados
+    unsigned descartado;    // quadros jogados fora (anel cheio ou atraso grande)
+    unsigned ocupado;       // VBlanks com o envio anterior ainda em voo
+    unsigned dif;           // quadros com esquerda != direita (estéreo de fato)
+    unsigned fila;          // fila do IOP + anel na última conferência
+    unsigned silencio;      // quadros de silêncio repostos (fila quase vazia)
+    int ajuste;             // quadros a mais/menos por VBlank (malha fechada)
+} Ps2SomEst;
+void Ps2Som_Estatisticas(Ps2SomEst* e);
 
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).

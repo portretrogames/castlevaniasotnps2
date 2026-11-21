@@ -9,11 +9,14 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include "kit/controle.h"
+#include "kit/diagnostico.h"
 #include "ps2_interno.h"
 
 // ---- log -------------------------------------------------------------------
-// printf do EE: aparece no console do PCSX2 e no PS2Link. O arquivo de log no
-// pendrive (kit/diagnostico) entra na etapa 4.
+// printf do EE: aparece no console do PCSX2 e no PS2Link; no sotn_log.elf vai
+// para o buffer do kit/diagnostico e para sotn_log.txt no pendrive. Linha de
+// ERRO grava na hora: se o jogo travar logo depois, ela já está no arquivo.
 void psyz_log(unsigned int level, const char* file, unsigned int line,
               const char* func, const char* fmt, ...) {
     static const char niveis[] = "DIWE";
@@ -43,6 +46,11 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
     linha[n++] = '\n';
     linha[n] = '\0';
     fputs(linha, stdout);
+#ifdef PS2_LOG
+    if (level == LOG_LEVEL_E) {
+        kit_log_gravar();
+    }
+#endif
 }
 
 // ---- som -------------------------------------------------------------------
@@ -65,29 +73,39 @@ void Psyz_AudioLock(void) {}   // sem thread de áudio: nada a travar
 void Psyz_AudioUnlock(void) {}
 
 // ---- controle --------------------------------------------------------------
-// Etapa 2: sem libpad. Com PS2_AUTO_START o "controle" aperta START por 6
-// quadros a cada 3 s, para o teste no PCSX2 passar das telas que esperam botão.
+// Controle do PS2 pelo kit (libpad, portas 1 e 2). Os botões do kit já vêm na
+// ordem do protocolo do PS1 e ativos em 0: byte baixo = Select, L3, R3, Start,
+// direcional; byte alto = L2, R2, L1, R1, triângulo, círculo, X, quadrado.
+// Com PS2_AUTO_START, além disso, START por 6 quadros a cada 3 s (teste no
+// PCSX2 sem controle, para passar das telas que esperam botão).
 
 void MyPadInit(int mode) { (void)mode; }
 
 void Psyz_PadsPoll(void) {
     char frame[PSYZ_PAD_BUF_LEN];
-    u_long apertado = 0;
+    for (int porta = 0; porta < 2; porta++) {
+        kit_controle_estado e;
+        kit_controle_ler(porta, &e);
+        uint16_t b = e.conectado ? e.botoes : 0xFFFFu; // ativo em 0
 #ifdef PS2_AUTO_START
-    if (g_Ps2QuadrosTotal > 120 && (g_Ps2QuadrosTotal % 180) < 6) {
-        apertado |= PADstart;
-    }
+        if (porta == 0 && g_Ps2QuadrosTotal > 120 && (g_Ps2QuadrosTotal % 180) < 6) {
+            b &= (uint16_t)~KIT_BOTAO_START;
+            e.conectado = 1;
+        }
 #endif
-    // formato do PsyZ (sdl3_common.h BuildPadFrame): byte 2 = parte alta
-    // (direcional, Start/Select), byte 3 = parte baixa; ativo em 0
-    memset(frame, 0, sizeof(frame));
-    frame[0] = 0x00;
-    frame[1] = (char)PSYZ_CTRL_DIGITAL_PAD;
-    frame[2] = (char)(~(apertado >> 8) & 0xFF);
-    frame[3] = (char)(~apertado & 0xFF);
-    Psyz_PadsSet(0, frame, sizeof(frame));
-    memset(frame, 0xFF, sizeof(frame)); // porta 2 desligada
-    Psyz_PadsSet(1, frame, sizeof(frame));
+        if (!e.conectado) {
+            memset(frame, 0xFF, sizeof(frame)); // porta sem controle
+        } else {
+            // formato do PsyZ (sdl3_common.h BuildPadFrame): byte 2 =
+            // Select..Esquerda, byte 3 = L2..Quadrado, ativos em 0
+            memset(frame, 0, sizeof(frame));
+            frame[0] = 0x00;
+            frame[1] = (char)PSYZ_CTRL_DIGITAL_PAD;
+            frame[2] = (char)(b & 0xFF);
+            frame[3] = (char)(b >> 8);
+        }
+        Psyz_PadsSet(porta, frame, sizeof(frame));
+    }
 }
 
 // ---- diversos ----------------------------------------------------------------

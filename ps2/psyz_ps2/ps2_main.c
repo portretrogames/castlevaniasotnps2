@@ -3,52 +3,88 @@
 // com #ifndef __PS2__). Compilado junto com ps2_os.c (includes do ps2sdk).
 //
 // Estrutura esperada na pasta do ELF (host: no PCSX2/PS2Link, mass: no pendrive):
-//   sotn.elf
-//   data/...            arquivos do disco (o jogo abre SOTN_DATA_DIR "/BIN/...")
-//   disks/sotn.us.cue   + sotn.us.bin e a faixa 2 (o PsyZ lê o CD por aqui)
-//   disks/us/DRA.BIN    (src/pc/sotn.c abre esse caminho relativo)
+//   sotn.elf (e sotn_log.elf)
+//   disks/sotn.us.cue + sotn.us.bin + "sotn.us (Track 2).bin"  (o PsyZ lê o CD)
+//   disks/us/...   arquivos do disco (src/pc abre "disks/us/DRA.BIN" e
+//                  SOTN_DATA_DIR "/BIN/..." com SOTN_DATA_DIR = "disks/us")
+//
+// Ordem no console (igual ao port do Tekken, kit/): reinicia o IOP e carrega os
+// módulos USB embutidos (kit_arm_preparar), espera o pendrive montar, abre o
+// log (só no sotn_log.elf), liga o controle. No PCSX2 (host:) o IOP fica como
+// está. Depois muda a pasta atual para a do ELF: o jogo abre caminhos relativos.
 #include <kernel.h>
 #include <sifrpc.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include "kit/armazenamento.h"
+#include "kit/controle.h"
+#include "kit/diagnostico.h"
 #include "ps2_interno.h"
 
 int Main(int argc, char* argv[]); // src/pc/main.c
 
-// pasta do ELF a partir do argv[0]: "host:/x/sotn.elf" -> "host:/x"
-static void PastaDoElf(const char* elf, char* pasta, size_t tam) {
-    const char* barra = strrchr(elf, '/');
-    const char* dois = strchr(elf, ':');
-    size_t n;
-    if (barra) {
-        n = (size_t)(barra - elf);
-    } else if (dois) {
-        n = (size_t)(dois - elf) + 1; // "host:sotn.elf" -> "host:"
-    } else {
-        n = 0;
+#define DISCO "disks/sotn.us.cue"
+
+// pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
+// "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
+static void SemBarraFinal(char* p) {
+    size_t n = strlen(p);
+    if (n > 1 && p[n - 1] == '/' && p[n - 2] != ':') {
+        p[n - 1] = '\0';
     }
-    if (n >= tam) {
-        n = tam - 1;
-    }
-    memcpy(pasta, elf, n);
-    pasta[n] = '\0';
 }
 
 int main(int argc, char* argv[]) {
-    static char pasta[256];
-    SifInitRpc(0);
+    static char pasta[256], caminho[300];
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
-    PastaDoElf(elf, pasta, sizeof(pasta));
-    printf("ps2: Castlevania SOTN port (Retrogames)\n");
-    printf("ps2: ELF em '%s', pasta '%s'\n", elf, pasta);
-    int mudou = pasta[0] && chdir(pasta) == 0;
-    if (pasta[0] && !mudou) {
-        printf("ps2: chdir('%s') falhou\n", pasta);
+    SifInitRpc(0);
+    printf("ps2: Castlevania SOTN port (Retrogames), compilado em %s %s\n",
+           __DATE__, __TIME__);
+
+    if (!kit_arm_pasta_do_elf(elf, pasta, sizeof(pasta))) {
+        strcpy(pasta, "host:");
     }
-    // Caminho do ELF para reler os overlays. Com dispositivo ("host:", "mass:")
-    // ou absoluto, vale de qualquer pasta; relativo ("teste/sotn.elf"), depois
-    // do chdir para "teste" só o nome do arquivo continua certo.
+#ifdef PS2_FORCAR_IOP
+    const int forcar = 1; // FORCAR_IOP=1: caminho do console (IOP + USB) no PCSX2
+#else
+    const int forcar = 0;
+#endif
+    int arm = kit_arm_preparar(elf, forcar);
+    printf("ps2: ELF em '%s', pasta '%s', armazenamento %d (%s)\n", elf, pasta, arm,
+           arm == KIT_ARM_OK ? "USB" : arm == KIT_ARM_HOST ? "host" : "ERRO");
+    if (arm == KIT_ARM_OK) {
+        // o pendrive leva alguns segundos para montar
+        snprintf(caminho, sizeof(caminho), "%s%s", pasta, DISCO);
+        const char* const lista[] = {caminho, NULL};
+        if (kit_arm_esperar(lista, 10000u, NULL, 0) != KIT_ARM_OK) {
+            printf("ps2: ERRO: não achei %s (copie a pasta disks/ ao lado do ELF)\n",
+                   caminho);
+        }
+    }
+#ifdef PS2_LOG
+    if (arm == KIT_ARM_OK) {
+        snprintf(caminho, sizeof(caminho), "%ssotn_log.txt", pasta);
+        if (kit_log_iniciar(caminho)) {
+            printf("ps2: log em %s, compilado em %s %s\n", caminho, __DATE__, __TIME__);
+            fputs(kit_arm_mensagens(), stdout);
+            kit_log_gravar(); // o arquivo já fica com tamanho > 0
+        }
+    }
+#else
+    // sem log no console: cada printf iria ao IOP sem ninguém ler
+    if (arm == KIT_ARM_OK) {
+        kit_log_silenciar();
+    }
+#endif
+    printf("ps2: controle: %d porta(s)\n", kit_controle_iniciar(2));
+
+    // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)
+    SemBarraFinal(pasta);
+    int mudou = chdir(pasta) == 0;
+    printf("ps2: chdir('%s') %s\n", pasta, mudou ? "ok" : "FALHOU");
+    // Caminho do ELF para reler os overlays: com dispositivo ("host:", "mass:")
+    // ou absoluto vale de qualquer pasta; relativo, depois do chdir só o nome.
     const char* guardar = elf;
     if (mudou && !strchr(elf, ':') && elf[0] != '/') {
         const char* barra = strrchr(elf, '/');
@@ -59,12 +95,13 @@ int main(int argc, char* argv[]) {
     } else {
         strcpy(g_Ps2CaminhoElf, guardar);
     }
+
     // argumentos do jogo (src/pc/main.c): o disco sempre; o resto, se vier
     static char* args[16];
     int n = 0;
     args[n++] = "sotn";
     args[n++] = "--disk";
-    args[n++] = "disks/sotn.us.cue";
+    args[n++] = DISCO;
 #ifdef PS2_ESTAGIO
     // teste: entra direto numa área (opção --stage da versão PC), ex. nz0
     args[n++] = "--stage";
@@ -76,6 +113,7 @@ int main(int argc, char* argv[]) {
     args[n] = NULL;
     int r = Main(n, args);
     printf("ps2: Main terminou com %d\n", r);
+    kit_log_gravar();
     SleepThread();
     return r;
 }

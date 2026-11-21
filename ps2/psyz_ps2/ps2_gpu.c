@@ -27,6 +27,7 @@
 #include <string.h>
 #include "gs_render.h"
 #include "psyz/os.h" // psyz/src/psyz/os.h
+#include "kit/diagnostico.h"
 #include "ps2_interno.h"
 
 #define QUADRO_US 16683 // NTSC: 1/59,94 s (relógio, se a tela não iniciar)
@@ -361,6 +362,15 @@ static void LogQuadro(uint32_t agora) {
           disp.x, disp.y, disp.w, disp.h, disp.cor24 ? " 24b" : "");
     memset(&conta, 0, sizeof(conta));
     log_anterior_us = agora;
+#ifdef PS2_LOG
+    // grava no pendrive a cada 5 linhas (~10 s) ou com o buffer pela metade:
+    // cada gravação trava ~50 ms no console (abre/escreve/fecha no FAT)
+    static unsigned linhas;
+    if (++linhas >= 5 || kit_log_pendente() > kit_log_capacidade() / 2) {
+        linhas = 0;
+        kit_log_gravar();
+    }
+#endif
 }
 
 static void Mostrar(void) {

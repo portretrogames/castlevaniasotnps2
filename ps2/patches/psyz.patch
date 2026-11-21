@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..f21a250 100644
+index f218b34..6a7eac7 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -11,7 +11,7 @@ index f218b34..f21a250 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,22 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,23 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -30,11 +30,12 @@ index f218b34..f21a250 100644
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
 +    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
-+    list(APPEND PSYZ_LIBS gskit dmakit)
++    list(APPEND PSYZ_INC ${PSYZ_PS2_DIR}/../kit/include)
++    list(APPEND PSYZ_LIBS gskit dmakit pad fileXio patches)
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +342,7 @@ else()
+@@ -326,7 +343,7 @@ else()
      endif()
  endif()
  
@@ -43,7 +44,7 @@ index f218b34..f21a250 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +357,27 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,50 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -51,15 +52,38 @@ index f218b34..f21a250 100644
 +if(PS2)
 +    # ps2_os.c inclui o <kernel.h> do ps2sdk, que tem o mesmo nome do
 +    # <kernel.h> do PS1 no PsyZ: alvo separado, com o ps2sdk antes.
++    # kit dos ports da Retrogames (Codigo/kit, do Tekken): controle, pendrive
++    # (IOP reiniciado + módulos USB embutidos no ELF) e log no pendrive
++    set(PS2_KIT ${PSYZ_PS2_DIR}/../kit)
++    set(PS2_IRX_C)
++    foreach(irx iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd)
++        set(_c ${CMAKE_CURRENT_BINARY_DIR}/irx/${irx}_irx.c)
++        add_custom_command(OUTPUT ${_c}
++            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/irx
++            COMMAND $ENV{PS2SDK}/bin/bin2c $ENV{PS2SDK}/iop/irx/${irx}.irx ${_c} ${irx}_irx
++            DEPENDS $ENV{PS2SDK}/iop/irx/${irx}.irx
++            COMMENT "PS2: embutindo ${irx}.irx")
++        list(APPEND PS2_IRX_C ${_c})
++    endforeach()
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c)
++        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c
++        ${PS2_KIT}/src/controle.c
++        ${PS2_KIT}/src/armazenamento.c
++        ${PS2_KIT}/src/diagnostico.c
++        ${PS2_IRX_C})
 +    # como opção (não include_directories): o CMake descarta diretórios que
 +    # considera "implícitos" do compilador, e o ps2sdk entra nessa lista
 +    target_compile_options(psyz_ps2_os BEFORE PRIVATE
 +        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include"
-+        "-I$ENV{PS2DEV}/gsKit/include")
++        "-I$ENV{PS2DEV}/gsKit/include" "-I${PS2_KIT}/include")
++    # log no pendrive (ferramentas/ps2_compilar.sh LOG=1): ELF à parte, como no Tekken
++    set(PS2_LOG OFF CACHE BOOL "grava o log no pendrive (sotn_log.txt)")
++    if(PS2_LOG)
++        target_compile_definitions(psyz_ps2_os PRIVATE PS2_LOG=1)
++        target_compile_definitions(psyz PRIVATE PS2_LOG=1)
++    endif()
 +    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 +    # teste: entrar direto numa área (ferramentas/ps2_compilar.sh ESTAGIO=nz0)
 +    set(PS2_ESTAGIO "" CACHE STRING "área inicial de teste (vazio = jogo normal)")

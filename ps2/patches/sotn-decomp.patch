@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..fd49506 100644
+index f783c2b..d3f497d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -50,7 +50,7 @@ index f783c2b..fd49506 100644
      _internal_version_us
      __psyz
 -    SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}"
-+    SOTN_DATA_DIR="$<IF:$<BOOL:${PS2}>,data,${SOTN_RUNTIME_DATA_DIR}>"
++    SOTN_DATA_DIR="$<IF:$<BOOL:${PS2}>,disks/us,${SOTN_RUNTIME_DATA_DIR}>"
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)

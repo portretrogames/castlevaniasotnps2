@@ -103,17 +103,20 @@ int main(int argc, char* argv[]) {
     if (arm == KIT_ARM_OK) {
         // versão no nome (sotn_log_V21.txt): um log por versão, sem confundir
         // (só o "V21", mais o "+" de código sem commit)
+        static const char prefixo[] = "SOTN-PS2 ";
         char num[24];
-        const char* v = g_Ps2Versao + 9; // depois de "SOTN-PS2 "
-        size_t k = strcspn(v, " ");
-        if (v[0] != 'V' || k >= sizeof(num)) {
+        const char* v = strncmp(g_Ps2Versao, prefixo, sizeof(prefixo) - 1) == 0
+                            ? g_Ps2Versao + sizeof(prefixo) - 1
+                            : "";
+        size_t k = strcspn(v, " +");
+        if (v[0] != 'V' || k + 2 > sizeof(num)) {
             strcpy(num, "sem_versao");
         } else {
             memcpy(num, v, k);
-            num[k] = 0;
-            if (v[strlen(v) - 1] == '+' && k + 1 < sizeof(num)) {
-                strcat(num, "+");
+            if (v[strlen(v) - 1] == '+') { // "V21 (abc1234)+" -> V21+
+                num[k++] = '+';
             }
+            num[k] = 0;
         }
         snprintf(caminho, sizeof(caminho), "%ssotn_log_%s.txt", pasta, num);
         if (kit_log_iniciar(caminho)) {

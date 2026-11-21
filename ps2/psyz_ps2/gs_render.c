@@ -1,6 +1,10 @@
 /* Origem: port do Tekken 3 PS2 (Retrogames), ps2/runtime/gs_render.c, commit
  * 1731797 (V49), testado no console. Copiado para o port do SOTN sem o bench
- * (gsr_bench) e os contadores de diagnóstico do Tekken (g_tmp_*). */
+ * (gsr_bench) e os contadores de diagnóstico do Tekken (g_tmp_*).
+ * Correções feitas aqui (revisão de 21/11/2026; valem também para o Tekken):
+ * direção do TRXPOS em gsr_copiar, coordenadas presas a 0..4095 (estouro de
+ * 16 bits no XYZ2), versão de página de 8 bits em 64 bits (repetia depois de
+ * 65536 envios), gsr_linha marca desenho, PRMODECONT em gsr_exibir. */
 /* gs_render.c — ver gs_render.h. Registradores: GS User's Manual. */
 #include "gs_render.h"
 
@@ -85,7 +89,7 @@ static uint32_t vram_fbp, vram_tbp;     /* buffer da VRAM do PS1 */
 typedef struct {
     uint32_t tbp;
     int tx, ty, prof;           /* prof: 0 = 4 bits, 1 = 8 bits; -1 = livre */
-    uint32_t versao;
+    uint64_t versao;            /* versao_pagina: 2 colunas em 64 bits */
     uint32_t uso;
 } Fatia;
 #define MAX_FATIAS 40
@@ -182,11 +186,13 @@ static void invalidar(unsigned x, unsigned y, unsigned w, unsigned h)
     textura_suja = 1;
 }
 
-static uint32_t versao_pagina(int tx, int ty, int prof)
+static uint64_t versao_pagina(int tx, int ty, int prof)
 {
+    /* 8 bits ocupa 2 colunas: as duas versões lado a lado em 64 bits (antes
+     * a + b<<16 em 32 bits repetia depois de 65536 envios numa coluna) */
     unsigned c = (unsigned)tx / 64u, l = (unsigned)ty / 256u;
-    uint32_t v = versao_col[c][l];
-    if (prof == 1) v += versao_col[(c + 1u) & 15u][l] << 16;
+    uint64_t v = versao_col[c][l];
+    if (prof == 1) v |= (uint64_t)versao_col[(c + 1u) & 15u][l] << 32;
     return v;
 }
 
@@ -254,7 +260,7 @@ static Fatia *ultima_fatia;
 static Fatia *pagina_indices(int tx, int ty, int prof)
 {
     unsigned i, melhor = 0;
-    uint32_t v = versao_pagina(tx, ty, prof);
+    uint64_t v = versao_pagina(tx, ty, prof);
     Fatia *f = ultima_fatia;
     if (f && f->prof == prof && f->tx == tx && f->ty == ty && f->versao == v) return f;
     for (i = 0; i < n_fatias; i++) {
@@ -397,7 +403,16 @@ static void estado_textura(const GsrEstado *e, unsigned op, uint32_t clut, int *
     }
 }
 
-static uint64_t xyz(int x, int y) { return (uint64_t)((x + OFS) << 4) | ((uint64_t)((y + OFS) << 4) << 16); }
+/* X/Y do GS: 12.4 sem sinal em 16 bits. Com OFS=2048 o PS1 cabe (-2048..2046),
+ * mas sprite + largura passa de 4095 e vazaria para o Y: prende em 0..4095. */
+static inline uint32_t coord(int c)
+{
+    c += OFS;
+    if (c < 0) c = 0;
+    if (c > 4095) c = 4095;
+    return (uint32_t)c << 4;
+}
+static uint64_t xyz(int x, int y) { return (uint64_t)coord(x) | ((uint64_t)coord(y) << 16); }
 static uint64_t uv(int u, int v)  { return (uint64_t)((u << 4) & 0x3FFF) | ((uint64_t)((v << 4) & 0x3FFF) << 16); }
 static uint64_t rgba(int r, int g, int b, int a)
 {
@@ -542,7 +557,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
                 p[0] = (uint64_t)(u & 0x3FFFu) | ((uint64_t)(v & 0x3FFFu) << 16); p[1] = R_UV;
                 p += 2;
             }
-            p[0] = (uint64_t)(uint32_t)((xs[i] + OFS) << 4) | ((uint64_t)(uint32_t)((ys[i] + OFS) << 4) << 16);
+            p[0] = (uint64_t)coord(xs[i]) | ((uint64_t)coord(ys[i]) << 16);
             p[1] = R_XYZ2;
             p += 2;
         }
@@ -583,6 +598,7 @@ void gsr_linha(const GsrEstado *e, const GsrVertice *p, const GsrVertice *q, uns
     int semi = (op & 2u) != 0, gouraud = (op & 16u) != 0;
     uint64_t prim = 1u /* linha */ | (1u << 9) | (1u << 8);
     chave_valida = 0;
+    desenhou_desde_flush = 1;       /* textura de 15 bits lida depois precisa de TEXFLUSH */
     estado_comum(e, semi, 0, 0);
     if (gouraud) prim |= 1u << 3;
     if (semi) prim |= 1u << 6;
@@ -590,9 +606,9 @@ void gsr_linha(const GsrEstado *e, const GsrVertice *p, const GsrVertice *q, uns
     tag_ad(5);
     ad(R_PRIM, prim);
     ad(R_RGBAQ, rgba(p->r, p->g, p->b, 0x7F));
-    ad(R_XYZ2, (uint64_t)(((p->x + OFS) << 4) + 8) | ((uint64_t)(((p->y + OFS) << 4) + 8) << 16));
+    ad(R_XYZ2, (uint64_t)(coord(p->x) + 8u) | ((uint64_t)(coord(p->y) + 8u) << 16));
     ad(R_RGBAQ, gouraud ? rgba(q->r, q->g, q->b, 0x7F) : rgba(p->r, p->g, p->b, 0x7F));
-    ad(R_XYZ2, (uint64_t)(((q->x + OFS) << 4) + 8) | ((uint64_t)(((q->y + OFS) << 4) + 8) << 16));
+    ad(R_XYZ2, (uint64_t)(coord(q->x) + 8u) | ((uint64_t)(coord(q->y) + 8u) << 16));
 }
 
 void gsr_preencher(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t cor)
@@ -626,8 +642,10 @@ void gsr_copiar(unsigned sx, unsigned sy, unsigned dx, unsigned dy, unsigned w, 
     unsigned dir = 0;
     if (!w || !h) return;
     if (!c_validos) base();
-    if (dy > sy) dir |= 2u;          /* de baixo para cima */
-    if (dx > sx) dir |= 1u;          /* da direita para a esquerda */
+    /* TRXPOS.DIR (GS User's Manual): bit 0 = começa embaixo (de baixo para
+     * cima), bit 1 = começa à direita. Estava trocado (vinha do Tekken). */
+    if (dy > sy) dir |= 1u;          /* de baixo para cima */
+    if (dx > sx) dir |= 2u;          /* da direita para a esquerda */
     reservar(6);
     tag_ad(4);
     ad(R_BITBLTBUF, (uint64_t)vram_tbp | (16ull << 16) | ((uint64_t)PSM_CT16 << 24) |
@@ -771,7 +789,8 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
     u_fim = ((x + w) << 4) + meio_u;
     if (u_fim > 16383u) u_fim = 16383u;
     reservar(16);
-    tag_ad(10);
+    tag_ad(11);
+    ad(R_PRMODECONT, 1);
     ad(R_CLAMP_2, clamp);
     ad(R_TEX1_2, 0);
     ad(R_FRAME_2, (uint64_t)(tela_bytes / 8192u) | ((uint64_t)tela_fbw << 16) | ((uint64_t)tela_psm << 24));

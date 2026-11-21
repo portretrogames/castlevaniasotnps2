@@ -12,7 +12,8 @@ extern unsigned int g_Ps2QuadrosTotal;
 
 // ps2_tela.c (gsKit): tela do PS2 e VBlank de verdade
 // sombra: VRAM do PS1 na RAM (fonte das texturas de 4/8 bits do gs_render)
-int Ps2Tela_Iniciar(const unsigned short* sombra); // 0 = ok
+// usar_gs 0: só a tela (desenho por software); 1: também a VRAM no GS
+int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs); // 0 = ok
 unsigned int Ps2Tela_VBlanks(void); // VBlanks desde Ps2Tela_Iniciar
 // mostra o retângulo (x, y, w, h) da VRAM do PS1 (1024x512, 16 bits) na tela
 // inteira; vram NULL = tela preta. cor24: a área é de 24 bits (vídeos)

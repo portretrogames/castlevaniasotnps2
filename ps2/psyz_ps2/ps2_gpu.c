@@ -32,6 +32,15 @@
 #define QUADRO_US 16683 // NTSC: 1/59,94 s (relógio, se a tela não iniciar)
 #define R software_rasterizer
 
+// Ciclos do EE (registrador COUNT, 294,912 MHz): medir cada primitiva pelo
+// relógio do kernel custaria duas chamadas por primitiva (centenas por quadro)
+static inline uint32_t Ciclos(void) {
+    uint32_t c;
+    __asm__ volatile("mfc0 %0, $9" : "=r"(c));
+    return c;
+}
+#define CICLOS_POR_US 295u
+
 static bool iniciado, tela_ok, usa_gs;
 static uint32_t vsync_anterior_us, log_anterior_us;
 static unsigned int vblank_anterior;
@@ -58,7 +67,8 @@ static struct {
 
 static struct {
     unsigned quadros, prims, carrega, le;
-    uint32_t quadro_max_us, desenho_us, tela_us;
+    uint32_t quadro_max_us, tela_us;
+    uint64_t desenho_ciclos;
 } conta;
 unsigned int g_Ps2QuadrosTotal; // ps2_interno.h
 
@@ -69,12 +79,13 @@ bool InitPlatform(void) {
     iniciado = true;
     SoftwareRasterizer_Reset();
     gp.area_fim = 1023u | (511u << 10);
-    tela_ok = Ps2Tela_Iniciar(SoftwareRasterizer_GetVram()) == 0;
 #ifdef PS2_SOFTWARE
-    usa_gs = false;
+    const int pedir_gs = 0;
 #else
-    usa_gs = tela_ok && g_gsr_ativo;
+    const int pedir_gs = 1;
 #endif
+    tela_ok = Ps2Tela_Iniciar(SoftwareRasterizer_GetVram(), pedir_gs) == 0;
+    usa_gs = tela_ok && pedir_gs && g_gsr_ativo;
     vblank_anterior = Ps2Tela_VBlanks();
     vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();
     INFOF("ps2: desenho %s, tela %s", usa_gs ? "no GS (gs_render)" : "por software",
@@ -142,23 +153,57 @@ void Draw_ClearImage(PS1_RECT* r, u_char cr, u_char cg, u_char cb) {
         gsr_preencher((unsigned)a.x, (unsigned)a.y, (unsigned)a.w, (unsigned)a.h, c);
     }
 }
+// Recorta o retângulo na VRAM (1024x512) como o rasterizador faz na sombra,
+// para a sombra e o GS receberem exatamente a mesma área. 0 = nada sobrou.
+static int Recortar(int* x, int* y, int* w, int* h) {
+    if (*x < 0) { *w += *x; *x = 0; }
+    if (*y < 0) { *h += *y; *y = 0; }
+    if (*x + *w > 1024) { *w = 1024 - *x; }
+    if (*y + *h > 512) { *h = 512 - *y; }
+    return *w > 0 && *h > 0;
+}
+
 void Draw_LoadImage(PS1_RECT* r, u_long* p) {
     conta.carrega++;
     R.load_image(r, p);
-    if (usa_gs && r->w > 0 && r->h > 0) {
-        gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)r->x & 1023u,
-                   (unsigned)r->y & 511u, (unsigned)r->w, (unsigned)r->h);
+    int x = r->x, y = r->y, w = r->w, h = r->h;
+    if (usa_gs && Recortar(&x, &y, &w, &h)) {
+        gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)x, (unsigned)y,
+                   (unsigned)w, (unsigned)h);
     }
 }
 void Draw_StoreImage(PS1_RECT* r, u_long* p) {
+    // Lê da sombra: o que o GS desenhou NÃO volta (como no Tekken). Se algum
+    // dia aparecer imagem errada depois de um StoreImage, o log diz que área
+    // o jogo leu (ver o catálogo de erros).
+    static unsigned vezes;
+    if (usa_gs && vezes < 40) {
+        vezes++;
+        INFOF("StoreImage %d,%d %dx%d (lido da sombra, não do GS)", r->x, r->y,
+              r->w, r->h);
+    }
     conta.le++;
-    R.store_image(r, p); // da sombra: o que o GS desenhou não volta
+    R.store_image(r, p);
 }
-void Draw_MoveImage(PS1_RECT* r, unsigned int x, unsigned int y) {
-    R.move_image(r, x, y);
-    if (usa_gs && r->w > 0 && r->h > 0) {
-        gsr_copiar((unsigned)r->x & 1023u, (unsigned)r->y & 511u, x & 1023u,
-                   y & 511u, (unsigned)r->w, (unsigned)r->h);
+void Draw_MoveImage(PS1_RECT* r, unsigned int dx, unsigned int dy) {
+    // Na sombra, cópia própria: o rasterizador do PsyZ copia linha a linha de
+    // cima para baixo e estraga a origem quando o destino fica abaixo dela.
+    int sx = r->x, sy = r->y, w = r->w, h = r->h;
+    int x = (int)dx, y = (int)dy;
+    if (!Recortar(&sx, &sy, &w, &h) || x >= 1024 || y >= 512) {
+        return;
+    }
+    if (x + w > 1024) { w = 1024 - x; }
+    if (y + h > 512) { h = 512 - y; }
+    u16* v = (u16*)SoftwareRasterizer_GetVram();
+    int de_baixo = y > sy; // destino abaixo: começa pela última linha
+    for (int k = 0; k < h; k++) {
+        int j = de_baixo ? h - 1 - k : k;
+        memmove(&v[(y + j) * 1024 + x], &v[(sy + j) * 1024 + sx], (size_t)w * 2);
+    }
+    if (usa_gs) {
+        gsr_copiar((unsigned)sx, (unsigned)sy, (unsigned)x, (unsigned)y,
+                   (unsigned)w, (unsigned)h);
     }
 }
 void Draw_ResetBuffer(void) { R.reset_buffer(); }
@@ -238,9 +283,13 @@ static int PrimGs(const uint32_t* pk, int max_len) {
         GsrVertice a = Vertice(pk[i++], cor, 0);
         GsrEstado e = Estado();
         int seg = 0;
-        while (i + passo - 1 < max_len) {
+        while (i < max_len) {
             if (poli && seg >= 1 && (pk[i] & 0xF000F000u) == 0x50005000u) {
-                i++; // terminadora
+                i++; // terminadora (1 palavra só)
+                break;
+            }
+            if (i + passo > max_len) {
+                i = max_len; // pacote cortado
                 break;
             }
             uint32_t c2 = gour ? pk[i++] : pk[0];
@@ -262,10 +311,10 @@ int Draw_PushPrim(u_long* packets, int max_len) {
     if (!iniciado) {
         InitPlatform();
     }
-    uint32_t t0 = Psyz_OsNowUs();
+    uint32_t t0 = Ciclos();
     int n = usa_gs ? PrimGs((const uint32_t*)packets, max_len)
                    : R.push_prim(packets, max_len);
-    conta.desenho_us += Psyz_OsNowUs() - t0;
+    conta.desenho_ciclos += Ciclos() - t0;
     conta.prims++;
     return n;
 }
@@ -273,8 +322,8 @@ int Draw_PushPrim(u_long* packets, int max_len) {
 // ---- área mostrada -----------------------------------------------------------
 void Draw_DisplayEnable(unsigned int on) { disp.ligado = on != 0; }
 void Draw_DisplayArea(unsigned int x, unsigned int y) {
-    disp.x = (int)x;
-    disp.y = (int)y;
+    disp.x = (int)(x & 1023u);
+    disp.y = (int)(y & 511u);
 }
 void Draw_DisplayHorizontalRange(unsigned int a, unsigned int b) { (void)a; (void)b; }
 void Draw_DisplayVerticalRange(unsigned int a, unsigned int b) { (void)a; (void)b; }
@@ -298,7 +347,8 @@ static void LogQuadro(uint32_t agora) {
           g_Ps2QuadrosTotal, conta.quadros,
           (unsigned)((conta.quadros * 1000000ull) / dt),
           (unsigned)(((conta.quadros * 10000000ull) / dt) % 10),
-          (unsigned)conta.quadro_max_us, (unsigned)(conta.desenho_us / q),
+          (unsigned)conta.quadro_max_us,
+          (unsigned)(conta.desenho_ciclos / CICLOS_POR_US / q),
           (unsigned)(conta.tela_us / q), conta.prims / q, conta.carrega, conta.le,
           disp.x, disp.y, disp.w, disp.h, disp.cor24 ? " 24b" : "");
     memset(&conta, 0, sizeof(conta));
@@ -339,7 +389,6 @@ int Psyz_VideoVSync(int mode) {
     if (gasto > conta.quadro_max_us) {
         conta.quadro_max_us = gasto;
     }
-    Mostrar();
     if (vsync_mode != PSYZ_VSYNC_LIMITLESS) {
         if (tela_ok) {
             // VBlank de verdade: até n VBlanks desde o VSync anterior; se já
@@ -354,6 +403,10 @@ int Psyz_VideoVSync(int mode) {
             }
         }
     }
+    // Mostra logo depois do VBlank: há um buffer só na tela, e copiar no meio
+    // da varredura da TV rasgaria a imagem. No GS a cópia é de memória do GS
+    // para memória do GS e cabe folgada no VBlank.
+    Mostrar();
     vsync_anterior_us = Psyz_OsNowUs();
     conta.quadros++;
     g_Ps2QuadrosTotal++;

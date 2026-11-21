@@ -48,20 +48,19 @@ aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
 [ "${PS2_SOFTWARE:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SOFTWARE"
-[ -n "${ESTAGIO:-}" ] && CFLAGS_PS2+=" -DPS2_ESTAGIO=\\\"$ESTAGIO\\\""
 # Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
 # cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
 # Uma pasta de build por variante, para trocar de variante sem recompilar tudo.
 B=build/ps2
 [ "${AUTO_START:-0}" = 1 ] && B=build/ps2_auto
 [ "${PS2_SOFTWARE:-0}" = 1 ] && B="${B}_sw"
-[ -n "${ESTAGIO:-}" ] && B="${B}_$ESTAGIO"
 
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \
     -DENABLE_ASAN=OFF \
-    -DPS2_CFLAGS_EXTRA="$CFLAGS_PS2"
+    -DPS2_CFLAGS_EXTRA="$CFLAGS_PS2" \
+    -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o ps2_main.c usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 
 # pasta de teste: o ELF e links para os dados (nada do jogo é copiado)

@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..14cee3b 100644
+index f218b34..f205d2d 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -11,7 +11,7 @@ index f218b34..14cee3b 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,21 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,22 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -23,7 +23,8 @@ index f218b34..14cee3b 100644
 +    endif()
 +    list(APPEND PSYZ_SOURCES src/platform/plat_unix.c)
 +    list(APPEND PSYZ_SOURCES src/psyz/psyz_spu.c)
-+    # desenho: rasterizador por software do PsyZ (sem SDL) + tela pelo GS
++    # desenho no GS (ps2_gpu.c + gs_render.c); o rasterizador por software do
++    # PsyZ (sem SDL) mantém a VRAM-sombra e é o caminho de referência
 +    list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
@@ -33,7 +34,7 @@ index f218b34..14cee3b 100644
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +341,7 @@ else()
+@@ -326,7 +342,7 @@ else()
      endif()
  endif()
  
@@ -42,7 +43,7 @@ index f218b34..14cee3b 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +356,22 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +357,27 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -60,6 +61,11 @@ index f218b34..14cee3b 100644
 +        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include"
 +        "-I$ENV{PS2DEV}/gsKit/include")
 +    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
++    # teste: entrar direto numa área (ferramentas/ps2_compilar.sh ESTAGIO=nz0)
++    set(PS2_ESTAGIO "" CACHE STRING "área inicial de teste (vazio = jogo normal)")
++    if(PS2_ESTAGIO)
++        target_compile_definitions(psyz_ps2_os PRIVATE PS2_ESTAGIO="${PS2_ESTAGIO}")
++    endif()
 +    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)
 +    target_link_libraries(psyz PUBLIC ${PSYZ_LIBS})
 +elseif(PSP)

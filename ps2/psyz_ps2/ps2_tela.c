@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <timer.h>
 #include "gs_render.h"
 #include "ps2_interno.h"
 
@@ -26,6 +27,7 @@ static GSGLOBAL* gs;
 static GSTEXTURE tex;
 static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
 static volatile unsigned int vblanks;
+static int vblank_ok; // a interrupção de VBlank foi instalada
 
 static int AoVBlank(int causa) {
     (void)causa;
@@ -34,9 +36,14 @@ static int AoVBlank(int causa) {
     return -1;
 }
 
-unsigned int Ps2Tela_VBlanks(void) { return vblanks; }
+// Sem a interrupção (AddIntcHandler falhou), conta VBlanks pelo relógio de 64
+// bits do barramento (147,456 MHz / 59,94 Hz = 2460064 ciclos por VBlank): o
+// VSync esperaria para sempre um contador parado.
+unsigned int Ps2Tela_VBlanks(void) {
+    return vblank_ok ? vblanks : (unsigned int)(GetTimerSystemTime() / 2460064ull);
+}
 
-int Ps2Tela_Iniciar(const unsigned short* sombra) {
+int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     if (dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
                     D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1u << DMA_CHANNEL_GIF) < 0 ||
         dmaKit_chan_init(DMA_CHANNEL_GIF) < 0) {
@@ -71,8 +78,11 @@ int Ps2Tela_Iniciar(const unsigned short* sombra) {
     }
     // VRAM do PS1 (1 MB, alinhada a página de 8 KB) + cache de texturas de
     // 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken (video_gs.c)
-    uint32_t a = gsKit_vram_alloc(gs, 1024u * 1024u + 8192u, GSKIT_ALLOC_USERBUFFER);
-    if (a == GSKIT_ALLOC_ERROR) {
+    uint32_t a = usar_gs ? gsKit_vram_alloc(gs, 1024u * 1024u + 8192u, GSKIT_ALLOC_USERBUFFER)
+                         : GSKIT_ALLOC_ERROR;
+    if (!usar_gs) {
+        printf("ps2: tela: desenho por software pedido (PS2_SOFTWARE)\n");
+    } else if (a == GSKIT_ALLOC_ERROR) {
         printf("ps2: tela: sem memória do GS para a VRAM do PS1 (desenho por software)\n");
     } else {
         uint32_t vram_ini = (a + 8191u) & ~8191u, cache_ini = 0;
@@ -80,6 +90,11 @@ int Ps2Tela_Iniciar(const unsigned short* sombra) {
         while (fatias < 40u && gs->CurrentPointer + 65536u <= 4u * 1024u * 1024u) {
             uint32_t f = gsKit_vram_alloc(gs, 65536u, GSKIT_ALLOC_USERBUFFER);
             if (f == GSKIT_ALLOC_ERROR) {
+                break;
+            }
+            // o gs_render supõe fatias contíguas a partir da 1ª
+            if (fatias && f != cache_ini + fatias * 65536u) {
+                printf("ps2: tela: fatia do cache fora de sequência, parando em %u\n", fatias);
                 break;
             }
             if (!fatias) {
@@ -97,9 +112,14 @@ int Ps2Tela_Iniciar(const unsigned short* sombra) {
     }
     if (AddIntcHandler(INTC_VBLANK_S, AoVBlank, 0) >= 0) {
         EnableIntc(INTC_VBLANK_S);
+        vblank_ok = 1;
+    } else {
+        printf("ps2: tela: sem interrupção de VBlank, usando o relógio do EE\n");
     }
     gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
     gsKit_queue_exec(gs);
+    dmaKit_wait_fast();
+    gsr_estado_perdido();
     printf("ps2: tela: GS %dx%d NTSC entrelaçado, textura CT16\n", TELA_W, TELA_H);
     return 0;
 }
@@ -108,6 +128,8 @@ int Ps2Tela_Iniciar(const unsigned short* sombra) {
 // imagem contígua. 24 bits: cada linha tem w*3 bytes a partir de x*2; vira
 // 15 bits (perde 3 bits por cor; serve para os vídeos até a etapa de vídeo).
 static void Copiar(const u16* vram, int x, int y, int w, int h, int cor24) {
+    x &= 1023;
+    y &= 511;
     for (int j = 0; j < h; j++) {
         const u16* linha = vram + ((y + j) & 511) * 1024;
         u16* dst = imagem + j * w;
@@ -141,6 +163,7 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
     if (!vram || w <= 0 || h <= 0) {
         gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
         gsKit_queue_exec(gs);
+        dmaKit_wait_fast();
         gsr_estado_perdido();
         return;
     }

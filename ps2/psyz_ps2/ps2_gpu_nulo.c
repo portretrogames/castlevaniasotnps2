@@ -17,6 +17,7 @@
 #include <libgpu.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "draw.h"     // psyz/src/draw.h
 #include "psyz/os.h"  // psyz/src/psyz/os.h
@@ -90,6 +91,26 @@ void Draw_MoveImage(RECT* r, unsigned int x, unsigned int y) {
     // as primeiras linhas copiadas apagam origem que ainda vai ser lida
     int desce = (int)((y - (unsigned)r->y) & (VRAM_H - 1));
     int de_baixo = desce > 0 && desce < h;
+    if (de_baixo && VRAM_H - desce < h) {
+        // a VRAM dá a volta (y & 511): sobrepõe nos dois sentidos e nenhuma
+        // ordem serve. Só com retângulos de mais de meia VRAM de altura.
+        u16* tmp = malloc((size_t)w * h * sizeof(u16));
+        if (tmp) {
+            for (int j = 0; j < h; j++) {
+                for (int i = 0; i < w; i++) {
+                    tmp[j * w + i] = *Pixel(r->x + i, r->y + j);
+                }
+            }
+            for (int j = 0; j < h; j++) {
+                for (int i = 0; i < w; i++) {
+                    *Pixel(x + i, y + j) = tmp[j * w + i];
+                }
+            }
+            free(tmp);
+            return;
+        }
+        LOG_ONCE("MoveImage: sem memória para a cópia, resultado aproximado");
+    }
     for (int k = 0; k < h; k++) {
         int j = de_baixo ? h - 1 - k : k;
         for (int i = 0; i < w; i++) {

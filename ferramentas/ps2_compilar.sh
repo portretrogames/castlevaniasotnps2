@@ -24,8 +24,13 @@ aplicar() { # <pasta do git> <patch>
     elif git -C "$1" apply --check "$2" 2>/dev/null; then
         git -C "$1" apply "$2" && echo "aplicado: $(basename "$2")"
     else
-        echo "ERRO: $(basename "$2") não aplica em $1 (versão antiga aplicada?)."
-        echo "      Desfaça: git -C \"$1\" checkout -- . e rode de novo."
+        {
+            echo "ERRO: $(basename "$2") não aplica em $1 (versão antiga aplicada?)."
+            echo "      Desfaça só o patch antigo: pegue a versão anterior no git do"
+            echo "      Codigo (git show HEAD~1:ps2/patches/$(basename "$2") > /tmp/velho.patch)"
+            echo "      e rode: git -C \"$1\" apply -R /tmp/velho.patch"
+            echo "      (não use checkout -- . : apagaria outras mudanças suas)"
+        } >&2
         exit 1
     fi
 }

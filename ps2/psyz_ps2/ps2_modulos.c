@@ -11,7 +11,14 @@
 // Ler do ELF não gasta RAM; guardar uma cópia de todos os .data custaria ~6,6 MB.
 //
 // Abrir um overlay que já está aberto (sem fechar antes) não reinicia nada:
-// conta mais uma referência e devolve o mesmo descritor, como o dlopen.
+// conta mais uma referência, chama start(param) de novo (o PC também chama
+// psyz_module_start a cada abertura: as armas preenchem a tabela de funções no
+// param) e devolve o mesmo descritor, como o dlopen.
+//
+// Se reler o .data falhar (ELF inacessível), o overlay abre assim mesmo, com
+// os dados da visita anterior, e o log avisa: recusar faria o jogo abortar
+// (HandleWeaponPrg chama abort()). A leitura vai para um buffer à parte, então
+// a falha nunca deixa meio .data trocado.
 #include <psyz/log.h>
 #include <psyz/module.h>
 #include <stdint.h>
@@ -22,13 +29,11 @@
 #include "ps2_modulos.h"
 
 #define MAX_ABERTOS 16
-#define MAX_MODULOS 256
 static struct {
     const Ps2Modulo* m;
-    int indice; // posição na tabela
     int refs;
 } abertos[MAX_ABERTOS];
-static unsigned char ja_aberto[MAX_MODULOS]; // índice na tabela -> já rodou
+static unsigned char* ja_aberto; // [g_Ps2ModulosQtd]: o overlay já rodou
 char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];       // ps2_interno.h
 
 // tamanho de [ini, fim) sem aritmética de ponteiro nulo (overlay sem .data/.bss
@@ -54,9 +59,9 @@ static void LogTamanhos(void) {
     }
     INFOF("ps2: %d overlays no ELF, .data somado %u KB, .bss somado %u KB",
           g_Ps2ModulosQtd, dados / 1024, bss / 1024);
-    if (g_Ps2ModulosQtd > MAX_MODULOS) {
-        ERRORF("mais de %d overlays: os de índice maior não serão reiniciados "
-               "ao reabrir (aumente MAX_MODULOS)", MAX_MODULOS);
+    ja_aberto = calloc(g_Ps2ModulosQtd > 0 ? g_Ps2ModulosQtd : 1, 1);
+    if (!ja_aberto) {
+        ERRORF("sem memória para a lista de overlays: não serão reiniciados");
     }
 }
 
@@ -131,6 +136,7 @@ PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
             abertos[d].refs++;
             WARNF("overlay '%s' aberto de novo sem fechar (refs=%d)", name,
                   abertos[d].refs);
+            abertos[d].m->start(param);
             return (PsyzModule)(d + 1);
         }
     }
@@ -148,10 +154,10 @@ PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
         }
         uint32_t dados = Tamanho(m->dados_ini, m->dados_fim);
         uint32_t bss = Tamanho(m->bss_ini, m->bss_fim);
-        if (i < MAX_MODULOS && ja_aberto[i]) {
+        if (ja_aberto && ja_aberto[i]) {
             if (RelerDoElf(m->dados_ini, dados) != 0) {
-                ERRORF("overlay '%s' não foi reiniciado: não abre", m->nome);
-                return 0;
+                ERRORF("overlay '%s' reaberto SEM reiniciar o .data (ficam os "
+                       "valores da visita anterior)", m->nome);
             }
             if (bss) {
                 memset(m->bss_ini, 0, bss);
@@ -162,11 +168,10 @@ PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
             INFOF("ps2: overlay '%s' (.data %u B, .bss %u B)", m->nome,
                   (unsigned)dados, (unsigned)bss);
         }
-        if (i < MAX_MODULOS) {
+        if (ja_aberto) {
             ja_aberto[i] = 1;
         }
         abertos[d].m = m;
-        abertos[d].indice = i;
         abertos[d].refs = 1;
         m->start(param);
         return (PsyzModule)(d + 1);

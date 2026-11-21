@@ -25,7 +25,9 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
     char linha[512];
     int n = snprintf(linha, sizeof(linha), "[%c][%s:%u][%s] ", niveis[level],
                      file, line, func);
-    if (n < 0 || n >= (int)sizeof(linha) - 2) {
+    if (n < 0) {
+        n = 0;
+    } else if (n >= (int)sizeof(linha) - 2) {
         n = (int)sizeof(linha) - 2;
     }
     va_start(args, fmt);

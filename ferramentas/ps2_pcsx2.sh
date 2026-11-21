@@ -19,8 +19,14 @@ TELA="${LOG%.txt}.png"
 [ -f "$ELF" ] || { echo "falta $ELF (rode ferramentas/ps2_compilar.sh)"; exit 1; }
 [ -x "$PCSX2_DIR/usr/bin/pcsx2-qt" ] || { echo "PCSX2 não achado em $PCSX2_DIR"; exit 1; }
 P=; XP=
-limpar() { [ -n "$P" ] && kill "$P" 2>/dev/null; [ -n "$XP" ] && kill "$XP" 2>/dev/null; }
-trap limpar EXIT INT TERM
+limpar() {
+    [ -n "$P" ] && kill "$P" 2>/dev/null
+    [ -n "$XP" ] && kill "$XP" 2>/dev/null
+    P=; XP=
+}
+trap limpar EXIT
+trap 'exit 130' INT    # Ctrl+C: sai (o EXIT limpa)
+trap 'exit 143' TERM
 export QT_QPA_PLATFORM=xcb
 # Vulkan falha no Xvfb; sem ele o PCSX2 usa OpenGL (igual ao script do Tekken)
 export VK_DRIVER_FILES=/nonexistent VK_ICD_FILENAMES=/nonexistent

@@ -11,7 +11,7 @@
 extern unsigned int g_Ps2QuadrosTotal;
 
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
-// Preenchido pelo ps2_main.c antes do chdir.
+// Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];
 
 #endif

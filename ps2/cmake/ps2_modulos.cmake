@@ -78,8 +78,9 @@ function(_psyz_ps2_tabela target)
     # grava num rascunho e copia só se mudou: regravar sempre faria religar o
     # ELF inteiro a cada configuração do CMake
     file(WRITE "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c.novo" "${_c}")
-    configure_file("${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c.novo"
-        "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c" COPYONLY)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c.novo"
+        "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c")
     target_sources(${target} PRIVATE "${PSYZ_PS2_MOD_DIR}/ps2_modulos_tabela.c")
     message(STATUS "PS2: ${_n} overlays ligados no ELF")
 endfunction()

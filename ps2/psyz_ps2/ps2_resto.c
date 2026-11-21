@@ -63,23 +63,24 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
 }
 
 // ---- som -------------------------------------------------------------------
-// A SPU do PS1 roda em software (psyz_spu.c) para o jogo poder gravar e ler a
-// memória de som e os registradores; ninguém puxa as amostras ainda, então o
-// custo é quase zero. A saída pelo audsrv (kit/som.h) entra na etapa 5.
+// A SPU do PS1 roda em software (psyz_spu.c); a thread de som do ps2_som.c
+// puxa as amostras a cada VBlank e manda ao audsrv (kit/som.h).
 int Psyz_AudioInit(void) {
     static int iniciado;
     if (!iniciado) {
         Psyz_SpuInit();
         iniciado = 1;
-        INFOF("ps2: som sem saída (etapa 2)");
+        if (!Ps2Som_Iniciar()) {
+            WARNF("ps2: sem som (ver as linhas 'som:' acima)");
+        }
     }
     return 0;
 }
 void Psyz_AudioDestroy(void) {}
-void Psyz_AudioPause(void) {}
-void Psyz_AudioUnpause(void) {}
-void Psyz_AudioLock(void) {}   // sem thread de áudio: nada a travar
-void Psyz_AudioUnlock(void) {}
+void Psyz_AudioPause(void) { Ps2Som_Pausar(1); }
+void Psyz_AudioUnpause(void) { Ps2Som_Pausar(0); }
+void Psyz_AudioLock(void) { Ps2Som_Travar(); }
+void Psyz_AudioUnlock(void) { Ps2Som_Destravar(); }
 
 // ---- controle --------------------------------------------------------------
 // Controle do PS2 pelo kit (libpad, portas 1 e 2). Os botões do kit já vêm na

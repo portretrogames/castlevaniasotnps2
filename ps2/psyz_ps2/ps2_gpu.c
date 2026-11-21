@@ -358,15 +358,19 @@ static void LogQuadro(uint32_t agora) {
     }
     uint32_t dt = agora - log_anterior_us;
     unsigned q = conta.quadros ? conta.quadros : 1;
+    unsigned som_us, som_spu, som_vb, som_desc, som_ocup, som_dif;
+    Ps2Som_Estatisticas(&som_us, &som_spu, &som_vb, &som_desc, &som_ocup, &som_dif);
     INFOF("quadro: total=%u em2s=%u (%u.%u/s) max=%uus desenho=%uus/q tela=%uus/q "
-          "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s",
+          "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s som=%uus/vb (spu %u) vb=%u desc=%u voo=%u est=%u%%",
           g_Ps2QuadrosTotal, conta.quadros,
           (unsigned)((conta.quadros * 1000000ull) / dt),
           (unsigned)(((conta.quadros * 10000000ull) / dt) % 10),
           (unsigned)conta.quadro_max_us,
           (unsigned)(conta.desenho_ciclos / CICLOS_POR_US / q),
           (unsigned)(conta.tela_us / q), conta.prims / q, conta.carrega, conta.le,
-          disp.x, disp.y, disp.w, disp.h, disp.cor24 ? " 24b" : "");
+          disp.x, disp.y, disp.w, disp.h, disp.cor24 ? " 24b" : "",
+          som_vb ? som_us / som_vb : 0, som_vb ? som_spu / som_vb : 0, som_vb,
+          som_desc, som_ocup, som_vb ? som_dif * 100u / (som_vb * 801u) : 0);
     memset(&conta, 0, sizeof(conta));
     log_anterior_us = agora;
 #ifdef PS2_LOG

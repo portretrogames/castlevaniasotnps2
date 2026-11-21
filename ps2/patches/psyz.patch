@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..b353ae3 100644
+index f218b34..b97c9bb 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -31,7 +31,7 @@ index f218b34..b353ae3 100644
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
 +    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
 +    list(APPEND PSYZ_INC ${PSYZ_PS2_DIR}/../kit/include)
-+    list(APPEND PSYZ_LIBS gskit dmakit pad fileXio patches)
++    list(APPEND PSYZ_LIBS gskit dmakit pad fileXio patches audsrv)
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
@@ -44,7 +44,7 @@ index f218b34..b353ae3 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +358,55 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,72 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -56,7 +56,7 @@ index f218b34..b353ae3 100644
 +    # (IOP reiniciado + módulos USB embutidos no ELF) e log no pendrive
 +    set(PS2_KIT ${PSYZ_PS2_DIR}/../kit)
 +    set(PS2_IRX_C)
-+    foreach(irx iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd)
++    foreach(irx iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd freesd)
 +        set(_c ${CMAKE_CURRENT_BINARY_DIR}/irx/${irx}_irx.c)
 +        add_custom_command(OUTPUT ${_c}
 +            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/irx
@@ -65,7 +65,24 @@ index f218b34..b353ae3 100644
 +            COMMENT "PS2: embutindo ${irx}.irx")
 +        list(APPEND PS2_IRX_C ${_c})
 +    endforeach()
++    # audsrv do kit (kit/iop/audsrv, LGPL-2), compilado pelo make do IOP. O make
++    # separa caminhos com espaço: roda na pasta do audsrv com caminhos relativos.
++    set(_audsrv_dir ${PS2_KIT}/iop/audsrv)
++    set(_audsrv_out ${CMAKE_CURRENT_BINARY_DIR}/irx/kit_audsrv)
++    file(RELATIVE_PATH _audsrv_rel ${_audsrv_dir} ${_audsrv_out})
++    file(GLOB _audsrv_fontes ${_audsrv_dir}/src/* ${_audsrv_dir}/include/*)
++    set(_c ${CMAKE_CURRENT_BINARY_DIR}/irx/audsrv_irx.c)
++    add_custom_command(OUTPUT ${_c}
++        COMMAND ${CMAKE_COMMAND} -E make_directory ${_audsrv_out}/obj
++        COMMAND make -s IOP_BIN=${_audsrv_rel}/audsrv.irx IOP_OBJS_DIR=${_audsrv_rel}/obj/
++        COMMAND $ENV{PS2SDK}/bin/bin2c ${_audsrv_out}/audsrv.irx ${_c} audsrv_irx
++        WORKING_DIRECTORY ${_audsrv_dir}
++        DEPENDS ${_audsrv_fontes} ${_audsrv_dir}/Makefile
++        COMMENT "PS2: compilando e embutindo o audsrv do kit")
++    list(APPEND PS2_IRX_C ${_c})
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_som.c
++        ${PS2_KIT}/src/som.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c
@@ -166,3 +183,131 @@ index 28e71a7..107b3b6 100644
 +    return -1;
 +}
 +#endif
+diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
+index c783fb2..6821f39 100644
+--- a/psyz/src/psyz/libcd.c
++++ b/psyz/src/psyz/libcd.c
+@@ -729,6 +729,18 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
+ 
+ // Open the track containing the absolute sector encoded in CD_pos. Closes
+ // any previously-open track_file. Returns 0 on success, -1 on failure.
++#ifdef __PS2__
++// PS2 (port Retrogames): no pendrive cada leitura é uma ida ao IOP; com o
++// buffer padrão (1 KB) um setor de XA virava 3 leituras. 16 setores por vez.
++// Um buffer só: há no máximo um arquivo de faixa aberto (close_track_file).
++static char psyz_ps2_buf[16 * 2352] __attribute__((aligned(64)));
++static void psyz_ps2_buffer(FILE* f) {
++    setvbuf(f, psyz_ps2_buf, _IOFBF, sizeof(psyz_ps2_buf));
++}
++#else
++#define psyz_ps2_buffer(f) ((void)(f))
++#endif
++
+ static TrackEntry* find_track_for_sector(int sector) {
+     for (int i = 0; i < g_track_count; i++) {
+         if (!g_tracks[i].is_valid) {
+@@ -760,6 +772,7 @@ static int open_track_at_cd_pos(void) {
+         Psyz_AudioUnlock();
+         return -1;
+     }
++    psyz_ps2_buffer(file);
+     int sector_offset = sector - track->abs_sector;
+     sector_offset += track->start_sector;
+     long byte_offset = (long)sector_offset * SECTOR_SIZE;
+@@ -791,6 +804,7 @@ static int read_raw_sector(int sector, u_char* out) {
+             Psyz_AudioUnlock();
+             return -1;
+         }
++        psyz_ps2_buffer(track_file);
+         track_file_track = track;
+     }
+     long offset =
+diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
+index b75e9fd..dd8b31b 100644
+--- a/psyz/src/psyz/psyz_spu.c
++++ b/psyz/src/psyz/psyz_spu.c
+@@ -207,10 +207,19 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
+     return addr & 0x7FFFF;
+ }
+ 
++#ifdef __PS2__
++// PS2 (port Retrogames): o reverb era ~70% do custo da SPU no EE. O endereço é
++// sempre par (deslocamentos x8, extra -2/0) e o EE é little-endian: lê e
++// grava 16 bits direto, em vez de byte a byte.
++static short reverb_read(u16 offset, int extra_bytes) {
++    return *(short*)&spu.ram[reverb_address(offset, extra_bytes) & 0x7FFFE];
++}
++#else
+ static short reverb_read(u16 offset, int extra_bytes) {
+     unsigned addr = reverb_address(offset, extra_bytes);
+     return (short)(spu.ram[addr] | (spu.ram[(addr + 1) & 0x7FFFF] << 8));
+ }
++#endif
+ 
+ static void reverb_write(u16 offset, int value) {
+     unsigned addr;
+@@ -219,8 +228,12 @@ static void reverb_write(u16 offset, int value) {
+         return;
+     addr = reverb_address(offset, 0);
+     sample = clamp16(value);
++#ifdef __PS2__
++    *(short*)&spu.ram[addr & 0x7FFFE] = sample;
++#else
+     spu.ram[addr] = (u8)sample;
+     spu.ram[(addr + 1) & 0x7FFFF] = (u8)((u16)sample >> 8);
++#endif
+ }
+ 
+ static int rmul(int x, int coefficient) { return (x * coefficient) >> 14; }
+@@ -266,6 +279,21 @@ static short reverb_network(int ch, int in) {
+ static const short reverb_taps[10] = {
+     20492, -5920, 2664, -1232, 532, -206, 70, -20, 4, -2};
+ 
++#ifdef __PS2__
++// Filtros simétricos: os dois lados de cada coeficiente somados antes da
++// multiplicação (metade das multiplicações; arredonda no máximo 1 a mais).
++static int reverb_downsample(int ch, unsigned centre) {
++    int acc = spu.reverb_in[centre & 63][ch];
++#pragma GCC unroll 10
++    for (int k = 0; k < 10; k++) {
++        unsigned d = 2 * k + 1;
++        acc += (reverb_taps[k] * (spu.reverb_in[(centre - d) & 63][ch] +
++                                  spu.reverb_in[(centre + d) & 63][ch])) >>
++               15;
++    }
++    return clamp16(acc >> 1);
++}
++#else
+ static int reverb_downsample(int ch, unsigned centre) {
+     int acc = spu.reverb_in[centre & 63][ch];
+     for (int k = 0; k < 10; k++) {
+@@ -275,6 +303,7 @@ static int reverb_downsample(int ch, unsigned centre) {
+     }
+     return clamp16(acc >> 1);
+ }
++#endif
+ 
+ static int reverb_upsample(int ch, int on_output_frame) {
+     unsigned t = spu.reverb_ticks[ch];
+@@ -282,10 +311,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
+     if (on_output_frame) {
+         return spu.reverb_out[ch][(t - 10) & 31];
+     }
++#ifdef __PS2__
++    // j e 19-j usam o mesmo coeficiente (9-j)
++#pragma GCC unroll 10
++    for (int j = 0; j < 10; j++) {
++        acc += ((spu.reverb_out[ch][(t - 1 - j) & 31] +
++                 spu.reverb_out[ch][(t - 20 + j) & 31]) *
++                reverb_taps[9 - j]) >>
++               14;
++    }
++#else
+     for (int j = 0; j < 20; j++) {
+         int d = j < 10 ? 9 - j : j - 10;
+         acc += (spu.reverb_out[ch][(t - 1 - j) & 31] * reverb_taps[d]) >> 14;
+     }
++#endif
+     return clamp16(acc >> 1);
+ }
+ 

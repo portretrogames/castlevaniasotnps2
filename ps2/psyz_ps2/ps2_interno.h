@@ -22,6 +22,20 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h,
 // mostra direto da VRAM do PS1 guardada no GS (desenho pelo gs_render)
 void Ps2Tela_MostrarGs(int x, int y, int w, int h);
 
+int Ps2Tela_TemVBlank(void); // 1 = interrupção de VBlank instalada
+
+// ps2_som.c: som (SPU do PsyZ -> audsrv), thread acordada a cada VBlank
+int Ps2Som_Iniciar(void); // 1 = som ligado
+void Ps2Som_Travar(void); // recursiva (Psyz_AudioLock)
+void Ps2Som_Destravar(void);
+void Ps2Som_Pausar(int pausado);
+extern volatile int g_Ps2SomThread; // -1 = sem thread
+// desde a chamada anterior: us na thread (e só na SPU do PsyZ), VBlanks
+// tratados, quadros de 48 kHz descartados (anel cheio), VBlanks com o envio
+// anterior ainda em voo e quadros com esquerda != direita (estéreo de fato)
+void Ps2Som_Estatisticas(unsigned* us, unsigned* spu_us, unsigned* acordou,
+                         unsigned* descartado, unsigned* ocupado, unsigned* dif);
+
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];

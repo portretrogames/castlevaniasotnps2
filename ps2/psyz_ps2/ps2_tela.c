@@ -32,6 +32,9 @@ static int vblank_ok; // a interrupção de VBlank foi instalada
 static int AoVBlank(int causa) {
     (void)causa;
     vblanks++;
+    if (g_Ps2SomThread >= 0) {
+        iWakeupThread(g_Ps2SomThread); // ps2_som.c: roda na volta da interrupção
+    }
     ExitHandler();
     return -1;
 }
@@ -39,6 +42,8 @@ static int AoVBlank(int causa) {
 // Sem a interrupção (AddIntcHandler falhou), conta VBlanks pelo relógio de 64
 // bits do barramento (147,456 MHz / 59,94 Hz = 2460064 ciclos por VBlank): o
 // VSync esperaria para sempre um contador parado.
+int Ps2Tela_TemVBlank(void) { return vblank_ok; }
+
 unsigned int Ps2Tela_VBlanks(void) {
     return vblank_ok ? vblanks : (unsigned int)(GetTimerSystemTime() / 2460064ull);
 }

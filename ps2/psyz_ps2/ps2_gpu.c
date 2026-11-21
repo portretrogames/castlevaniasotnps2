@@ -360,8 +360,11 @@ static void LogQuadro(uint32_t agora) {
     unsigned q = conta.quadros ? conta.quadros : 1;
     Ps2SomEst som;
     Ps2Som_Estatisticas(&som);
+    extern unsigned int g_psyz_ps2_xa_lidos; // libcd.c (patch): setores de XA lidos
+    unsigned xa_lidos = g_psyz_ps2_xa_lidos;
+    g_psyz_ps2_xa_lidos = 0;
     INFOF("quadro: total=%u em2s=%u (%u.%u/s) max=%uus desenho=%uus/q tela=%uus/q "
-          "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s som=%uus/vb (spu %u) vb=%u fila=%u aj=%d desc=%u sil=%u voo=%u est=%u%%",
+          "prims=%u/q carrega=%u le=%u disp=%d,%d %dx%d%s som=%uus/vb (spu %u) vb=%u fila=%u aj=%d desc=%u sil=%u voo=%u est=%u%% xa=%u",
           g_Ps2QuadrosTotal, conta.quadros,
           (unsigned)((conta.quadros * 1000000ull) / dt),
           (unsigned)(((conta.quadros * 10000000ull) / dt) % 10),
@@ -372,7 +375,7 @@ static void LogQuadro(uint32_t agora) {
           som.acordou ? som.us / som.acordou : 0,
           som.acordou ? som.spu_us / som.acordou : 0, som.acordou, som.fila, som.ajuste,
           som.descartado, som.silencio, som.ocupado,
-          som.quadros ? som.dif * 100u / som.quadros : 0);
+          som.quadros ? som.dif * 100u / som.quadros : 0, xa_lidos);
     memset(&conta, 0, sizeof(conta));
     log_anterior_us = agora;
 #ifdef PS2_LOG

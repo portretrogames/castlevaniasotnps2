@@ -25,10 +25,15 @@ fi
 RAIZ_PEN="${1:-}"
 
 if [ "$COMPILAR" = 1 ]; then
-    bash "$AQUI/ferramentas/ps2_compilar.sh" > /tmp/sotn_pacote_jogo.log 2>&1 ||
-        { tail -20 /tmp/sotn_pacote_jogo.log; exit 1; }
-    LOG=1 bash "$AQUI/ferramentas/ps2_compilar.sh" > /tmp/sotn_pacote_log.log 2>&1 ||
-        { tail -20 /tmp/sotn_pacote_log.log; exit 1; }
+    # ambiente fixo: uma variável de teste exportada no terminal (AUTO_START,
+    # ESTAGIO...) não pode ir parar no ELF do pendrive
+    TMPD=$(mktemp -d)
+    trap 'rm -rf "$TMPD"' EXIT
+    LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 ESTAGIO=)
+    "${LIMPO[@]}" LOG=0 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/jogo.log" 2>&1 ||
+        { tail -20 "$TMPD/jogo.log"; exit 1; }
+    "${LIMPO[@]}" LOG=1 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/log.log" 2>&1 ||
+        { tail -20 "$TMPD/log.log"; exit 1; }
 fi
 
 mkdir -p "$PACOTE"
@@ -72,18 +77,25 @@ if [ -z "$DEST" ]; then
     echo "  bash ferramentas/ps2_pacote.sh --sem-compilar /media/$USER/NOME_DO_PENDRIVE"
     exit 0
 fi
+# o disco tem de estar inteiro antes de publicar qualquer coisa no pendrive
+for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin" us/DRA.BIN us/SLUS_000.67; do
+    [ -s "$DECOMP/disks/$f" ] || { echo "falta $DECOMP/disks/$f (rode ferramentas/pc_compilar.sh console)"; exit 1; }
+done
 mkdir -p "$DEST/disks"
 for f in sotn.elf sotn_log.elf title.cfg LEIA-ME.md; do
     cp "$PACOTE/$f" "$DEST/$f.novo" && mv -f "$DEST/$f.novo" "$DEST/$f"
 done
-# disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/)
+# disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/).
+# Arquivo do mesmo tamanho com conteúdo diferente não é detectado (comparar
+# 1 GB a cada cópia no USB demoraria): na dúvida, apague a pasta no pendrive.
 copiou=0
 while IFS= read -r -d '' f; do
     rel="${f#"$DECOMP/disks/"}"
     alvo="$DEST/disks/$rel"
     if [ ! -f "$alvo" ] || [ "$(stat -Lc %s "$f")" != "$(stat -c %s "$alvo")" ]; then
         mkdir -p "$(dirname "$alvo")"
-        cp -L "$f" "$alvo"
+        # cópia para .novo e troca: interromper não deixa um arquivo pela metade
+        cp -L "$f" "$alvo.novo" && mv -f "$alvo.novo" "$alvo"
         copiou=$((copiou + 1))
     fi
 done < <(find -L "$DECOMP/disks" -type f \( -path "*/disks/us/*" -o -name "sotn.us*" \) -print0)

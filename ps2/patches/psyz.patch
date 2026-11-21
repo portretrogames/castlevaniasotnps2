@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..6a7eac7 100644
+index f218b34..b353ae3 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -44,7 +44,7 @@ index f218b34..6a7eac7 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +358,50 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,55 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -87,6 +87,11 @@ index f218b34..6a7eac7 100644
 +    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 +    # teste: entrar direto numa área (ferramentas/ps2_compilar.sh ESTAGIO=nz0)
 +    set(PS2_ESTAGIO "" CACHE STRING "área inicial de teste (vazio = jogo normal)")
++    # teste do caminho do console no PCSX2 (reinicia o IOP, carrega o USB)
++    set(PS2_FORCAR_IOP OFF CACHE BOOL "caminho do console no PCSX2")
++    if(PS2_FORCAR_IOP)
++        target_compile_definitions(psyz_ps2_os PRIVATE PS2_FORCAR_IOP=1)
++    endif()
 +    if(NOT PS2_ESTAGIO STREQUAL "")
 +        target_compile_definitions(psyz_ps2_os PRIVATE PS2_ESTAGIO="${PS2_ESTAGIO}")
 +    endif()

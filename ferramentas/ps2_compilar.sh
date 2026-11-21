@@ -10,7 +10,7 @@
 #   FORCAR_IOP=1 bash ferramentas/ps2_compilar.sh   # caminho do console no PCSX2 (IOP+USB)
 # Antes, uma vez: bash ferramentas/pc_compilar.sh console (extrai o disco e os assets).
 #
-# Saída: Codigo/ps2/teste/sotn.elf, com data/ e disks/ ao lado (links), pronto
+# Saída: Codigo/ps2/teste/sotn.elf (ou sotn_log.elf), com disks/ ao lado (link), pronto
 # para o PCSX2 (host:) — ver ferramentas/ps2_pcsx2.sh.
 set -euo pipefail
 
@@ -50,7 +50,6 @@ aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
 [ "${PS2_SOFTWARE:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SOFTWARE"
-[ "${FORCAR_IOP:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_FORCAR_IOP"
 # Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
 # cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
 # Uma pasta de build por variante, para trocar de variante sem recompilar tudo.
@@ -58,7 +57,6 @@ B=build/ps2
 [ "${AUTO_START:-0}" = 1 ] && B=build/ps2_auto
 [ "${PS2_SOFTWARE:-0}" = 1 ] && B="${B}_sw"
 [ "${LOG:-0}" = 1 ] && B="${B}_log"
-[ "${FORCAR_IOP:-0}" = 1 ] && B="${B}_iop"
 
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
@@ -66,7 +64,8 @@ cmake -B "$B" -G Ninja \
     -DENABLE_ASAN=OFF \
     -DPS2_CFLAGS_EXTRA="$CFLAGS_PS2" \
     -DPS2_LOG="$([ "${LOG:-0}" = 1 ] && echo ON || echo OFF)" \
-    -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o ps2_main.c usa: trocar não recompila o jogo
+    -DPS2_FORCAR_IOP="$([ "${FORCAR_IOP:-0}" = 1 ] && echo ON || echo OFF)" \
+    -DPS2_ESTAGIO="${ESTAGIO:-}"   # estes dois só o ps2_main.c usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 
 # pasta de teste: o ELF e um link para o disco (nada do jogo é copiado)

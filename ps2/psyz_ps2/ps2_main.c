@@ -42,7 +42,8 @@ int main(int argc, char* argv[]) {
     printf("ps2: Castlevania SOTN port (Retrogames), compilado em %s %s\n",
            __DATE__, __TIME__);
 
-    if (!kit_arm_pasta_do_elf(elf, pasta, sizeof(pasta))) {
+    int tem_pasta = kit_arm_pasta_do_elf(elf, pasta, sizeof(pasta));
+    if (!tem_pasta) {
         strcpy(pasta, "host:");
     }
 #ifdef PS2_FORCAR_IOP
@@ -51,15 +52,24 @@ int main(int argc, char* argv[]) {
     const int forcar = 0;
 #endif
     int arm = kit_arm_preparar(elf, forcar);
-    printf("ps2: ELF em '%s', pasta '%s', armazenamento %d (%s)\n", elf, pasta, arm,
-           arm == KIT_ARM_OK ? "USB" : arm == KIT_ARM_HOST ? "host" : "ERRO");
+    int achou = 0;
     if (arm == KIT_ARM_OK) {
-        // o pendrive leva alguns segundos para montar
-        snprintf(caminho, sizeof(caminho), "%s%s", pasta, DISCO);
-        const char* const lista[] = {caminho, NULL};
-        if (kit_arm_esperar(lista, 10000u, NULL, 0) != KIT_ARM_OK) {
-            printf("ps2: ERRO: não achei %s (copie a pasta disks/ ao lado do ELF)\n",
-                   caminho);
+        // O pendrive leva alguns segundos para montar. Se o carregador não
+        // passou a pasta no argv[0] (ou passou host: com FORCAR_IOP), tenta
+        // também a pasta padrão do OPL no USB.
+        static char c0[300], c1[300], c2[300], achado[300];
+        snprintf(c0, sizeof(c0), "%s%s", pasta, DISCO);
+        snprintf(c1, sizeof(c1), "mass:/APPS/SOTN/%s", DISCO);
+        snprintf(c2, sizeof(c2), "mass:APPS/SOTN/%s", DISCO);
+        const char* const lista[] = {c0, c1, c2, NULL};
+        achou = kit_arm_esperar(lista, 10000u, achado, sizeof(achado)) == KIT_ARM_OK;
+        if (achou && strcmp(achado, c0) != 0) {
+            // usa a pasta onde o disco apareceu ("...APPS/SOTN/")
+            size_t n = strlen(achado) - strlen(DISCO);
+            if (n < sizeof(pasta)) {
+                memcpy(pasta, achado, n);
+                pasta[n] = '\0';
+            }
         }
     }
 #ifdef PS2_LOG
@@ -68,9 +78,18 @@ int main(int argc, char* argv[]) {
         if (kit_log_iniciar(caminho)) {
             printf("ps2: log em %s, compilado em %s %s\n", caminho, __DATE__, __TIME__);
             fputs(kit_arm_mensagens(), stdout);
-            kit_log_gravar(); // o arquivo já fica com tamanho > 0
         }
     }
+#endif
+    // depois do log aberto: no console o que sai antes dele não fica em lugar nenhum
+    printf("ps2: ELF em '%s', pasta '%s', armazenamento %d (%s)\n", elf, pasta, arm,
+           arm == KIT_ARM_OK ? "USB" : arm == KIT_ARM_HOST ? "host" : "ERRO");
+    if (arm == KIT_ARM_OK && !achou) {
+        printf("ps2: ERRO: não achei %s%s (copie a pasta disks/ ao lado do ELF)\n",
+               pasta, DISCO);
+    }
+#ifdef PS2_LOG
+    kit_log_gravar(); // o arquivo já fica com tamanho > 0
 #else
     // sem log no console: cada printf iria ao IOP sem ninguém ler
     if (arm == KIT_ARM_OK) {
@@ -113,7 +132,9 @@ int main(int argc, char* argv[]) {
     args[n] = NULL;
     int r = Main(n, args);
     printf("ps2: Main terminou com %d\n", r);
+#ifdef PS2_LOG
     kit_log_gravar();
+#endif
     SleepThread();
     return r;
 }

@@ -59,13 +59,18 @@ static int iniciado;
 static u32 resposta[16] __attribute__((aligned(64)));
 static u8 trans_buf[8192] __attribute__((aligned(64)));
 static u32 pmon, non, eon;          /* máscaras de 24 bits montadas das metades */
-static u16 reverb[32], reverb_base, spucnt = 0xC000, evol[2], mvol[2];
+/* Nada de u16 com valor inicial aqui: a .data do módulo ficava com tamanho
+ * que não é múltiplo de 4 e o IOP do console travava ao carregar o audsrv
+ * (zera a .bss a partir do fim da .data com escritas de 4 bytes; o PCSX2
+ * aceita). spucnt começa em iniciar(). */
+static u16 reverb[32], reverb_base, spucnt, evol[2], mvol[2];
 static u32 pend_kon, pend_koff;     /* KON/KOFF acumulados no pacote */
 static int gravou_chave;             /* já houve KON/KOFF neste pacote */
 
 static void iniciar(void)
 {
 	u16 m;
+	spucnt = 0xC000;                    /* SPU ligada e sem mudo até o jogo dizer */
 	sceSdSetSwitch(SD_CORE_0 | SD_SWITCH_KOFF, 0xFFFFFF);
 	sceSdSetSwitch(SD_CORE_0 | SD_SWITCH_PMON, 0);
 	sceSdSetSwitch(SD_CORE_0 | SD_SWITCH_NON, 0);

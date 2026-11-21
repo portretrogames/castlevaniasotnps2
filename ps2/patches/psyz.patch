@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..5ae582a 100644
+index f218b34..5f423d3 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -44,7 +44,7 @@ index f218b34..5ae582a 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +358,81 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,83 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -75,9 +75,11 @@ index f218b34..5ae582a 100644
 +    add_custom_command(OUTPUT ${_c}
 +        COMMAND ${CMAKE_COMMAND} -E make_directory ${_audsrv_out}/obj
 +        COMMAND make -s IOP_BIN=${_audsrv_rel}/audsrv.irx IOP_OBJS_DIR=${_audsrv_rel}/obj/
++        # FileSiz múltiplo de 4, senão o IOP do console trava ao carregar
++        COMMAND python3 ${PSYZ_PS2_DIR}/cmake/irx_conferir.py ${_audsrv_out}/audsrv.irx
 +        COMMAND $ENV{PS2SDK}/bin/bin2c ${_audsrv_out}/audsrv.irx ${_c} audsrv_irx
 +        WORKING_DIRECTORY ${_audsrv_dir}
-+        DEPENDS ${_audsrv_fontes} ${_audsrv_dir}/Makefile
++        DEPENDS ${_audsrv_fontes} ${_audsrv_dir}/Makefile ${PSYZ_PS2_DIR}/cmake/irx_conferir.py
 +        COMMENT "PS2: compilando e embutindo o audsrv do kit")
 +    list(APPEND PS2_IRX_C ${_c})
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c

@@ -62,14 +62,14 @@ cat > "$PACOTE/LEIA-ME.md" <<'FIM'
 # Castlevania: Symphony of the Night — port nativo para PS2 (Retrogames)
 
 Versão de TESTE (etapa 5): imagem, controle e som. A versão está em VERSAO.txt, no
-nome do OPL e na 1ª linha do sotn_log.txt.
+nome do OPL e no nome do log (sotn_log_V21.txt, por exemplo).
 
 ## No pendrive (exFAT ou FAT32)
 
 ```
 APPS/SOTN/
   sotn.elf           o jogo (abre pelo OPL, aba Aplicativos)
-  sotn_log.elf       o mesmo com log: grava sotn_log.txt nesta pasta (abrir pelo wLaunchELF)
+  sotn_log.elf       o mesmo com log: grava sotn_log_<versão>.txt nesta pasta (abrir pelo wLaunchELF)
   title.cfg          nome no OPL (com a versão)
   VERSAO.txt         versão desta cópia
   disks/             o SEU disco do Castlevania (USA, SLUS-00067):

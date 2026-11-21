@@ -72,7 +72,8 @@ Não contém dump, código recompilado nem nada de jogo.
 
 ## Cópia no port do Castlevania SOTN
 
-Copiado de `tekken 3 ps2/Codigo/kit` (commit 26d29f8, kit 0.3.0) em 21/11/2026, até o
+Copiado de `tekken 3 ps2/Codigo/kit` (commit 26d29f8, kit 0.3.0; `ps1spu.c` e `som.c`
+do abda4f7, 0.3.1: tela preta no console) em 21/11/2026, até o
 kit virar repositório próprio (`../ps2/docs/PLANO_KIT.md` no Tekken). No SOTN o build é
 por CMake (patch do PsyZ, `ps2/patches/psyz.patch`), não pelo `kit.mk`. Entram
 controle, armazenamento, diagnóstico e som (PCM pelo audsrv; a SPU do PS1 roda em

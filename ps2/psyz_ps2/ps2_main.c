@@ -101,7 +101,21 @@ int main(int argc, char* argv[]) {
     }
 #ifdef PS2_LOG
     if (arm == KIT_ARM_OK) {
-        snprintf(caminho, sizeof(caminho), "%ssotn_log.txt", pasta);
+        // versão no nome (sotn_log_V21.txt): um log por versão, sem confundir
+        // (só o "V21", mais o "+" de código sem commit)
+        char num[24];
+        const char* v = g_Ps2Versao + 9; // depois de "SOTN-PS2 "
+        size_t k = strcspn(v, " ");
+        if (v[0] != 'V' || k >= sizeof(num)) {
+            strcpy(num, "sem_versao");
+        } else {
+            memcpy(num, v, k);
+            num[k] = 0;
+            if (v[strlen(v) - 1] == '+' && k + 1 < sizeof(num)) {
+                strcat(num, "+");
+            }
+        }
+        snprintf(caminho, sizeof(caminho), "%ssotn_log_%s.txt", pasta, num);
         if (kit_log_iniciar(caminho)) {
             printf("ps2: %s, compilado em %s %s, log em %s\n", g_Ps2Versao, __DATE__,
                    __TIME__, caminho);

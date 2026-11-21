@@ -72,27 +72,41 @@ static int carregar(const char *nome, unsigned char *irx, unsigned int tam)
     return 1;
 }
 
+/* 0.3.1: cada passo da inicialização vai para o log na hora (no console um
+ * travamento aqui não deixava rastro) */
+static void passo(const char *t)
+{
+    printf("som: passo %s\n", t);
+    kit_log_gravar();
+}
+
 int kit_som_iniciar(int freq)
 {
     struct audsrv_fmt_t fmt;
     int r;
     if (pronto) return 1;
+    passo("SifInitRpc");
     SifInitRpc(0);
-    sbv_patch_enable_lmb();            /* SifExecModuleBuffer (no host: o IOP não foi reiniciado) */
-    if (!carregar("freesd", freesd_irx, size_freesd_irx) ||
-        !carregar("audsrv", audsrv_irx, size_audsrv_irx))
-        return 0;
+    passo("sbv_patch_enable_lmb");
+    sbv_patch_enable_lmb();
+    passo("carregar freesd");            /* SifExecModuleBuffer (no host: o IOP não foi reiniciado) */
+    if (!carregar("freesd", freesd_irx, size_freesd_irx)) return 0;
+    passo("carregar audsrv");
+    if (!carregar("audsrv", audsrv_irx, size_audsrv_irx)) return 0;
+    passo("audsrv_init");
     if ((r = audsrv_init()) != 0) {
         snprintf(estado, sizeof(estado), "som: audsrv_init devolveu %d", r);
         printf("%s\n", estado);
         return 0;
     }
+    passo("audsrv_set_format");
     fmt.freq = freq; fmt.bits = 16; fmt.channels = 2;
     if ((r = audsrv_set_format(&fmt)) != 0) {
         snprintf(estado, sizeof(estado), "som: formato %d Hz recusado (%d)", freq, r);
         printf("%s\n", estado);
         return 0;
     }
+    passo("audsrv_set_volume");
     if ((r = audsrv_set_volume(MAX_VOLUME)) != 0) {
         snprintf(estado, sizeof(estado), "som: volume recusado (%d)", r);
         printf("%s\n", estado);
@@ -104,7 +118,9 @@ int kit_som_iniciar(int freq)
      * brigam com o consumo: até o 1º audsrv_play_audio o IOP não anda na
      * fila (playing = 0). */
     {
-        int livre = audsrv_available(), fila = audsrv_queued();
+        int livre, fila;
+        passo("audsrv_available/queued");
+        livre = audsrv_available(); fila = audsrv_queued();
         if (livre < 0 || fila < 0) {
             snprintf(estado, sizeof(estado), "som: audsrv_available/queued devolveu %d/%d", livre, fila);
             printf("%s\n", estado);
@@ -118,6 +134,7 @@ int kit_som_iniciar(int freq)
      * dentro e o prazo não pegaria uma chamada presa); cli é estático,
      * então uma resposta atrasada não escreve em memória solta. O
      * servidor já respondeu ao audsrv_init, então na prática liga logo. */
+    passo("ligar canal do PCM");
     if (!ligar(&cli, AUDSRV_IRX, 2000u)) {
         snprintf(estado, sizeof(estado), "som: servidor RPC do audsrv nao respondeu");
         printf("%s\n", estado);
@@ -125,6 +142,7 @@ int kit_som_iniciar(int freq)
         return 0;
     }
     /* 0.3.0: canal da SPU do PS1; sem ele o PCM segue normal */
+    passo("ligar canal da SPU");
     pronto1 = ligar(&cli1, PS1_SID, 2000u);
     if (!pronto1) printf("som: canal da SPU do PS1 nao ligou\n");
     snprintf(estado, sizeof(estado), "som: audsrv %d Hz, fila %u bytes", freq, capacidade);

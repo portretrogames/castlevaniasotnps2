@@ -45,8 +45,19 @@ typedef struct {
 } Ps2SomEst;
 void Ps2Som_Estatisticas(Ps2SomEst* e);
 
-// libcd.c do PsyZ (patch): setores lidos do disco para a música XA (só cresce)
-extern volatile unsigned int g_psyz_ps2_xa_lidos;
+// ps2_xa.c: música XA lida adiantada numa thread (o libcd do PsyZ, patch, usa)
+int Ps2Xa_Iniciar(int prioridade); // 1 = thread criada (chamado pelo ps2_som.c)
+int Ps2Xa_Pronto(void);
+// pede os setores do canal (filtro: CdlModeSF ligado) a partir de setor_arq
+// (setor dentro do arquivo) = setor_abs (do disco)
+void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
+                   int arq, int canal);
+void Ps2Xa_Parar(void);
+// 1 = setor copiado; 0 = ainda não chegou; -1 = parado ou fim do trecho
+int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
+// totais desde o início (quem lê faz a diferença): setores lidos do pendrive
+// e vezes que o som pediu um setor que ainda não tinha chegado
+void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);
 
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).

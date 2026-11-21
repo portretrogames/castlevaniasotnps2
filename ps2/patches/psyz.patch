@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..5f423d3 100644
+index f218b34..56935c0 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -44,7 +44,7 @@ index f218b34..5f423d3 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +358,83 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,84 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -84,6 +84,7 @@ index f218b34..5f423d3 100644
 +    list(APPEND PS2_IRX_C ${_c})
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_som.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_xa.c
 +        ${PS2_KIT}/src/som.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
@@ -195,10 +196,20 @@ index 28e71a7..107b3b6 100644
 +}
 +#endif
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..ec11033 100644
+index c783fb2..e23a010 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
-@@ -371,20 +371,22 @@ void Psyz_CdShellOpen(int is_open) {
+@@ -13,6 +13,9 @@
+ #include "../../decomp/src/libspu/libspu_private.h"
+ 
+ #define SECTOR_SIZE 2352
++#ifdef __PS2__
++#include "ps2_interno.h" // Ps2Xa_* (port Retrogames, Codigo/ps2/psyz_ps2)
++#endif
+ #define MAX_TRACKS 99
+ #define MAX_PATH_LEN 512
+ 
+@@ -371,20 +374,22 @@ void Psyz_CdShellOpen(int is_open) {
  static void close_track_file(void);
  
  int Psyz_CdSetDiskPath(const char* diskPath) {
@@ -228,107 +239,77 @@ index c783fb2..ec11033 100644
  }
  
  static PsyzCdReadCB disk_read_cb = NULL;
-@@ -488,7 +490,25 @@ static struct {
-     int stream_ended;   // filtered file/channel ran out, emit silence
- } xa;
+@@ -570,9 +575,29 @@ static int xa_decode_user_mono_4bit(const unsigned char* user) {
+     return frame;
+ }
  
-+#ifdef __PS2__
-+// PS2: distância (em setores) entre dois setores seguidos do canal tocado. O
-+// XA intercala canais (no SOTN um setor de cada 8 é da música): sabendo a
-+// distância, pula direto para o próximo setor do canal em vez de ler os
-+// outros. Se o setor no salto não for do canal, volta a ler um por um.
-+// O passo só vale depois de visto 2 vezes seguidas e se for potência de 2
-+// (2 a 32: as intercalações do XA); um por um de novo a cada 64 setores.
-+static int xa_ps2_passo, xa_ps2_candidato, xa_ps2_tem_anterior, xa_ps2_saltos;
-+volatile unsigned int g_psyz_ps2_xa_lidos; // setores lidos para o XA (só cresce)
-+static int xa_ps2_passo_valido(int p) { return p >= 2 && p <= 32 && !(p & (p - 1)); }
-+#endif
-+
- static void xa_reset_stream(void) {
-+#ifdef __PS2__
-+    xa_ps2_passo = 0;
-+    xa_ps2_candidato = 0;
-+    xa_ps2_tem_anterior = 0;
-+    xa_ps2_saltos = 0;
-+#endif
-     xa.decoded_count = 0;
-     xa.decoded_pos = 0;
-     xa.hist_l_old = xa.hist_l_older = 0;
-@@ -573,12 +593,39 @@ static int xa_decode_user_mono_4bit(const unsigned char* user) {
++static int xa_decode_sector(const unsigned char* sector);
  static int xa_read_and_decode_sector(void) {
      unsigned char sector[SECTOR_SIZE];
      int gap = 0;
 +#ifdef __PS2__
-+    int pulou = 0, lidos = 0;
-+    if (xa_ps2_passo && ++xa_ps2_saltos >= 64) { // confere o passo de vez em quando
-+        xa_ps2_passo = 0;
-+        xa_ps2_saltos = 0;
-+    }
-+    if (xa_ps2_passo && !xa.stream_ended &&
-+        fseek(track_file, (long)(xa_ps2_passo - 1) * SECTOR_SIZE, SEEK_CUR) == 0) {
-+        pulou = xa_ps2_passo - 1;
-+        xa.cur_abs_sector += pulou;
++    if (Ps2Xa_Pronto() && !xa.stream_ended) {
++        int abs = 0;
++        int r = Ps2Xa_Proximo(sector, &abs);
++        if (r > 0) {
++            xa.cur_abs_sector = abs;
++            return xa_decode_sector(sector);
++        }
++        if (r == 0) {
++            // o leitor ainda não trouxe o setor (pendrive lento): um instante
++            // de silêncio e tenta de novo, sem parar a thread de som
++            memset(xa.decoded, 0, 64 * 2 * sizeof(short));
++            xa.decoded_count = 64;
++            xa.decoded_pos = 0;
++            return 1;
++        }
++        xa.stream_ended = 1; // fim do trecho (o leitor viu 64 setores de outro canal)
 +    }
 +#endif
      while (!xa.stream_ended) {
          const size_t n = fread(sector, 1, SECTOR_SIZE, track_file);
          if (n != SECTOR_SIZE) {
-+#ifdef __PS2__
-+            // o salto passou do fim: volta e termina lendo um por um
-+            if (pulou && lidos == 0 &&
-+                fseek(track_file, -(long)pulou * SECTOR_SIZE, SEEK_CUR) == 0) {
-+                clearerr(track_file);
-+                xa.cur_abs_sector -= pulou;
-+                pulou = 0;
-+                xa_ps2_passo = 0;
-+                continue;
-+            }
-+#endif
-             return 0; // EOF or short read
-         }
-         xa.cur_abs_sector++;
-+#ifdef __PS2__
-+        lidos++;
-+        g_psyz_ps2_xa_lidos++;
-+#endif
-         const unsigned char file = sector[0x10];
-         const unsigned char channel = sector[0x11];
-         const unsigned char submode = sector[0x12];
-@@ -590,6 +637,20 @@ static int xa_read_and_decode_sector(void) {
+@@ -590,6 +615,17 @@ static int xa_read_and_decode_sector(void) {
              }
              continue;
          }
-+#ifdef __PS2__
-+        if (pulou && lidos > 1) {
-+            xa_ps2_passo = 0; // o salto não caiu no canal: aprende de novo
-+            xa_ps2_candidato = 0;
-+        } else if (!pulou && xa_ps2_tem_anterior) {
-+            // distância vista lendo um por um: vale na 2ª vez igual
-+            if (lidos == xa_ps2_candidato && xa_ps2_passo_valido(lidos)) {
-+                xa_ps2_passo = lidos;
-+                xa_ps2_saltos = 0;
-+            }
-+            xa_ps2_candidato = lidos;
-+        }
-+        xa_ps2_tem_anterior = 1;
-+#endif
++        return xa_decode_sector(sector);
++    }
++    memset(xa.decoded, 0, sizeof(xa.decoded));
++    xa.decoded_count = XA_DECODED_MAX_FRAMES / 2;
++    xa.decoded_pos = 0;
++    return 1;
++}
++
++static int xa_decode_sector(const unsigned char* sector) {
++    {
++        const unsigned char ci = sector[0x13];
          const unsigned char* user = &sector[0x18];
          int stereo = (ci & 0x03) == 1;
          int rate18900 = (ci & 0x04) != 0;
-@@ -729,6 +790,23 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
+@@ -606,10 +642,6 @@ static int xa_read_and_decode_sector(void) {
+         xa.decoded_pos = 0;
+         return 1;
+     }
+-    memset(xa.decoded, 0, sizeof(xa.decoded));
+-    xa.decoded_count = XA_DECODED_MAX_FRAMES / 2;
+-    xa.decoded_pos = 0;
+-    return 1;
+ }
+ 
+ // Pull next 37800 Hz stereo input frame into the Hermite ring buffers.
+@@ -729,6 +761,21 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
  
  // Open the track containing the absolute sector encoded in CD_pos. Closes
  // any previously-open track_file. Returns 0 on success, -1 on failure.
 +#ifdef __PS2__
 +// PS2 (port Retrogames): no pendrive cada leitura é uma ida ao IOP; com o
-+// buffer padrão (1 KB) um setor virava 3 leituras. Buffer de 1 setor: a
-+// música XA lê só os setores do seu canal (xa_ps2_passo), e um buffer maior
-+// traria junto os dos outros canais (no console a música do menu lia ~350
-+// KB/s do pendrive e o jogo caía para 11 quadros/s). As leituras de dados
-+// do CD (read_raw_sector) também ficam de 1 setor: no SOTN quase tudo vem
-+// dos arquivos extraídos (disks/us), e o log mostra poucas (le=).
++// buffer padrão (1 KB) um setor virava 3 leituras. 16 setores por vez nas
++// leituras de dados do CD. A música XA não passa por aqui: no PS2 ela é lida
++// adiantada por uma thread própria (ps2_xa.c, Ps2Xa_*), só os setores do
++// canal, e a thread de som nunca espera a USB.
 +// Um buffer só: há no máximo um arquivo de faixa aberto (close_track_file).
-+static char psyz_ps2_buf[SECTOR_SIZE] __attribute__((aligned(64)));
++static char psyz_ps2_buf[16 * SECTOR_SIZE] __attribute__((aligned(64)));
 +static void psyz_ps2_buffer(FILE* f) {
 +    setvbuf(f, psyz_ps2_buf, _IOFBF, sizeof(psyz_ps2_buf));
 +}
@@ -339,7 +320,7 @@ index c783fb2..ec11033 100644
  static TrackEntry* find_track_for_sector(int sector) {
      for (int i = 0; i < g_track_count; i++) {
          if (!g_tracks[i].is_valid) {
-@@ -760,6 +838,7 @@ static int open_track_at_cd_pos(void) {
+@@ -760,6 +807,7 @@ static int open_track_at_cd_pos(void) {
          Psyz_AudioUnlock();
          return -1;
      }
@@ -347,7 +328,7 @@ index c783fb2..ec11033 100644
      int sector_offset = sector - track->abs_sector;
      sector_offset += track->start_sector;
      long byte_offset = (long)sector_offset * SECTOR_SIZE;
-@@ -791,6 +870,7 @@ static int read_raw_sector(int sector, u_char* out) {
+@@ -791,6 +839,7 @@ static int read_raw_sector(int sector, u_char* out) {
              Psyz_AudioUnlock();
              return -1;
          }
@@ -355,6 +336,86 @@ index c783fb2..ec11033 100644
          track_file_track = track;
      }
      long offset =
+@@ -834,6 +883,20 @@ static void psyz_play() {
+     Psyz_AudioUnlock();
+ }
+ 
++#ifdef __PS2__
++// Pede ao leitor adiantado (ps2_xa.c) os setores do canal a partir de sector.
++static void psyz_ps2_xa_comecar(int sector) {
++    TrackEntry* t = find_track_for_sector(sector);
++    if (!t) {
++        Ps2Xa_Parar();
++        return;
++    }
++    Ps2Xa_Comecar(t->file_path, (long)(sector - t->abs_sector + t->start_sector),
++                  sector, (CD_mode & CdlModeSF) != 0, xa.filter_file,
++                  xa.filter_channel);
++}
++#endif
++
+ // Begin XA streaming at CD_pos (CdlReadN / CdlReadS).
+ static void psyz_xa_read(void) {
+     if (!(CD_mode & CdlModeRT)) {
+@@ -850,12 +913,18 @@ static void psyz_xa_read(void) {
+     xa.cur_abs_sector = CdPosToInt(&CD_pos) - 1;
+     xa.active = 1;
+     is_playing = 1;
++#ifdef __PS2__
++    psyz_ps2_xa_comecar(CdPosToInt(&CD_pos));
++#endif
+     Psyz_AudioUnlock();
+ }
+ 
+ static void psyz_stop() {
+     need_cdda_rewind = 1;
+     Psyz_AudioLock();
++#ifdef __PS2__
++    Ps2Xa_Parar();
++#endif
+     is_playing = 0;
+     xa.active = 0;
+     data_read_active = 0;
+@@ -868,6 +937,9 @@ static void psyz_stop() {
+ 
+ static void psyz_pause() {
+     Psyz_AudioLock();
++#ifdef __PS2__
++    Ps2Xa_Parar();
++#endif
+     is_playing = 0;
+     xa.active = 0;
+     data_read_active = 0;
+@@ -1041,6 +1113,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+             psyz_xa_read();
+         } else {
+             Psyz_AudioLock();
++#ifdef __PS2__
++            Ps2Xa_Parar();
++#endif
+             is_playing = 0;
+             xa.active = 0;
+             need_cdda_rewind = 1;
+@@ -1057,8 +1132,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+             ERRORF("%s got NULL param", CD_comstr[com]);
+             return -2;
+         }
++#ifdef __PS2__
++        Psyz_AudioLock();
++#endif
+         xa.filter_file = param[0];
+         xa.filter_channel = param[1];
++#ifdef __PS2__
++        // canal novo no meio da música (falas): o leitor recomeça do ponto
++        // em que o som está, com o filtro novo
++        if (xa.active && !xa.stream_ended) {
++            psyz_ps2_xa_comecar(xa.cur_abs_sector + 1);
++        }
++        Psyz_AudioUnlock();
++#endif
+         break;
+     case CdlStop:
+         psyz_stop();
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
 index b75e9fd..807ade9 100644
 --- a/psyz/src/psyz/psyz_spu.c

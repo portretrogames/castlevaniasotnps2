@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: MIT
+// Leitor da música XA do disco, adiantado, numa thread própria.
+//
+// No console cada setor lido do pendrive leva vários ms (às vezes dezenas):
+// lido na thread de som, ela parava, a fila do IOP secava e a música e as
+// falas picotavam (teste da V24). Aqui uma thread de leitura (prioridade entre
+// a do som e a do jogo) busca os setores do canal tocado à frente, num anel de
+// XA_ANEL setores (~1,7 s de música); a thread de som só copia da memória
+// (Ps2Xa_Proximo) e nunca espera a USB. Faltou setor: o libcd toca um instante
+// de silêncio e tenta de novo.
+//
+// Só lê os setores do canal: aprende a distância entre eles (o SOTN intercala
+// 8 canais) e pula direto (lseek); o passo só vale visto 2 vezes seguidas, se
+// for potência de 2 (2 a 32), e é conferido de novo a cada 64 saltos.
+//
+// Inclui o <kernel.h> do ps2sdk: alvo psyz_ps2_os (ver ps2_os.c).
+#include <kernel.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include "ps2_interno.h"
+
+extern void* _gp;
+
+#define SETOR 2352
+#define XA_ANEL 32        // setores do canal guardados à frente
+#define GAP_MAX 64        // setores seguidos de outro canal: fim do trecho
+
+static uint8_t anel[XA_ANEL][SETOR] __attribute__((aligned(64)));
+static int anel_abs[XA_ANEL];
+static unsigned anel_ini, anel_n;
+
+// pedido (escrito pelo jogo em Ps2Xa_Comecar/Parar, lido pelo leitor)
+static char p_caminho[PS2_CAMINHO_MAX];
+static long p_setor_arq;      // setor dentro do arquivo .bin
+static int p_setor_abs;       // setor absoluto do disco (para o libcd)
+static int p_filtro;          // CdlModeSF ligado
+static uint8_t p_arq, p_can;  // filtro (arquivo, canal)
+static unsigned geracao;      // muda a cada pedido
+static int ativo, fim;
+
+static int trava = -1, acorda = -1, tid = -1;
+static volatile unsigned est_lidos, est_faltas;
+
+static void Travar(void) { WaitSema(trava); }
+static void Destravar(void) { SignalSema(trava); }
+
+// ---- leitor -----------------------------------------------------------------
+static struct {
+    int fd;
+    char caminho[PS2_CAMINHO_MAX];
+    long setor_arq; // próximo setor a ler no arquivo
+    int setor_abs;  // setor absoluto correspondente
+    int filtro;
+    uint8_t arq, can;
+    int passo, candidato, tem_anterior, saltos;
+} L = {.fd = -1};
+
+static int Combina(const uint8_t* s) {
+    if ((s[0x12] & 0x44) != 0x44) { // não é áudio em tempo real
+        return 0;
+    }
+    return !L.filtro || (s[0x10] == L.arq && s[0x11] == L.can);
+}
+
+// Lendo um por um (procurando o canal), BLOCO setores numa leitura só: cada
+// ida ao pendrive custa vários ms, e procurar o canal depois de uma troca de
+// fala lia até 8 setores separados (no PCSX2 com 15 ms por leitura, ~0,3 s
+// de silêncio no começo da fala). No modo de salto, só o setor do canal.
+#define BLOCO 8
+static uint8_t bloco[BLOCO][SETOR] __attribute__((aligned(64)));
+static long bloco_ini = -1; // setor do arquivo em bloco[0]
+static int bloco_n;
+
+static int LerSetor(uint8_t* s, int um_so) {
+    long k = L.setor_arq - bloco_ini;
+    if (bloco_ini >= 0 && k >= 0 && k < bloco_n) {
+        memcpy(s, bloco[k], SETOR);
+    } else {
+        if (lseek(L.fd, (off_t)L.setor_arq * SETOR, SEEK_SET) < 0) {
+            return 0;
+        }
+        if (um_so) {
+            if (read(L.fd, s, SETOR) != SETOR) {
+                return 0;
+            }
+            est_lidos++;
+        } else {
+            int r = read(L.fd, bloco, sizeof(bloco));
+            if (r < SETOR) {
+                bloco_ini = -1;
+                return 0;
+            }
+            bloco_ini = L.setor_arq;
+            bloco_n = r / SETOR;
+            est_lidos += (unsigned)bloco_n;
+            memcpy(s, bloco[0], SETOR);
+        }
+    }
+    L.setor_arq++;
+    L.setor_abs++;
+    return 1;
+}
+
+static int PassoValido(int p) { return p >= 2 && p <= 32 && !(p & (p - 1)); }
+
+// Próximo setor do canal em s. 1 = achou; 0 = fim (arquivo ou trecho).
+static int Proximo(uint8_t* s, int* abs) {
+    int pulou = 0, lidos = 0, gap = 0;
+    if (L.passo && ++L.saltos >= 64) {
+        L.passo = 0;
+        L.saltos = 0;
+    }
+    if (L.passo) {
+        pulou = L.passo - 1;
+        L.setor_arq += pulou;
+        L.setor_abs += pulou;
+    }
+    for (;;) {
+        if (!LerSetor(s, pulou && !lidos)) {
+            if (pulou && !lidos) { // o salto passou do fim: volta, um por um
+                L.setor_arq -= pulou;
+                L.setor_abs -= pulou;
+                pulou = 0;
+                L.passo = 0;
+                continue;
+            }
+            return 0;
+        }
+        lidos++;
+        if (!Combina(s)) {
+            if (++gap >= GAP_MAX) {
+                return 0;
+            }
+            continue;
+        }
+        if (pulou && lidos > 1) {
+            L.passo = 0; // o salto não caiu no canal: aprende de novo
+            L.candidato = 0;
+        } else if (!pulou && L.tem_anterior) {
+            if (lidos == L.candidato && PassoValido(lidos)) {
+                L.passo = lidos;
+                L.saltos = 0;
+            }
+            L.candidato = lidos;
+        }
+        L.tem_anterior = 1;
+        *abs = L.setor_abs - 1;
+        return 1;
+    }
+}
+
+static uint8_t buf[SETOR] __attribute__((aligned(64)));
+static uint8_t pilha[16 * 1024] __attribute__((aligned(16)));
+
+static void Leitor(void* arg) {
+    (void)arg;
+    unsigned minha = ~0u;
+    for (;;) {
+        WaitSema(acorda);
+        for (;;) {
+            Travar();
+            if (!ativo || fim || anel_n >= XA_ANEL) {
+                Destravar();
+                break;
+            }
+            if (minha != geracao) { // pedido novo: posição, filtro, arquivo
+                minha = geracao;
+                int reabrir = L.fd < 0 || strcmp(L.caminho, p_caminho) != 0;
+                strcpy(L.caminho, p_caminho);
+                L.setor_arq = p_setor_arq;
+                L.setor_abs = p_setor_abs;
+                L.filtro = p_filtro;
+                L.arq = p_arq;
+                L.can = p_can;
+                L.passo = L.candidato = L.tem_anterior = L.saltos = 0;
+                Destravar();
+                if (reabrir) {
+                    bloco_ini = -1;
+                    if (L.fd >= 0) {
+                        close(L.fd);
+                    }
+                    L.fd = open(L.caminho, O_RDONLY);
+                }
+                if (L.fd < 0) {
+                    Travar();
+                    if (minha == geracao) {
+                        fim = 1;
+                    }
+                    Destravar();
+                    break;
+                }
+                continue;
+            }
+            Destravar();
+            int abs = 0;
+            int ok = Proximo(buf, &abs); // a parte lenta, sem a trava
+            Travar();
+            if (minha == geracao) { // o pedido não mudou durante a leitura
+                if (ok) {
+                    unsigned p = (anel_ini + anel_n) % XA_ANEL;
+                    memcpy(anel[p], buf, SETOR);
+                    anel_abs[p] = abs;
+                    anel_n++;
+                } else {
+                    fim = 1;
+                }
+            }
+            Destravar();
+        }
+    }
+}
+
+// ---- interface (ps2_interno.h) -----------------------------------------------
+int Ps2Xa_Iniciar(int prioridade) {
+    ee_sema_t s;
+    memset(&s, 0, sizeof(s));
+    s.init_count = 1;
+    s.max_count = 1;
+    trava = CreateSema(&s);
+    s.init_count = 0;
+    acorda = CreateSema(&s);
+    if (trava < 0 || acorda < 0) {
+        return 0;
+    }
+    ee_thread_t t;
+    memset(&t, 0, sizeof(t));
+    t.func = (void*)Leitor;
+    t.stack = pilha;
+    t.stack_size = sizeof(pilha);
+    t.gp_reg = &_gp;
+    t.initial_priority = prioridade;
+    tid = CreateThread(&t);
+    if (tid < 0 || StartThread(tid, NULL) < 0) {
+        printf("ps2: xa: thread de leitura não criada\n");
+        tid = -1;
+        return 0;
+    }
+    printf("ps2: xa: leitor adiantado, thread %d (prioridade %d)\n", tid, prioridade);
+    return 1;
+}
+
+int Ps2Xa_Pronto(void) { return tid >= 0; }
+
+void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
+                   int arq, int canal) {
+    if (tid < 0 || strlen(caminho) >= sizeof(p_caminho)) {
+        return;
+    }
+    Travar();
+    strcpy(p_caminho, caminho);
+    p_setor_arq = setor_arq;
+    p_setor_abs = setor_abs;
+    p_filtro = filtro;
+    p_arq = (uint8_t)arq;
+    p_can = (uint8_t)canal;
+    geracao++;
+    anel_ini = anel_n = 0;
+    fim = 0;
+    ativo = 1;
+    Destravar();
+    SignalSema(acorda);
+}
+
+void Ps2Xa_Parar(void) {
+    if (tid < 0) {
+        return;
+    }
+    Travar();
+    ativo = 0;
+    geracao++;
+    anel_ini = anel_n = 0;
+    Destravar();
+}
+
+int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs) {
+    int r;
+    if (tid < 0) {
+        return -1;
+    }
+    Travar();
+    if (anel_n) {
+        memcpy(setor, anel[anel_ini], SETOR);
+        *setor_abs = anel_abs[anel_ini];
+        anel_ini = (anel_ini + 1) % XA_ANEL;
+        anel_n--;
+        r = 1;
+    } else {
+        r = (!ativo || fim) ? -1 : 0;
+        if (!r) {
+            est_faltas++;
+        }
+    }
+    Destravar();
+    if (r >= 0) {
+        SignalSema(acorda); // leitor: completa o anel
+    }
+    return r;
+}
+
+void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas) {
+    *lidos = est_lidos;   // só crescem: quem lê faz a diferença
+    *faltas = est_faltas;
+}

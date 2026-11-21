@@ -1,5 +1,11 @@
 # Changelog — ps2-port-kit
 
+## 0.3.1+sotn — 21/11/2026 (cópia do port do SOTN, levar para o Tekken)
+- audsrv (IOP): fila com menos de um bloco toca silêncio e não anda o cursor de
+  leitura (antes passava do de escrita: som velho e `audsrv_available/queued`
+  errados depois de qualquer atraso do EE). 4 bytes sempre livres na fila, para
+  escrita == leitura ser só "vazia".
+
 ## 0.3.0 — 21/11/2026
 - SPU do PS1 tocada na SPU2 (`kit_spu1_*` em `kit/som.h`, `iop/audsrv/src/ps1spu.c`):
   o port manda, uma vez por quadro, um pacote com as escritas do jogo nos

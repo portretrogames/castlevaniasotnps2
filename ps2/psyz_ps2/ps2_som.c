@@ -60,7 +60,7 @@ static uint32_t fase;          // Q16 entre s0 e s1
 static uint32_t resto_vb;      // fração de quadro de 48 kHz entre VBlanks
 static int ajuste;             // quadros a mais (ou menos) por VBlank
 static unsigned silencio;      // quadros de silêncio ainda a mandar ao IOP
-static unsigned voo_silencio;  // o envio em voo é de silêncio (quantos)
+static unsigned voo_silencio;  // quadros de silêncio do envio em voo (0 = som)
 static volatile int pausado;
 
 // estatísticas (lidas pelo LogQuadro do ps2_gpu.c)
@@ -153,21 +153,21 @@ static void Produzir(unsigned n) {
 
 // A cada CONFERIR_VB: fila do IOP + anel perto do ALVO. Só sem envio em voo
 // (kit_som_livre é uma pergunta ao IOP que espera a resposta, ~0,2 ms).
-static void Conferir(void) {
-    kit_som_livre();
-    unsigned total = kit_som_na_fila() + anel_n + silencio;
-    est_fila = total;
-    if (total > 2u * ALVO) {
-        unsigned tirar = total - ALVO;
-        if (tirar > anel_n) {
-            tirar = anel_n;
-        }
+// a_gerar: quadros que este VBlank ainda vai gerar além do normal (a thread
+// ficou parada e vai repor vários VBlanks de uma vez).
+static void Conferir(unsigned a_gerar) {
+    // Atraso grande: só o excesso no anel do EE (certo). A fila que o IOP
+    // informa não serve para isso: depois de secar, o cursor de leitura do
+    // audsrv passa o de escrita e a conta pode dar "cheia" (revisão).
+    if (anel_n > 2u * ALVO) {
+        unsigned tirar = anel_n - ALVO;
         anel_ini = (anel_ini + tirar) % ANEL;
         anel_n -= tirar;
         est_descartado += tirar;
-        ajuste = 0;
-        return;
     }
+    kit_som_livre();
+    unsigned total = kit_som_na_fila() + anel_n + silencio + a_gerar;
+    est_fila = total;
     if (total < ALVO / 2u) {
         // fila quase no fim (thread ficou parada): repõe com silêncio
         silencio += ALVO - total;
@@ -187,14 +187,17 @@ static void Conferir(void) {
 
 // Tira do anel o que o IOP aceitou, confere a fila se pedido e manda o
 // próximo lote (sem esperar). Com um envio ainda em voo não faz nada.
-static int Enviar(int conferir) {
+static int Enviar(int conferir, unsigned a_gerar) {
     int aceitos = kit_som_concluir();
     if (aceitos < 0) { // o envio anterior ainda não voltou
         est_ocupado++;
         return 0;
     }
     if (voo_silencio) {
-        unsigned a = (unsigned)aceitos > silencio ? silencio : (unsigned)aceitos;
+        unsigned a = (unsigned)aceitos > voo_silencio ? voo_silencio : (unsigned)aceitos;
+        if (a > silencio) {
+            a = silencio;
+        }
         silencio -= a;
     } else {
         unsigned a = (unsigned)aceitos > anel_n ? anel_n : (unsigned)aceitos;
@@ -203,13 +206,15 @@ static int Enviar(int conferir) {
     }
     voo_silencio = 0;
     if (conferir) {
-        Conferir();
+        Conferir(a_gerar);
     }
     if (silencio) { // silêncio antes do som novo (começo, ou depois de parada)
         unsigned n = silencio < KIT_SOM_LOTE ? silencio : KIT_SOM_LOTE;
-        if (kit_som_mandar_silencio(n)) {
-            voo_silencio = n;
+        if (!kit_som_mandar_silencio(n)) {
+            silencio = 0; // o kit recusou: não deixa o silêncio segurar o som
+            return 1;
         }
+        voo_silencio = n;
         return 1;
     }
     if (!anel_n) {
@@ -244,14 +249,19 @@ static void Laco(void* arg) {
         __asm__ volatile("mfc0 %0, $9" : "=r"(t0));
         // primeiro o que já está pronto: se a geração travar (o jogo com a
         // trava do CD), a fila do IOP não fica sem o que já foi gerado
-        conta += dv;
-        if (Enviar(conta >= CONFERIR_VB) && conta >= CONFERIR_VB) {
-            conta = 0; // conferiu (com envio em voo fica para o próximo VBlank)
-        }
         resto_vb += dv * VB_NUM;
         int n = (int)(resto_vb / VB_DEN) + ajuste * (int)dv;
         resto_vb %= VB_DEN;
-        Produzir(n > 0 ? (unsigned)n : 0u);
+        if (n < 0) {
+            n = 0;
+        }
+        unsigned normal = VB_NUM / VB_DEN + 1u;
+        conta += dv;
+        if (Enviar(conta >= CONFERIR_VB, (unsigned)n > normal ? (unsigned)n - normal : 0u) &&
+            conta >= CONFERIR_VB) {
+            conta = 0; // conferiu (com envio em voo fica para o próximo VBlank)
+        }
+        Produzir((unsigned)n);
         __asm__ volatile("mfc0 %0, $9" : "=r"(t1));
         est_ciclos += t1 - t0;
         est_acordou++;
@@ -300,8 +310,10 @@ int Ps2Som_Iniciar(void) {
     t.initial_priority = prio_jogo - 8;
     trava = sema; // antes da thread: ela trava ao puxar a SPU
     int id = CreateThread(&t);
-    if (id < 0 || StartThread(id, NULL) < 0) {
-        printf("ps2: som: thread não criada (%d)\n", id);
+    int partiu = id >= 0 ? StartThread(id, NULL) : -1;
+    if (id < 0 || partiu < 0) {
+        printf("ps2: som: thread não criada (CreateThread %d, StartThread %d)\n", id,
+               partiu);
         if (id >= 0) {
             DeleteThread(id);
         }

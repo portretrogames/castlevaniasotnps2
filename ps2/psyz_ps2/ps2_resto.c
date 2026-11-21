@@ -74,6 +74,7 @@ int Psyz_AudioInit(void) {
             WARNF("ps2: sem som (ver as linhas 'som:' acima)");
         }
     }
+    Ps2Som_Pausar(0); // de novo depois de um Psyz_AudioDestroy
     return 0;
 }
 // o jogo não chama (o PsyZ usa em testes): só cala a saída

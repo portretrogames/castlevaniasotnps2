@@ -184,19 +184,39 @@ index 28e71a7..107b3b6 100644
 +}
 +#endif
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..67b0c5a 100644
+index c783fb2..15a6851 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
-@@ -371,7 +371,9 @@ void Psyz_CdShellOpen(int is_open) {
+@@ -371,20 +371,22 @@ void Psyz_CdShellOpen(int is_open) {
  static void close_track_file(void);
  
  int Psyz_CdSetDiskPath(const char* diskPath) {
++    int r = 0;
 +    Psyz_AudioLock(); // a thread de som pode estar lendo a faixa
      close_track_file();
-+    Psyz_AudioUnlock();
      is_disk_loaded = 0;
      g_track_count = 0;
      memset(g_tracks, 0, sizeof(g_tracks));
+     if (!diskPath) {
+         DEBUGF("Disk path unset");
+-        return 0;
+-    }
+-    if (parse_cue_file(diskPath) < 0) {
+-        return -1;
++    } else if (parse_cue_file(diskPath) < 0) {
++        r = -1;
++    } else {
++        is_disk_loaded = 1;
++        DEBUGF("Disk path set: %s", diskPath);
+     }
+-    is_disk_loaded = 1;
+-    DEBUGF("Disk path set: %s", diskPath);
+-    return 0;
++    Psyz_AudioUnlock();
++    return r;
+ }
+ 
+ static PsyzCdReadCB disk_read_cb = NULL;
 @@ -729,6 +731,18 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
  
  // Open the track containing the absolute sector encoded in CD_pos. Closes
@@ -233,7 +253,7 @@ index c783fb2..67b0c5a 100644
      }
      long offset =
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
-index b75e9fd..b14fa85 100644
+index b75e9fd..807ade9 100644
 --- a/psyz/src/psyz/psyz_spu.c
 +++ b/psyz/src/psyz/psyz_spu.c
 @@ -1,5 +1,6 @@
@@ -288,7 +308,26 @@ index b75e9fd..b14fa85 100644
  }
  
  void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
-@@ -207,10 +222,21 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
+@@ -112,12 +127,18 @@ void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
+ void Psyz_SpuMemWrite(unsigned int offset, const void* src, unsigned int size) {
+     unsigned int start = offset & (PSYZ_SPU_RAM_SIZE - 1);
+     unsigned int head = PSYZ_SPU_RAM_SIZE - start;
++#ifdef __PS2__
++    Psyz_AudioLock(); // também o caminho do DMA (dma.c)
++#endif
+     if (size <= head) {
+         memcpy(&spu.ram[start], src, size);
+     } else {
+         memcpy(&spu.ram[start], src, head);
+         memcpy(&spu.ram[0], (const unsigned char*)src + head, size - head);
+     }
++#ifdef __PS2__
++    Psyz_AudioUnlock();
++#endif
+ }
+ 
+ static void spu_key_on_voice(int v) {
+@@ -207,10 +228,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
      return addr & 0x7FFFF;
  }
  
@@ -298,7 +337,10 @@ index b75e9fd..b14fa85 100644
 +// grava 16 bits direto, em vez de byte a byte.
 +static short reverb_read(u16 offset, int extra_bytes) {
 +    short v;
-+    memcpy(&v, &spu.ram[reverb_address(offset, extra_bytes) & 0x7FFFE], 2);
++    memcpy(&v,
++           __builtin_assume_aligned(
++               &spu.ram[reverb_address(offset, extra_bytes) & 0x7FFFE], 2),
++           sizeof(v));
 +    return v;
 +}
 +#else
@@ -310,12 +352,13 @@ index b75e9fd..b14fa85 100644
  
  static void reverb_write(u16 offset, int value) {
      unsigned addr;
-@@ -219,8 +245,12 @@ static void reverb_write(u16 offset, int value) {
+@@ -219,8 +254,13 @@ static void reverb_write(u16 offset, int value) {
          return;
      addr = reverb_address(offset, 0);
      sample = clamp16(value);
 +#ifdef __PS2__
-+    memcpy(&spu.ram[addr & 0x7FFFE], &sample, 2);
++    memcpy(__builtin_assume_aligned(&spu.ram[addr & 0x7FFFE], 2), &sample,
++           sizeof(sample)); // sample é short
 +#else
      spu.ram[addr] = (u8)sample;
      spu.ram[(addr + 1) & 0x7FFFF] = (u8)((u16)sample >> 8);
@@ -323,7 +366,7 @@ index b75e9fd..b14fa85 100644
  }
  
  static int rmul(int x, int coefficient) { return (x * coefficient) >> 14; }
-@@ -266,6 +296,21 @@ static short reverb_network(int ch, int in) {
+@@ -266,6 +306,21 @@ static short reverb_network(int ch, int in) {
  static const short reverb_taps[10] = {
      20492, -5920, 2664, -1232, 532, -206, 70, -20, 4, -2};
  
@@ -345,7 +388,7 @@ index b75e9fd..b14fa85 100644
  static int reverb_downsample(int ch, unsigned centre) {
      int acc = spu.reverb_in[centre & 63][ch];
      for (int k = 0; k < 10; k++) {
-@@ -275,6 +320,7 @@ static int reverb_downsample(int ch, unsigned centre) {
+@@ -275,6 +330,7 @@ static int reverb_downsample(int ch, unsigned centre) {
      }
      return clamp16(acc >> 1);
  }
@@ -353,7 +396,7 @@ index b75e9fd..b14fa85 100644
  
  static int reverb_upsample(int ch, int on_output_frame) {
      unsigned t = spu.reverb_ticks[ch];
-@@ -282,10 +328,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
+@@ -282,10 +338,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
      if (on_output_frame) {
          return spu.reverb_out[ch][(t - 10) & 31];
      }

@@ -54,6 +54,7 @@ void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtr
                    int arq, int canal);
 void Ps2Xa_Parar(void);
 // 1 = setor copiado; 0 = ainda não chegou; -1 = parado ou fim do trecho
+// (outro canal); -2 = fim do arquivo ou erro de leitura
 int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
 // totais desde o início (quem lê faz a diferença): setores lidos do pendrive
 // e vezes que o som pediu um setor que ainda não tinha chegado

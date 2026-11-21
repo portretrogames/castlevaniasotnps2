@@ -196,7 +196,7 @@ index 28e71a7..107b3b6 100644
 +}
 +#endif
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..e23a010 100644
+index c783fb2..df23499 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
 @@ -13,6 +13,9 @@
@@ -239,7 +239,7 @@ index c783fb2..e23a010 100644
  }
  
  static PsyzCdReadCB disk_read_cb = NULL;
-@@ -570,9 +575,29 @@ static int xa_decode_user_mono_4bit(const unsigned char* user) {
+@@ -570,9 +575,32 @@ static int xa_decode_user_mono_4bit(const unsigned char* user) {
      return frame;
  }
  
@@ -263,13 +263,16 @@ index c783fb2..e23a010 100644
 +            xa.decoded_pos = 0;
 +            return 1;
 +        }
++        if (r == -2) {
++            return 0; // fim do arquivo (ou erro de leitura), como no fread
++        }
 +        xa.stream_ended = 1; // fim do trecho (o leitor viu 64 setores de outro canal)
 +    }
 +#endif
      while (!xa.stream_ended) {
          const size_t n = fread(sector, 1, SECTOR_SIZE, track_file);
          if (n != SECTOR_SIZE) {
-@@ -590,6 +615,17 @@ static int xa_read_and_decode_sector(void) {
+@@ -590,6 +618,17 @@ static int xa_read_and_decode_sector(void) {
              }
              continue;
          }
@@ -287,7 +290,7 @@ index c783fb2..e23a010 100644
          const unsigned char* user = &sector[0x18];
          int stereo = (ci & 0x03) == 1;
          int rate18900 = (ci & 0x04) != 0;
-@@ -606,10 +642,6 @@ static int xa_read_and_decode_sector(void) {
+@@ -606,10 +645,6 @@ static int xa_read_and_decode_sector(void) {
          xa.decoded_pos = 0;
          return 1;
      }
@@ -298,7 +301,7 @@ index c783fb2..e23a010 100644
  }
  
  // Pull next 37800 Hz stereo input frame into the Hermite ring buffers.
-@@ -729,6 +761,21 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
+@@ -729,6 +764,21 @@ size_t Psyz_CdPullSamples(short* out, size_t num_frames) {
  
  // Open the track containing the absolute sector encoded in CD_pos. Closes
  // any previously-open track_file. Returns 0 on success, -1 on failure.
@@ -320,7 +323,7 @@ index c783fb2..e23a010 100644
  static TrackEntry* find_track_for_sector(int sector) {
      for (int i = 0; i < g_track_count; i++) {
          if (!g_tracks[i].is_valid) {
-@@ -760,6 +807,7 @@ static int open_track_at_cd_pos(void) {
+@@ -760,6 +810,7 @@ static int open_track_at_cd_pos(void) {
          Psyz_AudioUnlock();
          return -1;
      }
@@ -328,7 +331,7 @@ index c783fb2..e23a010 100644
      int sector_offset = sector - track->abs_sector;
      sector_offset += track->start_sector;
      long byte_offset = (long)sector_offset * SECTOR_SIZE;
-@@ -791,6 +839,7 @@ static int read_raw_sector(int sector, u_char* out) {
+@@ -791,6 +842,7 @@ static int read_raw_sector(int sector, u_char* out) {
              Psyz_AudioUnlock();
              return -1;
          }
@@ -336,7 +339,7 @@ index c783fb2..e23a010 100644
          track_file_track = track;
      }
      long offset =
-@@ -834,6 +883,20 @@ static void psyz_play() {
+@@ -834,6 +886,20 @@ static void psyz_play() {
      Psyz_AudioUnlock();
  }
  
@@ -357,7 +360,7 @@ index c783fb2..e23a010 100644
  // Begin XA streaming at CD_pos (CdlReadN / CdlReadS).
  static void psyz_xa_read(void) {
      if (!(CD_mode & CdlModeRT)) {
-@@ -850,12 +913,18 @@ static void psyz_xa_read(void) {
+@@ -850,12 +916,18 @@ static void psyz_xa_read(void) {
      xa.cur_abs_sector = CdPosToInt(&CD_pos) - 1;
      xa.active = 1;
      is_playing = 1;
@@ -376,7 +379,7 @@ index c783fb2..e23a010 100644
      is_playing = 0;
      xa.active = 0;
      data_read_active = 0;
-@@ -868,6 +937,9 @@ static void psyz_stop() {
+@@ -868,6 +940,9 @@ static void psyz_stop() {
  
  static void psyz_pause() {
      Psyz_AudioLock();
@@ -386,7 +389,7 @@ index c783fb2..e23a010 100644
      is_playing = 0;
      xa.active = 0;
      data_read_active = 0;
-@@ -1041,6 +1113,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1041,6 +1116,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              psyz_xa_read();
          } else {
              Psyz_AudioLock();
@@ -396,7 +399,7 @@ index c783fb2..e23a010 100644
              is_playing = 0;
              xa.active = 0;
              need_cdda_rewind = 1;
-@@ -1057,8 +1132,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1057,8 +1135,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              ERRORF("%s got NULL param", CD_comstr[com]);
              return -2;
          }

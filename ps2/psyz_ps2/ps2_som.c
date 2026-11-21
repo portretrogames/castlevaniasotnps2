@@ -324,10 +324,10 @@ int Ps2Som_Iniciar(void) {
         }
         return 0;
     }
-    g_Ps2SomThread = id; // a partir daqui o VBlank acorda a thread
     // música XA: leitor adiantado entre o som e o jogo (sem ele, o libcd lê
-    // na própria thread de som, como antes)
+    // na própria thread de som, como antes). Antes de soltar a thread de som.
     Ps2Xa_Iniciar(prio_jogo - 4);
+    g_Ps2SomThread = id; // a partir daqui o VBlank acorda a thread
     printf("ps2: som: %s, thread %d (prioridade %d, jogo %d)\n", kit_som_estado(),
            id, prio_jogo - 8, prio_jogo);
     ok = 1;

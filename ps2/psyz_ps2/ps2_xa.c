@@ -39,9 +39,11 @@ static int p_setor_abs;       // setor absoluto do disco (para o libcd)
 static int p_filtro;          // CdlModeSF ligado
 static uint8_t p_arq, p_can;  // filtro (arquivo, canal)
 static unsigned geracao;      // muda a cada pedido
-static int ativo, fim;
+static int ativo;
+static int fim; // 0 = lendo; 1 = trecho acabou (outro canal); 2 = fim do arquivo/erro
 
-static int trava = -1, acorda = -1, tid = -1;
+static int trava = -1, acorda = -1;
+static volatile int tid = -1;
 static volatile unsigned est_lidos, est_faltas;
 
 static void Travar(void) { WaitSema(trava); }
@@ -74,30 +76,37 @@ static uint8_t bloco[BLOCO][SETOR] __attribute__((aligned(64)));
 static long bloco_ini = -1; // setor do arquivo em bloco[0]
 static int bloco_n;
 
+// Uma leitura do pendrive, com até 3 tentativas (falha passageira da USB).
+// Devolve os bytes lidos (0 = fim do arquivo) ou -1 (erro que ficou).
+static int LerTentando(void* d, int tam) {
+    int r = -1;
+    for (int t = 0; t < 3 && r < 0; t++) {
+        if (lseek(L.fd, (off_t)L.setor_arq * SETOR, SEEK_SET) >= 0) {
+            r = read(L.fd, d, tam);
+        }
+    }
+    return r;
+}
+
 static int LerSetor(uint8_t* s, int um_so) {
     long k = L.setor_arq - bloco_ini;
     if (bloco_ini >= 0 && k >= 0 && k < bloco_n) {
         memcpy(s, bloco[k], SETOR);
-    } else {
-        if (lseek(L.fd, (off_t)L.setor_arq * SETOR, SEEK_SET) < 0) {
+    } else if (um_so) {
+        if (LerTentando(s, SETOR) != SETOR) {
             return 0;
         }
-        if (um_so) {
-            if (read(L.fd, s, SETOR) != SETOR) {
-                return 0;
-            }
-            est_lidos++;
-        } else {
-            int r = read(L.fd, bloco, sizeof(bloco));
-            if (r < SETOR) {
-                bloco_ini = -1;
-                return 0;
-            }
-            bloco_ini = L.setor_arq;
-            bloco_n = r / SETOR;
-            est_lidos += (unsigned)bloco_n;
-            memcpy(s, bloco[0], SETOR);
+        est_lidos++;
+    } else {
+        int r = LerTentando(bloco, sizeof(bloco));
+        if (r < SETOR) {
+            bloco_ini = -1;
+            return 0;
         }
+        bloco_ini = L.setor_arq;
+        bloco_n = r / SETOR;
+        est_lidos += (unsigned)bloco_n;
+        memcpy(s, bloco[0], SETOR);
     }
     L.setor_arq++;
     L.setor_abs++;
@@ -106,7 +115,8 @@ static int LerSetor(uint8_t* s, int um_so) {
 
 static int PassoValido(int p) { return p >= 2 && p <= 32 && !(p & (p - 1)); }
 
-// Próximo setor do canal em s. 1 = achou; 0 = fim (arquivo ou trecho).
+// Próximo setor do canal em s. 1 = achou; 0 = fim do arquivo (ou erro de
+// leitura); -1 = fim do trecho (GAP_MAX setores seguidos de outro canal).
 static int Proximo(uint8_t* s, int* abs) {
     int pulou = 0, lidos = 0, gap = 0;
     if (L.passo && ++L.saltos >= 64) {
@@ -131,8 +141,19 @@ static int Proximo(uint8_t* s, int* abs) {
         }
         lidos++;
         if (!Combina(s)) {
+            if (pulou && lidos == 1) {
+                // o salto caiu fora do canal: volta ao começo do trecho
+                // pulado e procura um por um (em bloco), sem perder setor
+                L.setor_arq -= pulou + 1;
+                L.setor_abs -= pulou + 1;
+                pulou = 0;
+                lidos = 0;
+                L.passo = 0;
+                L.candidato = 0;
+                continue;
+            }
             if (++gap >= GAP_MAX) {
-                return 0;
+                return -1;
             }
             continue;
         }
@@ -152,8 +173,11 @@ static int Proximo(uint8_t* s, int* abs) {
     }
 }
 
-static uint8_t buf[SETOR] __attribute__((aligned(64)));
-static uint8_t pilha[16 * 1024] __attribute__((aligned(16)));
+// múltiplos de 64 bytes: a leitura do IOP chega por DMA e mexe no cache por
+// linhas inteiras; nada de outra variável dividindo a última linha
+#define SETOR_64 ((SETOR + 63) & ~63)
+static uint8_t buf[SETOR_64] __attribute__((aligned(64)));
+static uint8_t pilha[16 * 1024] __attribute__((aligned(64)));
 
 static void Leitor(void* arg) {
     (void)arg;
@@ -187,7 +211,7 @@ static void Leitor(void* arg) {
                 if (L.fd < 0) {
                     Travar();
                     if (minha == geracao) {
-                        fim = 1;
+                        fim = 2;
                     }
                     Destravar();
                     break;
@@ -199,13 +223,13 @@ static void Leitor(void* arg) {
             int ok = Proximo(buf, &abs); // a parte lenta, sem a trava
             Travar();
             if (minha == geracao) { // o pedido não mudou durante a leitura
-                if (ok) {
+                if (ok > 0) {
                     unsigned p = (anel_ini + anel_n) % XA_ANEL;
                     memcpy(anel[p], buf, SETOR);
                     anel_abs[p] = abs;
                     anel_n++;
                 } else {
-                    fim = 1;
+                    fim = ok < 0 ? 1 : 2;
                 }
             }
             Destravar();
@@ -223,6 +247,13 @@ int Ps2Xa_Iniciar(int prioridade) {
     s.init_count = 0;
     acorda = CreateSema(&s);
     if (trava < 0 || acorda < 0) {
+        if (trava >= 0) {
+            DeleteSema(trava);
+        }
+        if (acorda >= 0) {
+            DeleteSema(acorda);
+        }
+        trava = acorda = -1;
         return 0;
     }
     ee_thread_t t;
@@ -232,12 +263,18 @@ int Ps2Xa_Iniciar(int prioridade) {
     t.stack_size = sizeof(pilha);
     t.gp_reg = &_gp;
     t.initial_priority = prioridade;
-    tid = CreateThread(&t);
-    if (tid < 0 || StartThread(tid, NULL) < 0) {
-        printf("ps2: xa: thread de leitura não criada\n");
-        tid = -1;
+    int id = CreateThread(&t);
+    if (id < 0 || StartThread(id, NULL) < 0) {
+        printf("ps2: xa: thread de leitura não criada (%d)\n", id);
+        if (id >= 0) {
+            DeleteThread(id);
+        }
+        DeleteSema(trava);
+        DeleteSema(acorda);
+        trava = acorda = -1;
         return 0;
     }
+    tid = id; // só agora o libcd passa a usar o leitor
     printf("ps2: xa: leitor adiantado, thread %d (prioridade %d)\n", tid, prioridade);
     return 1;
 }
@@ -246,7 +283,12 @@ int Ps2Xa_Pronto(void) { return tid >= 0; }
 
 void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
                    int arq, int canal) {
-    if (tid < 0 || strlen(caminho) >= sizeof(p_caminho)) {
+    if (tid < 0) {
+        return;
+    }
+    if (strlen(caminho) >= sizeof(p_caminho)) {
+        printf("ps2: xa: caminho longo demais: %s\n", caminho);
+        Ps2Xa_Parar();
         return;
     }
     Travar();
@@ -288,7 +330,7 @@ int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs) {
         anel_n--;
         r = 1;
     } else {
-        r = (!ativo || fim) ? -1 : 0;
+        r = !ativo || fim == 1 ? -1 : fim == 2 ? -2 : 0;
         if (!r) {
             est_faltas++;
         }

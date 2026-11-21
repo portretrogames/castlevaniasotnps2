@@ -419,6 +419,28 @@ static uint64_t rgba(int r, int g, int b, int a)
     return (uint64_t)((uint32_t)(r & 0xFFu) | (uint32_t)(g & 0xFFu) << 8 | (uint32_t)(b & 0xFFu) << 16 | (uint32_t)(a & 0xFFu) << 24) | (0x3F800000ull << 32);
 }
 
+/* Meio texel (+8 em 1/16) em U e/ou V para quadriláteros "de sprite": retângulo
+ * alinhado aos eixos com a textura 1:1 em cada eixo (o SOTN desenha todos os
+ * personagens e inimigos assim, com POLY_GT4, inclusive espelhados com o UV
+ * decrescente). No GS de verdade o UV interpolado em cima de um inteiro
+ * arredonda PARA BAIXO, menos na 1ª linha/coluna (port do Tekken, V50/P21;
+ * o PCSX2 arredonda para cima e não mostra): no quadro espelhado na vertical
+ * a última linha lia a linha de fora do pedaço e o Drácula saía com faixas
+ * pretas horizontais (console, 21/11/2026). No centro do texel o GS e o PS1
+ * escolhem o mesmo texel. Polígono escalado/girado fica como está (o PS1
+ * trunca o UV; o meio texel mudaria a amostragem). Vértices na ordem do
+ * PS1: 0 = canto, 1 = vizinho em X, 2 = vizinho em Y, 3 = oposto. */
+static inline uint64_t meio_texel_quad(const int *x, const int *y, const int *u, const int *v)
+{
+    uint64_t m = 0;
+    int dx = x[1] - x[0], dy = y[2] - y[0], du = u[1] - u[0], dv = v[2] - v[0];
+    if (x[2] != x[0] || x[3] != x[1] || y[1] != y[0] || y[3] != y[2]) return 0;
+    if (u[2] == u[0] && u[3] == u[1] && (du == dx || du == -dx)) m |= 8u;
+    if (v[1] == v[0] && v[3] == v[2] && (dv == dy || dv == -dy)) m |= 8ull << 16;
+    return m;
+}
+#define MEIO_TEXEL (8ull | (8ull << 16))   /* +0,5 texel em U e V (somado a um uv() inteiro) */
+
 /* ---------------- chave de estado ---------------- */
 /* Se nada que afeta os registradores mudou desde o último desenho, pula
  * estado_comum/estado_textura (a maior parte dos polígonos de uma lista). */
@@ -468,6 +490,12 @@ void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, u
     if (semi) prim |= 1u << 6;
     /* (V27 testou REGLIST aqui: no console cada polígono ficou ~700 ciclos
      * mais caro. Voltou o PACKED A+D.) */
+    uint64_t meio = 0;
+    if (tex && n == 4) {
+        int xs[4], ys[4], us[4], vs[4];
+        for (i = 0; i < 4; i++) { xs[i] = v[i].x; ys[i] = v[i].y; us[i] = v[i].u; vs[i] = v[i].v; }
+        meio = meio_texel_quad(xs, ys, us, vs);
+    }
     reservar(2u + 3u * (unsigned)n);
     {
         uint64_t *p = fila_ptr();
@@ -482,7 +510,7 @@ void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, u
             p[1] = R_RGBAQ;
             p += 2;
             if (tex) {
-                p[0] = uv(v[i].u + du, v[i].v + dv); p[1] = R_UV;
+                p[0] = uv(v[i].u + du, v[i].v + dv) + meio; p[1] = R_UV;
                 p += 2;
             }
             p[0] = xyz(v[i].x, v[i].y); p[1] = R_XYZ2;
@@ -527,6 +555,12 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
         if (ys[i] > maxy) maxy = ys[i];
     }
     if (maxx - minx > 1023 || maxy - miny > 511) return;
+    uint64_t meio = 0;
+    if (tex && n == 4u) {
+        int us[4], vs[4];
+        for (i = 0; i < 4u; i++) { us[i] = (int)(uvw[i] & 255u); vs[i] = (int)((uvw[i] >> 8) & 255u); }
+        meio = meio_texel_quad(xs, ys, us, vs);
+    }
     g_gsr_prims++;
     desenhou_desde_flush = 1;
     if (!mesma_chave(e, (op & 0x17u) | 0x100u, (tex && ((e->modo >> 7) & 3u) < 2u) ? clut : 0u)) {
@@ -554,7 +588,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
             p += 2;
             if (tex) {
                 uint32_t u = ((uvw[i] & 255u) + (uint32_t)du) << 4, v = (((uvw[i] >> 8) & 255u) + (uint32_t)dv) << 4;
-                p[0] = (uint64_t)(u & 0x3FFFu) | ((uint64_t)(v & 0x3FFFu) << 16); p[1] = R_UV;
+                p[0] = ((uint64_t)(u & 0x3FFFu) | ((uint64_t)(v & 0x3FFFu) << 16)) + meio; p[1] = R_UV;
                 p += 2;
             }
             p[0] = (uint64_t)coord(xs[i]) | ((uint64_t)coord(ys[i]) << 16);
@@ -587,9 +621,10 @@ void gsr_sprite(const GsrEstado *e, const GsrVertice *p, int w, int h, unsigned 
     tag_ad(tex ? 6u : 4u);
     ad(R_PRIM, prim);
     ad(R_RGBAQ, rgba(r, g, b, a));
-    if (tex) ad(R_UV, uv(p->u + du, p->v + dv));
+    /* V50 do Tekken: UV no centro do texel (o sprite do PS1 é sempre 1:1) */
+    if (tex) ad(R_UV, uv(p->u + du, p->v + dv) + MEIO_TEXEL);
     ad(R_XYZ2, xyz(p->x, p->y));
-    if (tex) ad(R_UV, uv(p->u + du + w, p->v + dv + h));
+    if (tex) ad(R_UV, uv(p->u + du + w, p->v + dv + h) + MEIO_TEXEL);
     ad(R_XYZ2, xyz(p->x + w, p->y + h));
 }
 

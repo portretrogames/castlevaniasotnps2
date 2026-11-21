@@ -1,0 +1,6 @@
+# st0: espera carregar, anda para a esquerda até a escada, sobe e segue
+900 -
+240 E
+60 CE
+600 CE
+3000 E

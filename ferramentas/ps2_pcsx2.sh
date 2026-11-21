@@ -2,7 +2,8 @@
 # Roda o ps2/teste/sotn.elf no PCSX2 sem tela (Xvfb) e guarda o log.
 # Adaptado de "tekken 3 ps2/Codigo/ps2/tools/rodar_pcsx2_linux.sh" (mesmo
 # PCSX2 extraído em ~/work/squashfs-root, HostFs ligado em ~/.config/PCSX2).
-# Uso: bash ferramentas/ps2_pcsx2.sh [segundos=60] [rótulo]
+# Uso: [FOTOS=n] bash ferramentas/ps2_pcsx2.sh [segundos=60] [rótulo]
+#   (build AUTO_START: um ps2/teste/roteiro.txt dita os botões; ver ps2_resto.c)
 # Log: ELF OU ISO TESTE/resultados_logs/pcsx2/<data_hora>[_rótulo].txt
 set -u
 SEG="${1:-60}"
@@ -62,7 +63,16 @@ sleep 2
 export DISPLAY="$DISP"
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \
     -fastboot -- "$ELF" >/dev/null 2>&1 & P=$!
-sleep "$SEG"
+if [ "${FOTOS:-0}" -gt 0 ]; then      # FOTOS=n: captura a cada n segundos
+    t=0
+    while [ $((t + FOTOS)) -lt "$SEG" ]; do
+        sleep "$FOTOS"; t=$((t + FOTOS))
+        import -window root "${LOG%.txt}_$(printf %04d "$t")s.png" 2>/dev/null
+    done
+    sleep $((SEG - t))
+else
+    sleep "$SEG"
+fi
 if ! kill -0 "$P" 2>/dev/null; then
     echo "log: $LOG"
     echo "ERRO: o PCSX2 fechou antes do fim (veja o log)"

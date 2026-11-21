@@ -85,10 +85,67 @@ void Psyz_AudioUnlock(void) {}
 // Controle do PS2 pelo kit (libpad, portas 1 e 2). Os botões do kit já vêm na
 // ordem do protocolo do PS1 e ativos em 0: byte baixo = Select, L3, R3, Start,
 // direcional; byte alto = L2, R2, L1, R1, triângulo, círculo, X, quadrado.
-// Com PS2_AUTO_START, além disso, START por 6 quadros a cada 3 s (teste no
-// PCSX2 sem controle, para passar das telas que esperam botão).
+// Com PS2_AUTO_START, além disso, o roteiro de teste abaixo (ou START por 6
+// quadros a cada 3 s) para o PCSX2 sem controle.
 
 void MyPadInit(int mode) { (void)mode; }
+
+#ifdef PS2_AUTO_START
+// Roteiro de teste (só no build AUTO_START): se existir "roteiro.txt" na pasta
+// do ELF, ele substitui o START periódico. Cada linha: "<quadros> <botões>",
+// botões = letras C B E D (cima, baixo, esquerda, direita), S (start),
+// X O T Q (xis, círculo, triângulo, quadrado), "-" = nada. '#' comenta.
+// Ex.: "600 -" espera 10 s; "90 E" anda para a esquerda 1,5 s.
+#define ROTEIRO_MAX 256
+static struct { unsigned quadros; uint16_t botoes; } roteiro[ROTEIRO_MAX];
+static int roteiro_n = -1; // -1 = ainda não lido; 0 = sem roteiro
+static uint16_t RoteiroBotoes(unsigned quadro) {
+    if (roteiro_n < 0) {
+        roteiro_n = 0;
+        FILE* f = fopen("roteiro.txt", "r");
+        if (f) {
+            char lin[128];
+            while (roteiro_n < ROTEIRO_MAX && fgets(lin, sizeof(lin), f)) {
+                unsigned q = 0;
+                char bt[64] = "";
+                if (lin[0] == '#' || sscanf(lin, "%u %63s", &q, bt) < 1 || !q) {
+                    continue;
+                }
+                uint16_t b = 0;
+                for (char* c = bt; *c; c++) {
+                    switch (*c) {
+                    case 'C': b |= KIT_BOTAO_CIMA; break;
+                    case 'B': b |= KIT_BOTAO_BAIXO; break;
+                    case 'E': b |= KIT_BOTAO_ESQUERDA; break;
+                    case 'D': b |= KIT_BOTAO_DIREITA; break;
+                    case 'S': b |= KIT_BOTAO_START; break;
+                    case 'X': b |= KIT_BOTAO_X; break;
+                    case 'O': b |= KIT_BOTAO_CIRCULO; break;
+                    case 'T': b |= KIT_BOTAO_TRIANGULO; break;
+                    case 'Q': b |= KIT_BOTAO_QUADRADO; break;
+                    }
+                }
+                roteiro[roteiro_n].quadros = q;
+                roteiro[roteiro_n].botoes = b;
+                roteiro_n++;
+            }
+            fclose(f);
+            printf("ps2: roteiro.txt com %d passo(s)\n", roteiro_n);
+        }
+    }
+    if (!roteiro_n) {
+        // sem roteiro: START por 6 quadros a cada 3 s
+        return (quadro > 120 && (quadro % 180) < 6) ? KIT_BOTAO_START : 0;
+    }
+    for (int i = 0; i < roteiro_n; i++) {
+        if (quadro < roteiro[i].quadros) {
+            return roteiro[i].botoes;
+        }
+        quadro -= roteiro[i].quadros;
+    }
+    return 0; // fim do roteiro: solta tudo
+}
+#endif
 
 void Psyz_PadsPoll(void) {
     char frame[PSYZ_PAD_BUF_LEN];
@@ -97,8 +154,9 @@ void Psyz_PadsPoll(void) {
         kit_controle_ler(porta, &e);
         uint16_t b = e.conectado ? e.botoes : 0xFFFFu; // ativo em 0
 #ifdef PS2_AUTO_START
-        if (porta == 0 && g_Ps2QuadrosTotal > 120 && (g_Ps2QuadrosTotal % 180) < 6) {
-            b &= (uint16_t)~KIT_BOTAO_START;
+        if (porta == 0) {
+            uint16_t r = RoteiroBotoes(g_Ps2QuadrosTotal);
+            b &= (uint16_t)~r;
             e.conectado = 1;
         }
 #endif

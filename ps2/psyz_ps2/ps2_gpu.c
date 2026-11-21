@@ -141,17 +141,24 @@ static GsrEstado Estado(void) {
 }
 
 // ---- transferências (sombra sempre; GS também) --------------------------------
+static int Recortar(int* x, int* y, int* w, int* h);
+
 void Draw_ClearImage(PS1_RECT* r, u_char cr, u_char cg, u_char cb) {
-    // GP0 02: x em múltiplos de 16 e largura arredondada para 16 (como o PS1
-    // e o Tekken); a sombra recebe o mesmo retângulo
-    PS1_RECT a = *r;
-    a.x = (short)(a.x & 0x3f0);
-    a.y = (short)(a.y & 511);
-    a.w = (short)((a.w + 15) & ~15);
+    // Retângulo EXATO, como o rasterizador do PsyZ e a versão PC. Não usar a
+    // regra do comando de preenchimento da GPU (x múltiplo de 16, largura
+    // arredondada para 16, como no Tekken): o SOTN limpa faixas de 1 coluna
+    // ao lado de cada quadro do personagem logo depois de enviá-lo, e o
+    // arredondamento apagava o próprio Richter/Alucard (teste no console de
+    // 21/11/2026: o personagem não aparecia).
+    int x = r->x, y = r->y, w = r->w, h = r->h;
+    if (!Recortar(&x, &y, &w, &h)) {
+        return;
+    }
+    PS1_RECT a = {(short)x, (short)y, (short)w, (short)h};
     R.clear_image(&a, cr, cg, cb);
-    if (usa_gs && a.w > 0 && a.h > 0) {
+    if (usa_gs) {
         uint16_t c = (uint16_t)((cr >> 3) | ((cg >> 3) << 5) | ((cb >> 3) << 10));
-        gsr_preencher((unsigned)a.x, (unsigned)a.y, (unsigned)a.w, (unsigned)a.h, c);
+        gsr_preencher((unsigned)x, (unsigned)y, (unsigned)w, (unsigned)h, c);
     }
 }
 // Recorta o retângulo na VRAM (1024x512) como o rasterizador faz na sombra,

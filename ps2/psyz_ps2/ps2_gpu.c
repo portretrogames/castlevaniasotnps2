@@ -188,13 +188,21 @@ void Draw_StoreImage(PS1_RECT* r, u_long* p) {
 void Draw_MoveImage(PS1_RECT* r, unsigned int dx, unsigned int dy) {
     // Na sombra, cópia própria: o rasterizador do PsyZ copia linha a linha de
     // cima para baixo e estraga a origem quando o destino fica abaixo dela.
+    // O PsyZ passa o destino (short) como unsigned: volta para int com sinal.
     int sx = r->x, sy = r->y, w = r->w, h = r->h;
-    int x = (int)dx, y = (int)dy;
-    if (!Recortar(&sx, &sy, &w, &h) || x >= 1024 || y >= 512) {
-        return;
-    }
+    int x = (int)(short)dx, y = (int)(short)dy;
+    // recorta origem e destino juntos: o que sai de um lado sai do outro
+    if (sx < 0) { x -= sx; w += sx; sx = 0; }
+    if (sy < 0) { y -= sy; h += sy; sy = 0; }
+    if (x < 0) { sx -= x; w += x; x = 0; }
+    if (y < 0) { sy -= y; h += y; y = 0; }
+    if (sx + w > 1024) { w = 1024 - sx; }
+    if (sy + h > 512) { h = 512 - sy; }
     if (x + w > 1024) { w = 1024 - x; }
     if (y + h > 512) { h = 512 - y; }
+    if (w <= 0 || h <= 0) {
+        return;
+    }
     u16* v = (u16*)SoftwareRasterizer_GetVram();
     int de_baixo = y > sy; // destino abaixo: começa pela última linha
     for (int k = 0; k < h; k++) {
@@ -388,6 +396,9 @@ int Psyz_VideoVSync(int mode) {
     uint32_t gasto = agora - vsync_anterior_us;
     if (gasto > conta.quadro_max_us) {
         conta.quadro_max_us = gasto;
+    }
+    if (usa_gs) {
+        gsr_flush(); // o GS desenha o quadro enquanto o EE espera o VBlank
     }
     if (vsync_mode != PSYZ_VSYNC_LIMITLESS) {
         if (tela_ok) {

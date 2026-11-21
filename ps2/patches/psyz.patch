@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..f205d2d 100644
+index f218b34..f21a250 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -63,7 +63,7 @@ index f218b34..f205d2d 100644
 +    target_include_directories(psyz_ps2_os PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 +    # teste: entrar direto numa área (ferramentas/ps2_compilar.sh ESTAGIO=nz0)
 +    set(PS2_ESTAGIO "" CACHE STRING "área inicial de teste (vazio = jogo normal)")
-+    if(PS2_ESTAGIO)
++    if(NOT PS2_ESTAGIO STREQUAL "")
 +        target_compile_definitions(psyz_ps2_os PRIVATE PS2_ESTAGIO="${PS2_ESTAGIO}")
 +    endif()
 +    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)

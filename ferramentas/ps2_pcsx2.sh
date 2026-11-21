@@ -43,10 +43,15 @@ for f in "$HOME/.config/PCSX2/inis"/*; do       # os outros .ini, como estão
 done
 # só o Backend da seção [SPU2/Output], qualquer que seja o valor; grava num
 # temporário e troca no fim (falha no meio não deixa o .ini vazio)
-awk '/^\[/{sec=$0} sec=="[SPU2/Output]" && /^Backend = /{$0="Backend = Null"} {print}' \
-    "$INI" > "$CFG/PCSX2/inis/PCSX2.ini.tmp" &&
-    mv "$CFG/PCSX2/inis/PCSX2.ini.tmp" "$CFG/PCSX2/inis/PCSX2.ini" ||
-    { echo "não montou a config do PCSX2"; exit 1; }
+# (CRLF tirado; sem a chave, ela é acrescentada na seção, ou a seção no fim)
+TMP=$(mktemp "$CFG/PCSX2/inis/PCSX2.ini.XXXXXX") || exit 1
+awk '{sub(/\r$/, "")}
+     /^\[/ {if (sec=="[SPU2/Output]" && !feito) {print "Backend = Null"; feito=1}; sec=$0}
+     sec=="[SPU2/Output]" && /^Backend *=/ {$0="Backend = Null"; feito=1}
+     {print}
+     END {if (!feito) {if (sec!="[SPU2/Output]") print "[SPU2/Output]"; print "Backend = Null"}}' \
+    "$INI" > "$TMP" && mv "$TMP" "$CFG/PCSX2/inis/PCSX2.ini" ||
+    { rm -f "$TMP"; echo "não montou a config do PCSX2"; exit 1; }
 export XDG_CONFIG_HOME="$CFG"
 export QT_QPA_PLATFORM=xcb
 # Vulkan falha no Xvfb; sem ele o PCSX2 usa OpenGL (igual ao script do Tekken)

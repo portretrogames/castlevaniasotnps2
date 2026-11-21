@@ -1,0 +1,18 @@
+# Nada do jogo vai para o git (ver INSTRUÇÕES IA/LEIA-PRIMEIRO.md, regra 2)
+referencia/
+build/
+dados/
+disks/
+*.bin
+*.cue
+*.iso
+*.BIN
+*.STR
+*.XA
+*.ppf
+SLUS_*
+*.elf
+*.ELF
+*.log
+revisoes/
+__pycache__/

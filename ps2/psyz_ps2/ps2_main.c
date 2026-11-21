@@ -41,7 +41,8 @@ static void SemBarraFinal(char* p) {
 #ifndef PS2_VERSAO
 #define PS2_VERSAO "sem versão"
 #endif
-const char g_Ps2Versao[] = "SOTN-PS2 " PS2_VERSAO;
+// used: o pacote lê a linha do ELF mesmo que um dia o printf saia
+static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
 
 int main(int argc, char* argv[]) {
     static char pasta[256], caminho[300];

@@ -60,8 +60,15 @@ B=build/ps2
 
 # Versão no log e no OPL: V<nº de commits> (<commit>); "+" = código mudado sem
 # commit (fora da pasta de teste). Compile depois do commit para sair limpa.
-VERSAO="V$(git -C "$AQUI" rev-list --count HEAD) ($(git -C "$AQUI" rev-parse --short HEAD))"
-git -C "$AQUI" diff --quiet --ignore-submodules HEAD -- . ':!ps2/teste' 2>/dev/null || VERSAO="${VERSAO}+"
+if git -C "$AQUI" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    VERSAO="V$(git -C "$AQUI" rev-list --count HEAD) ($(git -C "$AQUI" rev-parse --short HEAD))"
+    # mudança sem commit ou arquivo novo ainda fora do git
+    if [ -n "$(git -C "$AQUI" status --porcelain --ignore-submodules -- . ':!ps2/teste')" ]; then
+        VERSAO="${VERSAO}+"
+    fi
+else
+    VERSAO=""   # sem git (cópia solta): o ELF diz "sem versão"
+fi
 echo "versão: $VERSAO"
 
 cmake -B "$B" -G Ninja \

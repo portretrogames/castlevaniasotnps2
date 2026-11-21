@@ -39,14 +39,24 @@ fi
 mkdir -p "$PACOTE"
 cp "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
 # versão gravada no ELF pelo ps2_main.c ("SOTN-PS2 V19 (abc1234)")
-versao_de() { { grep -a -o -m1 'SOTN-PS2 V[^[:cntrl:]]*' "$1" || true; } | sed 's/^SOTN-PS2 //'; }
+versao_de() {
+    { LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$1" || true; } |
+        sed 's/^SOTN-PS2 //' | sort -u | head -1
+}
 VERSAO=$(versao_de "$PACOTE/sotn.elf")
-[ -n "$VERSAO" ] || VERSAO="sem versão"
-[ "$(versao_de "$PACOTE/sotn_log.elf")" = "$VERSAO" ] ||
-    echo "AVISO: sotn.elf e sotn_log.elf de versões diferentes"
-TITULO="${VERSAO%% *}"
-[[ "$VERSAO" == *+ ]] && TITULO+="+"
-printf 'title=Castlevania SOTN %s\nboot=sotn.elf\n' "$TITULO" > "$PACOTE/title.cfg"
+VERSAO_LOG=$(versao_de "$PACOTE/sotn_log.elf")
+if [ "$VERSAO" != "$VERSAO_LOG" ]; then
+    echo "ERRO: sotn.elf (${VERSAO:-sem versão}) e sotn_log.elf (${VERSAO_LOG:-sem versão}) de versões diferentes"
+    exit 1
+fi
+if [ -n "$VERSAO" ]; then
+    TITULO="Castlevania SOTN ${VERSAO%% *}"
+    [[ "$VERSAO" == *+ ]] && TITULO+="+"
+else
+    VERSAO="sem versão"
+    TITULO="Castlevania SOTN"
+fi
+printf 'title=%s\nboot=sotn.elf\n' "$TITULO" > "$PACOTE/title.cfg"
 printf '%s\n' "$VERSAO" > "$PACOTE/VERSAO.txt"
 cat > "$PACOTE/LEIA-ME.md" <<'FIM'
 # Castlevania: Symphony of the Night — port nativo para PS2 (Retrogames)

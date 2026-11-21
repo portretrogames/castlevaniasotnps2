@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..f2a147f 100644
+index f218b34..5ae582a 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -44,7 +44,7 @@ index f218b34..f2a147f 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +358,77 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +358,81 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -111,12 +111,16 @@ index f218b34..f2a147f 100644
 +    endif()
 +    # versão no log (ferramentas/ps2_compilar.sh: V<nº de commits> (<commit>))
 +    set(PS2_VERSAO "" CACHE STRING "versão do port")
++    # só no ps2_main.c (trocar de versão recompila um arquivo)
++    set(_main_defs)
 +    if(NOT PS2_VERSAO STREQUAL "")
-+        target_compile_definitions(psyz_ps2_os PRIVATE PS2_VERSAO="${PS2_VERSAO}")
++        list(APPEND _main_defs PS2_VERSAO="${PS2_VERSAO}")
 +    endif()
 +    if(NOT PS2_ESTAGIO STREQUAL "")
-+        target_compile_definitions(psyz_ps2_os PRIVATE PS2_ESTAGIO="${PS2_ESTAGIO}")
++        list(APPEND _main_defs PS2_ESTAGIO="${PS2_ESTAGIO}")
 +    endif()
++    set_source_files_properties(${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
++        PROPERTIES COMPILE_DEFINITIONS "${_main_defs}")
 +    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)
 +    target_link_libraries(psyz PUBLIC ${PSYZ_LIBS})
 +elseif(PSP)

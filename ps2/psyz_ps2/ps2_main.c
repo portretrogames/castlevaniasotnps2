@@ -35,12 +35,20 @@ static void SemBarraFinal(char* p) {
     }
 }
 
+// Versão (ferramentas/ps2_compilar.sh): V<nº de commits> (<commit>), "+" se o
+// código tinha mudança sem commit. A linha inteira também fica no ELF: o
+// ps2_pacote.sh lê dela a versão para o title.cfg e o VERSAO.txt.
+#ifndef PS2_VERSAO
+#define PS2_VERSAO "sem versão"
+#endif
+const char g_Ps2Versao[] = "SOTN-PS2 " PS2_VERSAO;
+
 int main(int argc, char* argv[]) {
     static char pasta[256], caminho[300];
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
     SifInitRpc(0);
-    printf("ps2: Castlevania SOTN port (Retrogames), compilado em %s %s\n",
-           __DATE__, __TIME__);
+    printf("ps2: Castlevania SOTN port (Retrogames) %s, compilado em %s %s\n",
+           g_Ps2Versao, __DATE__, __TIME__);
 
     int tem_pasta = kit_arm_pasta_do_elf(elf, pasta, sizeof(pasta));
     if (!tem_pasta) {
@@ -94,7 +102,8 @@ int main(int argc, char* argv[]) {
     if (arm == KIT_ARM_OK) {
         snprintf(caminho, sizeof(caminho), "%ssotn_log.txt", pasta);
         if (kit_log_iniciar(caminho)) {
-            printf("ps2: log em %s, compilado em %s %s\n", caminho, __DATE__, __TIME__);
+            printf("ps2: %s, compilado em %s %s, log em %s\n", g_Ps2Versao, __DATE__,
+                   __TIME__, caminho);
             fputs(kit_arm_mensagens(), stdout);
         }
     }

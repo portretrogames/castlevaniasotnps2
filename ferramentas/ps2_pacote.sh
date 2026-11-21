@@ -38,11 +38,21 @@ fi
 
 mkdir -p "$PACOTE"
 cp "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
-printf 'title=Castlevania SOTN (port nativo)\nboot=sotn.elf\n' > "$PACOTE/title.cfg"
+# versão gravada no ELF pelo ps2_main.c ("SOTN-PS2 V19 (abc1234)")
+versao_de() { { grep -a -o -m1 'SOTN-PS2 V[^[:cntrl:]]*' "$1" || true; } | sed 's/^SOTN-PS2 //'; }
+VERSAO=$(versao_de "$PACOTE/sotn.elf")
+[ -n "$VERSAO" ] || VERSAO="sem versão"
+[ "$(versao_de "$PACOTE/sotn_log.elf")" = "$VERSAO" ] ||
+    echo "AVISO: sotn.elf e sotn_log.elf de versões diferentes"
+TITULO="${VERSAO%% *}"
+[[ "$VERSAO" == *+ ]] && TITULO+="+"
+printf 'title=Castlevania SOTN %s\nboot=sotn.elf\n' "$TITULO" > "$PACOTE/title.cfg"
+printf '%s\n' "$VERSAO" > "$PACOTE/VERSAO.txt"
 cat > "$PACOTE/LEIA-ME.md" <<'FIM'
 # Castlevania: Symphony of the Night — port nativo para PS2 (Retrogames)
 
-Versão de TESTE (etapa 4): imagem e controle; ainda SEM SOM.
+Versão de TESTE (etapa 5): imagem, controle e som. A versão está em VERSAO.txt, no
+nome do OPL e na 1ª linha do sotn_log.txt.
 
 ## No pendrive (exFAT ou FAT32)
 
@@ -50,7 +60,8 @@ Versão de TESTE (etapa 4): imagem e controle; ainda SEM SOM.
 APPS/SOTN/
   sotn.elf           o jogo (abre pelo OPL, aba Aplicativos)
   sotn_log.elf       o mesmo com log: grava sotn_log.txt nesta pasta (abrir pelo wLaunchELF)
-  title.cfg          nome no OPL
+  title.cfg          nome no OPL (com a versão)
+  VERSAO.txt         versão desta cópia
   disks/             o SEU disco do Castlevania (USA, SLUS-00067):
     sotn.us.cue
     sotn.us.bin                  (faixa 1)
@@ -60,6 +71,7 @@ APPS/SOTN/
 
 O disco não vem junto: cada um usa a própria cópia.
 FIM
+echo "versão: $VERSAO"
 md5sum "$PACOTE/sotn.elf" "$PACOTE/sotn_log.elf" | sed "s|$PACOTE/||"
 
 # pendrive: a raiz dada ou o 1º /media/$USER/*/APPS (pasta de aplicativos do OPL)
@@ -93,7 +105,7 @@ copiar() { # <origem> <destino>
     cp -L "$1" "$2.novo" || { rm -f "$2.novo"; echo "ERRO copiando $1"; exit 1; }
     mv -f "$2.novo" "$2" || { rm -f "$2.novo"; echo "ERRO trocando $2"; exit 1; }
 }
-for f in sotn.elf sotn_log.elf title.cfg LEIA-ME.md; do
+for f in sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
     copiar "$PACOTE/$f" "$DEST/$f"
 done
 # disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/).
@@ -110,5 +122,5 @@ while IFS= read -r -d '' f; do
     fi
 done < <(find -L "$DECOMP/disks" -type f \( -path "*/disks/us/*" -o -name "sotn.us*" \) -print0)
 sync
-echo "pendrive: $DEST atualizado ($copiou arquivo(s) do disco copiados)"
+echo "pendrive: $DEST atualizado para $VERSAO ($copiou arquivo(s) do disco copiados)"
 md5sum "$DEST/sotn.elf" "$DEST/sotn_log.elf" | sed "s|$DEST/||"

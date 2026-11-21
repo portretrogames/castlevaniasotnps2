@@ -58,6 +58,12 @@ B=build/ps2
 [ "${PS2_SOFTWARE:-0}" = 1 ] && B="${B}_sw"
 [ "${LOG:-0}" = 1 ] && B="${B}_log"
 
+# Versão no log e no OPL: V<nº de commits> (<commit>); "+" = código mudado sem
+# commit (fora da pasta de teste). Compile depois do commit para sair limpa.
+VERSAO="V$(git -C "$AQUI" rev-list --count HEAD) ($(git -C "$AQUI" rev-parse --short HEAD))"
+git -C "$AQUI" diff --quiet --ignore-submodules HEAD -- . ':!ps2/teste' 2>/dev/null || VERSAO="${VERSAO}+"
+echo "versão: $VERSAO"
+
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \
@@ -65,7 +71,8 @@ cmake -B "$B" -G Ninja \
     -DPS2_CFLAGS_EXTRA="$CFLAGS_PS2" \
     -DPS2_LOG="$([ "${LOG:-0}" = 1 ] && echo ON || echo OFF)" \
     -DPS2_FORCAR_IOP="$([ "${FORCAR_IOP:-0}" = 1 ] && echo ON || echo OFF)" \
-    -DPS2_ESTAGIO="${ESTAGIO:-}"   # estes dois só o ps2_main.c usa: trocar não recompila o jogo
+    -DPS2_VERSAO="$VERSAO" \
+    -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 
 # pasta de teste: o ELF e um link para o disco (nada do jogo é copiado)

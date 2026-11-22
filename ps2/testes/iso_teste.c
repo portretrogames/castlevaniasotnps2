@@ -69,5 +69,5 @@ int main(int argc, char** argv) {
         fclose(a); fclose(b);
     }
     printf("%d iguais, %d com problema; %u leituras do .bin\n", ok, erro, Ps2Iso_Leituras());
-    return erro != 0;
+    return erro != 0 || ok == 0; // nenhuma comparação também é falha
 }

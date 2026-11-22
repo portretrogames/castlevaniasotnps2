@@ -32,6 +32,8 @@ int Main(int argc, char* argv[]); // src/pc/main.c
 #define DISCO "disk1.cue"                 // padrão dos ports
 #define DISCO_ANTIGO "disks/sotn.us.cue" // até a V26
 
+static void SemBarraFinal(char* p);
+
 // Escolhe o .cue na pasta atual (depois do chdir): disk1.cue, senão o 1º .cue
 // da pasta, senão o jeito antigo. Devolve o nome (relativo) em 'saida'.
 static void AcharCue(const char* pasta, char* saida, size_t tam) {
@@ -41,11 +43,17 @@ static void AcharCue(const char* pasta, char* saida, size_t tam) {
         snprintf(saida, tam, "%s", DISCO);
         return;
     }
-    DIR* d = opendir(pasta);
+    char sem_barra[PS2_CAMINHO_MAX];
+    snprintf(sem_barra, sizeof(sem_barra), "%s", pasta);
+    SemBarraFinal(sem_barra);
+    DIR* d = opendir(sem_barra);
     if (d) {
         struct dirent* e;
         while ((e = readdir(d)) != NULL) {
             size_t n = strlen(e->d_name);
+            if (e->d_name[0] == '.') {
+                continue; // ocultos (o macOS cria "._disk1.cue")
+            }
             if (n > 4 && strcasecmp(e->d_name + n - 4, ".cue") == 0 && n < tam) {
                 snprintf(saida, tam, "%s", e->d_name);
                 closedir(d);
@@ -114,9 +122,11 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < 2; i++) {
             snprintf(pastas[np++], sizeof(pastas[0]), "%s", padroes[i]);
         }
+        // ordem: o disco em qualquer pasta antes do ELF (o kit devolve o 1º da
+        // lista que abrir): pasta com disco ganha da pasta só com o ELF
         int nc = 0;
-        for (int i = 0; i < np; i++) {
-            for (int m = 0; m < NM; m++) {
+        for (int m = 0; m < NM; m++) {
+            for (int i = 0; i < np; i++) {
                 snprintf(cands[nc], sizeof(cands[0]), "%s%s", pastas[i], marcas[m]);
                 lista[nc] = cands[nc];
                 nc++;
@@ -126,7 +136,8 @@ int main(int argc, char* argv[]) {
         achou = kit_arm_esperar(lista, 10000u, achado, sizeof(achado)) == KIT_ARM_OK;
         for (int i = 0; achou && i < nc; i++) {
             if (strcmp(achado, cands[i]) == 0) {
-                snprintf(pasta, sizeof(pasta), "%s", pastas[i / NM]);
+                snprintf(pasta, sizeof(pasta), "%s", pastas[i % np]);
+                break;
             }
         }
 #ifdef PS2_FORCAR_IOP

@@ -116,8 +116,10 @@ LANCOU=1
 INICIO=$SECONDS
 timeout -k 5 "$SEG" "$PS2CLIENT" -h "$IP" execee "host:$(basename "$ELF")" > "$BASE.txt" 2>&1
 RC=$?
-# ps2client que falhou logo (porta ocupada, sem rede): nada rodou no PS2, não reseta
-if [ "$RC" != 124 ] && [ $((SECONDS - INICIO)) -lt 5 ]; then
+# ps2client que falhou antes de mandar o ELF (porta ocupada, sem rede): nada
+# rodou no PS2, não reseta. Qualquer outra saída: reseta (pode ter rodado).
+if [ "$RC" != 124 ] && [ $((SECONDS - INICIO)) -lt 5 ] &&
+   grep -q -E "^Error: Could not|Connection refused|No route" "$BASE.txt"; then
     LANCOU=0
 fi
 parar_gravacao

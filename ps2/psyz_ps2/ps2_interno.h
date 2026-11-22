@@ -5,6 +5,8 @@
 #ifndef PS2_INTERNO_H
 #define PS2_INTERNO_H
 
+#include <stdio.h> // FILE (Ps2Iso_Abrir)
+
 #define PS2_CAMINHO_MAX 256
 
 // ps2_gpu.c: VSyncs do jogo desde o boot (o controle automático usa)
@@ -61,7 +63,6 @@ int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
 void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);
 
 // ps2_iso.c: arquivos do jogo de dentro da imagem (.bin da faixa 1)
-#include <stdio.h>
 int Ps2Iso_Montar(const char* cue); // 1 = ISO9660 achado no 1º FILE do .cue
 int Ps2Iso_Montado(void);
 // "BIN/F_TITLE0.BIN" -> FILE* só de leitura; NULL se não existe

@@ -112,12 +112,6 @@ copiar() { # <origem> <destino>
     cp -L "$1" "$2.novo" || { rm -f "$2.novo"; echo "ERRO copiando $1"; exit 1; }
     mv -f "$2.novo" "$2" || { rm -f "$2.novo"; echo "ERRO trocando $2"; exit 1; }
 }
-for f in sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
-    copiar "$PACOTE/$f" "$DEST/$f"
-done
-# .cue com os nomes do padrão (feito aqui, fora do pacote de release)
-bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$DEST/disk1.cue.novo" &&
-    mv -f "$DEST/disk1.cue.novo" "$DEST/disk1.cue" || { echo "ERRO no disk1.cue"; exit 1; }
 # disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/).
 # Arquivo do mesmo tamanho com conteúdo diferente não é detectado (comparar
 # 1 GB a cada cópia no USB demoraria): na dúvida, apague a pasta no pendrive.
@@ -129,6 +123,13 @@ for par in "sotn.us.bin:disk1.bin" "sotn.us (Track 2).bin:disk1_2.bin"; do
         copiar "$f" "$alvo"   # .novo e troca: interromper não deixa arquivo pela metade
         copiou=$((copiou + 1))
     fi
+done
+# depois das faixas: o .cue com os nomes do padrão e, por fim, o jogo (uma
+# cópia interrompida não deixa ELF novo apontando para faixa que não chegou)
+bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$DEST/disk1.cue.novo" &&
+    mv -f "$DEST/disk1.cue.novo" "$DEST/disk1.cue" || { echo "ERRO no disk1.cue"; exit 1; }
+for f in sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
+    copiar "$PACOTE/$f" "$DEST/$f"
 done
 [ -d "$DEST/disks" ] && echo "AVISO: a pasta antiga $DEST/disks não é mais usada (pode apagar; ~1,1 GB)"
 sync

@@ -93,6 +93,7 @@ rm -f "$T/data"                       # antigo (etapas 2-3)
 ln -sfn "$DECOMP/disks" "$T/disks"    # jeito antigo (e a pasta extraída, reserva)
 ln -sfn "$DECOMP/disks/sotn.us.bin" "$T/disk1.bin"
 ln -sfn "$DECOMP/disks/sotn.us (Track 2).bin" "$T/disk1_2.bin"
-bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$T/disk1.cue"
+bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$T/disk1.cue.novo" &&
+    mv -f "$T/disk1.cue.novo" "$T/disk1.cue"
 mips64r5900el-ps2-elf-size "$T/$NOME"
 ls -la "$T/$NOME"

@@ -26,7 +26,7 @@ static FILE* funopen_teste(void* c, int (*l)(void*, char*, int), void* e,
     return fopencookie(c, "r", io);
 }
 void Ps2_LogAgora(void) {}
-volatile const char* g_Ps2Passo; // ps2_vigia.c (só no ELF de log)
+const char* volatile g_Ps2Passo; // ps2_vigia.c (só no ELF de log)
 #define funopen funopen_teste
 #define fpos_t long
 #include "../psyz_ps2/ps2_iso.c"

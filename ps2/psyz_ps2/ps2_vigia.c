@@ -10,7 +10,8 @@
 // Arquivo próprio, com open/write/close direto (sem o FILE do newlib nem o
 // buffer do kit/diagnostico, que não são reentrantes). O fileXio serializa as
 // chamadas das várias threads. Só existe no ELF de log; para depois de
-// VIGIA_LINHAS linhas.
+// VIGIA_LINHAS linhas. Só acorda depois que a tela instala o VBlank: os passos
+// antes disso (pendrive, .cue, índice) ficam no log normal (Ps2_LogAgora).
 #include <fcntl.h>
 #include <kernel.h>
 #include <stdio.h>
@@ -18,9 +19,9 @@
 #include <unistd.h>
 #include "ps2_interno.h"
 
-volatile const char* g_Ps2Passo = "início";
-volatile const char* g_Ps2PassoSom = "-";
-volatile const char* g_Ps2PassoXa = "-";
+const char* volatile g_Ps2Passo = "início";
+const char* volatile g_Ps2PassoSom = "-";
+const char* volatile g_Ps2PassoXa = "-";
 volatile unsigned g_Ps2SomVoltas;
 volatile int g_Ps2VigiaThread = -1;
 
@@ -53,7 +54,7 @@ static void Estado(int id, char* s, size_t n) {
     } else if (st.status & THS_READY) {
         snprintf(s, n, "P");
     } else if (st.status & THS_WAIT) {
-        if (st.waitType == 2) {
+        if (st.waitType == 2) { // 1 = SleepThread, 2 = WaitSema (kernel do EE)
             snprintf(s, n, "S%d", st.waitId);
         } else {
             snprintf(s, n, "D");
@@ -67,7 +68,7 @@ static void Estado(int id, char* s, size_t n) {
 
 static void Laco(void* arg) {
     (void)arg;
-    char linha[384], jogo[12], som[12], xa[12];
+    char linha[512], jogo[12], som[12], xa[12], tela[192];
     for (unsigned k = 0; k < VIGIA_LINHAS; k++) {
         SleepThread();
         Estado(principal, jogo, sizeof(jogo));
@@ -75,18 +76,21 @@ static void Laco(void* arg) {
         Estado(Ps2Xa_Thread(), xa, sizeof(xa));
         unsigned lidos = 0, faltas = 0;
         Ps2Xa_Estatisticas(&lidos, &faltas);
-        char tela[96];
         Ps2Gpu_Tela(tela, sizeof(tela));
         int n = snprintf(linha, sizeof(linha),
                          "vb=%u q=%u iso=%u xa=%u/%u est=%d/%u/%u filme=%d cd=%u area=%d | "
-                         "%s | jogo %s [%s] | som %s [%s] | xa %s [%s]\n",
+                         "%s | jogo %s [%s] | som %s [%s] %u | xa %s [%s]\n",
                          Ps2Tela_VBlanks(), g_Ps2QuadrosTotal, Ps2Iso_Leituras(), lidos, faltas,
                          g_GameState, g_GameStep, g_GameEngineStep, g_IsMoviePlaying, g_CdStep,
-                         g_StageId, tela, jogo, (const char*)g_Ps2Passo, som,
-                         (const char*)g_Ps2PassoSom, xa, (const char*)g_Ps2PassoXa);
+                         g_StageId, tela, jogo, g_Ps2Passo, som, g_Ps2PassoSom,
+                         g_Ps2SomVoltas, xa, g_Ps2PassoXa);
+        if (n <= 0) {
+            continue;
+        }
+        size_t tam = (size_t)n < sizeof(linha) ? (size_t)n : sizeof(linha) - 1;
         int fd = open(caminho, O_WRONLY | O_APPEND | O_CREAT, 0666);
         if (fd >= 0) {
-            write(fd, linha, n > 0 && n < (int)sizeof(linha) ? (size_t)n : strlen(linha));
+            write(fd, linha, tam);
             close(fd);
         }
     }
@@ -100,9 +104,11 @@ void Ps2Vigia_Iniciar(const char* arquivo) {
     }
     strcpy(caminho, arquivo);
     int fd = open(caminho, O_WRONLY | O_CREAT | O_TRUNC, 0666); // um arquivo por execução
-    if (fd >= 0) {
-        close(fd);
+    if (fd < 0) {
+        printf("ps2: vigia: não criei %s\n", caminho);
+        return;
     }
+    close(fd);
     principal = GetThreadId();
     ee_thread_t t;
     memset(&t, 0, sizeof(t));

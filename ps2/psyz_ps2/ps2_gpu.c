@@ -405,15 +405,15 @@ void Ps2Gpu_Tela(char* s, size_t n) {
     unsigned soma[8] = {0};
     for (int q = 0; q < 8; q++) {
         int x0 = (q & 3) * 256, y0 = (q >> 2) * 256;
-        for (int y = y0; y < y0 + 256; y += 4) {
-            for (int x = x0; x < x0 + 256; x += 4) {
+        for (int y = y0; y < y0 + 256; y += 8) { // 1 em 64 pixels: barato
+            for (int x = x0; x < x0 + 256; x += 8) {
                 soma[q] += v[y * 1024 + x];
             }
         }
     }
-    snprintf(s, n, "lig=%d d=%d,%d gs=%d g/p=%u/%u vram=%x %x %x %x / %x %x %x %x",
-             disp.ligado, disp.x, disp.y, usa_gs, mostrou_gs, mostrou_preto, soma[0], soma[1],
-             soma[2], soma[3], soma[4], soma[5], soma[6], soma[7]);
+    snprintf(s, n, "lig=%d d=%d,%d gs=%d g/s/p=%u/%u/%u vram=%x %x %x %x / %x %x %x %x",
+             disp.ligado, disp.x, disp.y, usa_gs, mostrou_gs, mostrou_sw, mostrou_preto,
+             soma[0], soma[1], soma[2], soma[3], soma[4], soma[5], soma[6], soma[7]);
 }
 
 static void Mostrar(void) {

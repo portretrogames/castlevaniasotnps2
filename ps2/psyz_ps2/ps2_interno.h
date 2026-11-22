@@ -69,9 +69,9 @@ void Ps2_LogAgora(void);
 // num arquivo à parte. Os passos são textos fixos (literais), sem cópia.
 void Ps2Vigia_Iniciar(const char* arquivo);
 extern volatile int g_Ps2VigiaThread;      // -1 = sem vigia (o VBlank acorda)
-extern volatile const char* g_Ps2Passo;    // thread do jogo
-extern volatile const char* g_Ps2PassoSom; // thread de som
-extern volatile const char* g_Ps2PassoXa;  // thread da música
+extern const char* volatile g_Ps2Passo;    // thread do jogo
+extern const char* volatile g_Ps2PassoSom; // thread de som
+extern const char* volatile g_Ps2PassoXa;  // thread da música
 extern volatile unsigned g_Ps2SomVoltas;   // voltas da thread de som
 int Ps2Xa_Thread(void);                    // id da thread da música, -1 sem ela
 void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contagens

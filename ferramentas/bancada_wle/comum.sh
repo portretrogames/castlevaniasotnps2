@@ -20,10 +20,12 @@ PS2CLIENT_WLE="${PS2CLIENT_WLE:-$HOME/ps2dev/ps2client_wle/bin/ps2client}"
 
 P() { ps2ctl press "$1" >/dev/null; sleep "${2:-0.3}"; }
 
-# compila (uma vez) o ps2client oficial com o teste do listen desligado
+# compila (uma vez) o ps2client oficial com o teste do listen desligado (só
+# para o caminho padrão; com PS2CLIENT_WLE próprio, ele já tem que existir)
 ps2client_wle_preparar() {
     [ -x "$PS2CLIENT_WLE" ] && return 0
     local d="$HOME/ps2dev/ps2client_wle"
+    [ "$PS2CLIENT_WLE" = "$d/bin/ps2client" ] || { echo "falta $PS2CLIENT_WLE"; return 1; }
     rm -rf "$d.tmp" && git clone -q --depth 1 https://github.com/ps2dev/ps2client.git "$d.tmp" || return 1
     sed -i 's/if ((what \& PS2LINK_CONNECT_REQUEST) \&\& ps2link_handshake(HANDSHAKE_TIMEOUT_MS) < 0) {/if ((what \& PS2LINK_CONNECT_REQUEST) \&\& commands[command].id != CMD_LISTEN \&\& ps2link_handshake(HANDSHAKE_TIMEOUT_MS) < 0) {/' "$d.tmp/src/ps2client.c"
     grep -q "CMD_LISTEN && ps2link_handshake" "$d.tmp/src/ps2client.c" || { echo "ps2client mudou: ajuste o sed"; return 1; }
@@ -32,15 +34,17 @@ ps2client_wle_preparar() {
 
 listen_parar() {
     pkill -f "laco_listen_wle"
-    pkill -f "ps2client_wle/bin/ps2client"
+    pkill -f -x "$PS2CLIENT_WLE -h $PS2_IP listen"
     sleep 1
     return 0
 }
 
-# listen novo servindo a pasta $1
+# listen novo servindo a pasta $1 (o laço tenta até o wLE abrir a porta);
+# 9>&-: o listen não herda a trava da bancada
 listen_novo() {
     listen_parar
-    ( cd "$1" && nohup bash -c "for i in \$(seq 1 40); do timeout 900 '$PS2CLIENT_WLE' -h $PS2_IP listen && break; sleep 0.5; done # laco_listen_wle" >> /tmp/bancada_listen.txt 2>&1 & )
+    ( cd "$1" && nohup bash -c 'for i in $(seq 1 40); do timeout 900 "$1" -h "$2" listen && break; sleep 0.5; done # laco_listen_wle' \
+        _ "$PS2CLIENT_WLE" "$PS2_IP" >> /tmp/bancada_listen.txt 2>&1 9>&- & )
     sleep 4
 }
 
@@ -70,6 +74,8 @@ fotos() {
 import glob, sys
 from PIL import Image
 fs = sorted(glob.glob("/tmp/bancada_f_*.jpg"))
+if not fs:
+    sys.exit("nenhuma foto (ps2tela falhou?)")
 ims = [Image.open(f).resize((320, 180)) for f in fs]
 W = Image.new("RGB", (320 * 4, 180 * ((len(ims) + 3) // 4)))
 for i, im in enumerate(ims):

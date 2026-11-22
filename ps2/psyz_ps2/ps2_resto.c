@@ -12,6 +12,7 @@
 #include "kit/controle.h"
 #include "kit/diagnostico.h"
 #include "ps2_interno.h"
+#include "psyz/os.h" // Psyz_OsNowUs
 
 // ---- log -------------------------------------------------------------------
 // printf do EE: aparece no console do PCSX2 e no PS2Link; no sotn_log.elf vai
@@ -26,8 +27,10 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
     }
     // uma linha inteira por chamada: cada printf no PS2 é uma ida ao IOP
     char linha[512];
-    int n = snprintf(linha, sizeof(linha), "[%c][%s:%u][%s] ", niveis[level],
-                     file, line, func);
+    // tempo desde o boot do console (ms): mostra no log quanto cada etapa leva
+    int n = snprintf(linha, sizeof(linha), "[%lu][%c][%s:%u][%s] ",
+                     (unsigned long)(Psyz_OsNowUs() / 1000u), niveis[level], file, line,
+                     func);
     if (n < 0) {
         n = 0;
     } else if (n >= (int)sizeof(linha) - 2) {

@@ -1,5 +1,5 @@
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..823e011 100644
+index f218b34..91f01b0 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -45,7 +45,7 @@ index f218b34..823e011 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +359,84 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +359,85 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -86,6 +86,7 @@ index f218b34..823e011 100644
 +    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_som.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_xa.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_vigia.c
 +        ${PS2_KIT}/src/som.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c

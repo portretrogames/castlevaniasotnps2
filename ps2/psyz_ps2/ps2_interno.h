@@ -65,6 +65,17 @@ void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);
 // ps2_main.c: grava o log no pendrive na hora (só no sotn_log.elf; senão nada)
 void Ps2_LogAgora(void);
 
+// ps2_vigia.c (só no sotn_log.elf): grava a cada ~1 s onde cada thread está
+// num arquivo à parte. Os passos são textos fixos (literais), sem cópia.
+void Ps2Vigia_Iniciar(const char* arquivo);
+extern volatile int g_Ps2VigiaThread;      // -1 = sem vigia (o VBlank acorda)
+extern volatile const char* g_Ps2Passo;    // thread do jogo
+extern volatile const char* g_Ps2PassoSom; // thread de som
+extern volatile const char* g_Ps2PassoXa;  // thread da música
+extern volatile unsigned g_Ps2SomVoltas;   // voltas da thread de som
+int Ps2Xa_Thread(void);                    // id da thread da música, -1 sem ela
+void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contagens
+
 // ps2_iso.c: arquivos do jogo de dentro da imagem (.bin da faixa 1)
 int Ps2Iso_Montar(const char* cue); // 1 = ISO9660 achado no 1º FILE do .cue
 int Ps2Iso_Montado(void);

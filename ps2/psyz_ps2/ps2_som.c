@@ -235,7 +235,9 @@ static void Laco(void* arg) {
     (void)arg;
     unsigned vb_ult = Ps2Tela_VBlanks(), conta = 0;
     for (;;) {
+        g_Ps2PassoSom = "dormindo";
         SleepThread();
+        g_Ps2SomVoltas++;
         unsigned vb = Ps2Tela_VBlanks();
         unsigned dv = vb - vb_ult;
         vb_ult = vb;
@@ -257,10 +259,12 @@ static void Laco(void* arg) {
         }
         unsigned normal = VB_NUM / VB_DEN + 1u;
         conta += dv;
+        g_Ps2PassoSom = "enviando";
         if (Enviar(conta >= CONFERIR_VB, (unsigned)n > normal ? (unsigned)n - normal : 0u) &&
             conta >= CONFERIR_VB) {
             conta = 0; // conferiu (com envio em voo fica para o próximo VBlank)
         }
+        g_Ps2PassoSom = "gerando";
         Produzir((unsigned)n);
         __asm__ volatile("mfc0 %0, $9" : "=r"(t1));
         est_ciclos += t1 - t0;
@@ -278,6 +282,7 @@ int Ps2Som_Iniciar(void) {
         printf("ps2: som: sem interrupção de VBlank, som desligado\n");
         return 0;
     }
+    g_Ps2Passo = "som: kit_som_iniciar";
     if (!kit_som_iniciar((int)SAIDA_HZ)) {
         printf("ps2: som: %s\n", kit_som_estado());
         return 0;
@@ -309,6 +314,7 @@ int Ps2Som_Iniciar(void) {
     t.gp_reg = &_gp;
     t.initial_priority = prio_jogo - 8;
     trava = sema; // antes da thread: ela trava ao puxar a SPU
+    g_Ps2Passo = "som: criando a thread";
     int id = CreateThread(&t);
     int partiu = id >= 0 ? StartThread(id, NULL) : -1;
     if (id < 0 || partiu < 0) {
@@ -326,10 +332,13 @@ int Ps2Som_Iniciar(void) {
     }
     // música XA: leitor adiantado entre o som e o jogo (sem ele, o libcd lê
     // na própria thread de som, como antes). Antes de soltar a thread de som.
+    g_Ps2Passo = "som: Ps2Xa_Iniciar";
     Ps2Xa_Iniciar(prio_jogo - 4);
     g_Ps2SomThread = id; // a partir daqui o VBlank acorda a thread
     printf("ps2: som: %s, thread %d (prioridade %d, jogo %d)\n", kit_som_estado(),
            id, prio_jogo - 8, prio_jogo);
+    g_Ps2Passo = "jogo (som ligado)";
+    Ps2_LogAgora(); // sotn_log.elf: o som ligou (V31 parava logo depois)
     ok = 1;
     return 1;
 }

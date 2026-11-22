@@ -385,18 +385,48 @@ static void LogQuadro(uint32_t agora) {
 #ifdef PS2_LOG
     // grava no pendrive a cada 5 linhas (~10 s) ou com o buffer pela metade:
     // cada gravação trava ~50 ms no console (abre/escreve/fecha no FAT)
-    static unsigned linhas;
-    if (++linhas >= 5 || kit_log_pendente() > kit_log_capacidade() / 2) {
+    // nas primeiras 15 linhas (~30 s) grava toda linha: um travamento no
+    // começo deixa rastro (tela preta da V30/V31 no pendrive)
+    static unsigned linhas, total;
+    total++;
+    if (++linhas >= 5 || total <= 15 || kit_log_pendente() > kit_log_capacidade() / 2) {
         linhas = 0;
         kit_log_gravar();
     }
 #endif
 }
 
+// ps2_vigia.c (sotn_log.elf): o que a tela está mostrando
+static unsigned mostrou_preto, mostrou_gs, mostrou_sw;
+void Ps2Gpu_Tela(char* s, size_t n) {
+    // soma da sombra por quadrante de 256x256 (as texturas do título ficam
+    // em x 512-1023): zero = a imagem ainda não chegou à VRAM
+    const u16* v = (const u16*)SoftwareRasterizer_GetVram();
+    unsigned soma[8] = {0};
+    for (int q = 0; q < 8; q++) {
+        int x0 = (q & 3) * 256, y0 = (q >> 2) * 256;
+        for (int y = y0; y < y0 + 256; y += 4) {
+            for (int x = x0; x < x0 + 256; x += 4) {
+                soma[q] += v[y * 1024 + x];
+            }
+        }
+    }
+    snprintf(s, n, "lig=%d d=%d,%d gs=%d g/p=%u/%u vram=%x %x %x %x / %x %x %x %x",
+             disp.ligado, disp.x, disp.y, usa_gs, mostrou_gs, mostrou_preto, soma[0], soma[1],
+             soma[2], soma[3], soma[4], soma[5], soma[6], soma[7]);
+}
+
 static void Mostrar(void) {
     uint32_t t0 = Psyz_OsNowUs();
     if (!tela_ok) {
         return;
+    }
+    if (!disp.ligado) {
+        mostrou_preto++;
+    } else if (usa_gs && !disp.cor24) {
+        mostrou_gs++;
+    } else {
+        mostrou_sw++;
     }
     if (!disp.ligado) {
         Ps2Tela_Mostrar(NULL, 0, 0, 0, 0, 0); // tela preta

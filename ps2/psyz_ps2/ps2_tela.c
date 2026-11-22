@@ -35,6 +35,9 @@ static int AoVBlank(int causa) {
     if (g_Ps2SomThread >= 0) {
         iWakeupThread(g_Ps2SomThread); // ps2_som.c: roda na volta da interrupção
     }
+    if (g_Ps2VigiaThread >= 0 && vblanks % 60u == 0) {
+        iWakeupThread(g_Ps2VigiaThread); // ps2_vigia.c (sotn_log.elf), ~1 s
+    }
     ExitHandler();
     return -1;
 }

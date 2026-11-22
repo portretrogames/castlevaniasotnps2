@@ -36,8 +36,10 @@ static void SemBarraFinal(char* p);
 
 // Grava o log no pendrive na hora (sotn_log.elf): os passos do boot até a
 // tela, para um travamento ali deixar rastro (V30: tela preta sem log).
+uint32_t Psyz_OsNowUs(void); // ps2_os.c
 void Ps2_LogAgora(void) {
 #ifdef PS2_LOG
+    printf("ps2: t=%lu ms\n", (unsigned long)(Psyz_OsNowUs() / 1000u));
     kit_log_gravar();
 #endif
 }
@@ -182,6 +184,9 @@ int main(int argc, char* argv[]) {
                    __TIME__, caminho);
             fputs(kit_arm_mensagens(), stdout);
         }
+        // vigia: onde cada thread está, a cada ~1 s, em arquivo à parte
+        snprintf(caminho, sizeof(caminho), "%ssotn_vigia_%s.txt", pasta, num);
+        Ps2Vigia_Iniciar(caminho);
     }
 #endif
     // depois do log aberto: no console o que sai antes dele não fica em lugar nenhum
@@ -223,9 +228,11 @@ int main(int argc, char* argv[]) {
     static char cue[PS2_CAMINHO_MAX];
     printf("ps2: procurando o .cue\n");
     Ps2_LogAgora();
+    g_Ps2Passo = "AcharCue";
     AcharCue(mudou ? pasta : ".", cue, sizeof(cue));
     printf("ps2: disco: %s\n", cue);
     Ps2_LogAgora();
+    g_Ps2Passo = "Ps2Iso_Montar";
     if (!Ps2Iso_Montar(cue)) {
         printf("ps2: usando a pasta extraída disks/us (a imagem não abriu)\n");
     }
@@ -247,6 +254,7 @@ int main(int argc, char* argv[]) {
     args[n] = NULL;
     printf("ps2: começando o jogo\n");
     Ps2_LogAgora();
+    g_Ps2Passo = "Main";
     int r = Main(n, args);
     printf("ps2: Main terminou com %d\n", r);
 #ifdef PS2_LOG

@@ -183,8 +183,10 @@ static void Leitor(void* arg) {
     (void)arg;
     unsigned minha = ~0u;
     for (;;) {
+        g_Ps2PassoXa = "esperando pedido";
         WaitSema(acorda);
         for (;;) {
+            g_Ps2PassoXa = "trava";
             Travar();
             if (!ativo || fim || anel_n >= XA_ANEL) {
                 Destravar();
@@ -206,6 +208,7 @@ static void Leitor(void* arg) {
                     if (L.fd >= 0) {
                         close(L.fd);
                     }
+                    g_Ps2PassoXa = "abrindo o .bin";
                     L.fd = open(L.caminho, O_RDONLY);
                 }
                 if (L.fd < 0) {
@@ -220,6 +223,7 @@ static void Leitor(void* arg) {
             }
             Destravar();
             int abs = 0;
+            g_Ps2PassoXa = "lendo";
             int ok = Proximo(buf, &abs); // a parte lenta, sem a trava
             Travar();
             if (minha == geracao) { // o pedido não mudou durante a leitura
@@ -280,6 +284,7 @@ int Ps2Xa_Iniciar(int prioridade) {
 }
 
 int Ps2Xa_Pronto(void) { return tid >= 0; }
+int Ps2Xa_Thread(void) { return tid; }
 
 void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
                    int arq, int canal) {

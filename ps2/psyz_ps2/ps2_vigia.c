@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+// Vigia do sotn_log.elf: uma thread de prioridade alta, acordada pelo VBlank a
+// cada ~1 s, que grava num arquivo à parte (sotn_vigia_V<n>.txt) onde cada
+// thread está: o passo do boot (g_Ps2Passo), quadros mostrados, leituras do
+// pendrive e o estado das threads do jogo, do som e da música (rodando,
+// esperando semáforo, dormindo). Feito para a tela preta no pendrive (V30/V31):
+// o log normal só vai ao pendrive de ~10 em ~10 s e um travamento antes disso
+// não deixava rastro.
+//
+// Arquivo próprio, com open/write/close direto (sem o FILE do newlib nem o
+// buffer do kit/diagnostico, que não são reentrantes). O fileXio serializa as
+// chamadas das várias threads. Só existe no ELF de log; para depois de
+// VIGIA_LINHAS linhas.
+#include <fcntl.h>
+#include <kernel.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include "ps2_interno.h"
+
+volatile const char* g_Ps2Passo = "início";
+volatile const char* g_Ps2PassoSom = "-";
+volatile const char* g_Ps2PassoXa = "-";
+volatile unsigned g_Ps2SomVoltas;
+volatile int g_Ps2VigiaThread = -1;
+
+#ifdef PS2_LOG
+#define VIGIA_LINHAS 240
+
+static char caminho[PS2_CAMINHO_MAX];
+// estado do jogo (include/game.h: enums e u32, todos de 4 bytes)
+extern int g_GameState, g_IsMoviePlaying, g_StageId;
+extern unsigned g_GameStep, g_GameEngineStep, g_CdStep;
+static int principal = -1;
+static unsigned char pilha[16 * 1024] __attribute__((aligned(16)));
+extern void* _gp;
+
+// "R" rodando, "P" pronta, "S<id>" esperando o semáforo id, "D" dormindo,
+// "Z" suspensa; "-" sem thread
+static void Estado(int id, char* s, size_t n) {
+    ee_thread_status_t st;
+    if (id < 0) {
+        snprintf(s, n, "-");
+        return;
+    }
+    memset(&st, 0, sizeof(st));
+    if (ReferThreadStatus(id, &st) < 0) {
+        snprintf(s, n, "?");
+        return;
+    }
+    if (st.status & THS_RUN) {
+        snprintf(s, n, "R");
+    } else if (st.status & THS_READY) {
+        snprintf(s, n, "P");
+    } else if (st.status & THS_WAIT) {
+        if (st.waitType == 2) {
+            snprintf(s, n, "S%d", st.waitId);
+        } else {
+            snprintf(s, n, "D");
+        }
+    } else if (st.status & THS_SUSPEND) {
+        snprintf(s, n, "Z");
+    } else {
+        snprintf(s, n, "x%x", st.status);
+    }
+}
+
+static void Laco(void* arg) {
+    (void)arg;
+    char linha[384], jogo[12], som[12], xa[12];
+    for (unsigned k = 0; k < VIGIA_LINHAS; k++) {
+        SleepThread();
+        Estado(principal, jogo, sizeof(jogo));
+        Estado(g_Ps2SomThread, som, sizeof(som));
+        Estado(Ps2Xa_Thread(), xa, sizeof(xa));
+        unsigned lidos = 0, faltas = 0;
+        Ps2Xa_Estatisticas(&lidos, &faltas);
+        char tela[96];
+        Ps2Gpu_Tela(tela, sizeof(tela));
+        int n = snprintf(linha, sizeof(linha),
+                         "vb=%u q=%u iso=%u xa=%u/%u est=%d/%u/%u filme=%d cd=%u area=%d | "
+                         "%s | jogo %s [%s] | som %s [%s] | xa %s [%s]\n",
+                         Ps2Tela_VBlanks(), g_Ps2QuadrosTotal, Ps2Iso_Leituras(), lidos, faltas,
+                         g_GameState, g_GameStep, g_GameEngineStep, g_IsMoviePlaying, g_CdStep,
+                         g_StageId, tela, jogo, (const char*)g_Ps2Passo, som,
+                         (const char*)g_Ps2PassoSom, xa, (const char*)g_Ps2PassoXa);
+        int fd = open(caminho, O_WRONLY | O_APPEND | O_CREAT, 0666);
+        if (fd >= 0) {
+            write(fd, linha, n > 0 && n < (int)sizeof(linha) ? (size_t)n : strlen(linha));
+            close(fd);
+        }
+    }
+    g_Ps2VigiaThread = -1;
+    ExitDeleteThread();
+}
+
+void Ps2Vigia_Iniciar(const char* arquivo) {
+    if (g_Ps2VigiaThread >= 0 || strlen(arquivo) >= sizeof(caminho)) {
+        return;
+    }
+    strcpy(caminho, arquivo);
+    int fd = open(caminho, O_WRONLY | O_CREAT | O_TRUNC, 0666); // um arquivo por execução
+    if (fd >= 0) {
+        close(fd);
+    }
+    principal = GetThreadId();
+    ee_thread_t t;
+    memset(&t, 0, sizeof(t));
+    t.func = (void*)Laco;
+    t.stack = pilha;
+    t.stack_size = sizeof(pilha);
+    t.gp_reg = &_gp;
+    t.initial_priority = 10; // acima do som (24) e da música: roda mesmo com o jogo preso num laço
+    int id = CreateThread(&t);
+    if (id < 0 || StartThread(id, NULL) < 0) {
+        printf("ps2: vigia não criada (%d)\n", id);
+        if (id >= 0) {
+            DeleteThread(id);
+        }
+        return;
+    }
+    g_Ps2VigiaThread = id;
+    printf("ps2: vigia gravando em %s\n", caminho);
+}
+#else
+void Ps2Vigia_Iniciar(const char* arquivo) { (void)arquivo; }
+#endif

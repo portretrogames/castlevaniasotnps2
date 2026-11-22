@@ -31,6 +31,9 @@ static uint32_t raiz_lba, raiz_tam;
 static uint8_t bloco[BLOCO * RAW] __attribute__((aligned(64)));
 static long bloco_ini = -1;
 static int bloco_n;
+// setores por leitura: BLOCO para os arquivos; no índice só os setores da
+// pasta (V32: blocos de 75 KB por pasta levavam ~8,6 s no pendrive)
+static int bloco_lim = BLOCO;
 static unsigned est_leituras;
 
 // Índice da árvore toda, montado uma vez em Ps2Iso_Montar: abrir um arquivo não
@@ -53,14 +56,18 @@ static const uint8_t* Setor(long lba) {
     }
     if (bloco_ini < 0 || lba < bloco_ini || lba >= bloco_ini + bloco_n) {
         long n = bin_setores - lba;
-        if (n > BLOCO) {
-            n = BLOCO;
+        if (n > bloco_lim) {
+            n = bloco_lim;
         }
+        const char* antes = (const char*)g_Ps2Passo; // ps2_vigia.c
+        g_Ps2Passo = "iso: lendo do pendrive";
         if (fseek(bin, lba * (long)RAW, SEEK_SET) != 0 ||
             fread(bloco, RAW, (size_t)n, bin) != (size_t)n) {
+            g_Ps2Passo = antes;
             bloco_ini = -1;
             return NULL;
         }
+        g_Ps2Passo = antes;
         bloco_ini = lba;
         bloco_n = (int)n;
         est_leituras++;
@@ -144,7 +151,11 @@ static void Indexar(uint32_t dlba, uint32_t dtam, const char* pai, int nivel) {
     if (nivel > 8) {
         return;
     }
-    for (uint32_t s = 0; s * DADOS < dtam; s++) {
+    uint32_t setores = (dtam + DADOS - 1) / DADOS;
+    for (uint32_t s = 0; s < setores; s++) {
+        // lê só o que resta desta pasta (o resto do bloco seriam arquivos)
+        uint32_t resta = setores - s;
+        bloco_lim = resta > BLOCO ? BLOCO : (int)resta;
         const uint8_t* setor = Setor((long)dlba + s);
         if (!setor) {
             return;
@@ -308,6 +319,9 @@ int Ps2Iso_Montar(const char* cue) {
     printf("ps2: iso: lendo os diretórios\n");
     Ps2_LogAgora();
     Indexar(raiz_lba, raiz_tam, "", 0);
+    bloco_lim = BLOCO;
+    printf("ps2: iso: índice pronto (%u leituras)\n", est_leituras);
+    Ps2_LogAgora();
     if (!indice_n) {
         printf("ps2: iso: %s sem arquivos no ISO9660\n", caminho);
         fclose(bin);

@@ -205,6 +205,10 @@ int main(int argc, char* argv[]) {
     }
 #endif
     printf("ps2: controle: %d porta(s)\n", kit_controle_iniciar(2));
+    // memory card: depois do controle (usa o rom0:SIO2MAN que ele carrega)
+    g_Ps2Passo = "main: Ps2Cartao_Iniciar";
+    Ps2Cartao_Iniciar();
+    Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)
     SemBarraFinal(pasta);
@@ -244,8 +248,9 @@ int main(int argc, char* argv[]) {
     args[n++] = "--disk";
     args[n++] = cue;
 #ifdef PS2_ESTAGIO
-    // teste: entra direto numa área (opção --stage da versão PC), ex. nz0
-    args[n++] = "--stage";
+    // teste: entra direto numa área (opção --stage da versão PC), ex. nz0, ou
+    // num ponto com nome (--spawn-point, os nomes têm '-'), ex. np3-save
+    args[n++] = strchr(PS2_ESTAGIO, '-') ? "--spawn-point" : "--stage";
     args[n++] = PS2_ESTAGIO;
 #endif
     for (int i = 1; i < argc && n < 15; i++) {

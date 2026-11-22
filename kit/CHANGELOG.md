@@ -1,5 +1,12 @@
 # Changelog — ps2-port-kit
 
+## 0.3.1+sotn+cartao — 22/11/2026 (port do SOTN)
+- cartao: `kit/cartao.h` e `src/cartao.c` copiados sem mudança do kit 0.3.3 do
+  Tekken 3 (só esse módulo; o resto continua 0.3.1+sotn, com o conserto do
+  audsrv que ainda falta levar para o Tekken). Usado pelo save do SOTN
+  (`ps2/psyz_ps2/ps2_cartao.c`), testado no console: gravar na sala de save,
+  desligar, carregar pelo título.
+
 ## 0.3.1+sotn — 21/11/2026 (cópia do port do SOTN, levar para o Tekken)
 - audsrv (IOP): fila com menos de um bloco toca silêncio e não anda o cursor de
   leitura (antes passava do de escrita: som velho e `audsrv_available/queued`

@@ -111,3 +111,18 @@ index fb0b59c..0c90b3f 100644
 +#ifndef __PS2__ // port PS2: main em ps2/psyz_ps2/ps2_main.c
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
+diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
+index 582b132..5c54de6 100644
+--- a/src/pc/spawn_point.c
++++ b/src/pc/spawn_point.c
+@@ -20,6 +20,10 @@ static const struct SpawnPoint s_SpawnPoints[] = {
+     {STAGE_NO4, 5, 176, 396, "caverns-soul"},
+     {STAGE_RNO0, 0, 64, 132, "reverse-marble-soul"},
+     {STAGE_RNO4, 5, 208, 132, "reverse-caverns-soul"},
++    // port PS2 (teste do memory card): sala ao lado da sala de save da
++    // entrada; andando para a esquerda entra nela (nascer dentro dela conta
++    // como "acabou de carregar" e o caixão não arma)
++    {STAGE_NP3, 4, 48, 400, "np3-save"},
+ };
+ 
+ enum SpawnPointStep {

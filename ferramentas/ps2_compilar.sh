@@ -5,6 +5,7 @@
 #   bash ferramentas/ps2_compilar.sh            # compila
 #   AUTO_START=1 bash ferramentas/ps2_compilar.sh   # "aperta" START sozinho (teste)
 #   ESTAGIO=nz0 bash ferramentas/ps2_compilar.sh    # entra direto numa área (teste)
+#   ESTAGIO=np3-save LOG=1 bash ...                 # começa na sala de save (teste do memory card)
 #   PS2_SOFTWARE=1 bash ferramentas/ps2_compilar.sh # desenho por software (referência)
 #   LOG=1 bash ferramentas/ps2_compilar.sh          # grava sotn_log.txt no pendrive
 #   FORCAR_IOP=1 bash ferramentas/ps2_compilar.sh   # caminho do console no PCSX2 (IOP+USB)

@@ -23,9 +23,11 @@ pgrep -x ps2client >/dev/null && { echo "há um ps2client rodando (outra bancada
 ps2client_wle_preparar || exit 1
 PASTA=""
 trap 'listen_parar; [ -n "$PASTA" ] && rm -rf "$PASTA"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # pasta só com o arquivo: o host:/ lista o primeiro item logo abaixo de ../
-PASTA="$(mktemp -d /tmp/bancada_envio.XXXX)"
-cp "$ARQ" "$PASTA/"
+PASTA="$(mktemp -d /tmp/bancada_envio.XXXX)" || exit 1
+cp "$ARQ" "$PASTA/" || exit 1
 host_abrir "$PASTA"
 ps2tela /tmp/bancada_envio_1.jpg >/dev/null
 P DOWN 0.4; P R1 1; P CIRCLE 1                     # Copy
@@ -46,6 +48,6 @@ if [ "${2:-}" = "RODAR=1" ]; then
     for i in $(seq 1 $N); do P DOWN; done
     ps2tela /tmp/bancada_envio_3.jpg >/dev/null       # cursor no ELF que vai rodar
     P CIRCLE 0.1
-    fotos 12 3 /tmp/bancada_grade.jpg
+    fotos 12 3 /tmp/bancada_grade.jpg || exit 1
     echo "fotos em /tmp/bancada_grade.jpg (uma a cada 3 s; o ELF selecionado em /tmp/bancada_envio_3.jpg)"
 fi

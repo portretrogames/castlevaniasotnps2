@@ -87,7 +87,11 @@ static void Laco(void* arg) {
         if (n <= 0) {
             continue;
         }
-        size_t tam = (size_t)n < sizeof(linha) ? (size_t)n : sizeof(linha) - 1;
+        size_t tam = (size_t)n;
+        if (tam >= sizeof(linha)) { // cortada: a linha ainda termina em \n
+            tam = sizeof(linha) - 1;
+            linha[tam - 1] = '\n';
+        }
         int fd = open(caminho, O_WRONLY | O_APPEND | O_CREAT, 0666);
         if (fd >= 0) {
             write(fd, linha, tam);

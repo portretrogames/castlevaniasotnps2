@@ -50,8 +50,11 @@ static int indice_n;
 // lim: setores por leitura (até BLOCO). Os arquivos leem BLOCO; o índice lê
 // só os setores da pasta (V32: 75 KB por pasta levavam ~8,6 s no pendrive).
 static const uint8_t* SetorAte(long lba, int lim) {
-    if (!bin || lba < 0 || lba >= bin_setores) {
+    if (!bin || lba < 0 || lba >= bin_setores || lim <= 0) {
         return NULL;
+    }
+    if (lim > BLOCO) {
+        lim = BLOCO;
     }
     if (bloco_ini < 0 || lba < bloco_ini || lba >= bloco_ini + bloco_n) {
         long n = bin_setores - lba;

@@ -32,6 +32,7 @@ ps2client_wle_preparar() {
     make -s -C "$d.tmp" >/dev/null && mv "$d.tmp" "$d"
 }
 
+# (o pkill -x usa expressão regular: caminho do ps2client sem [ ] ( ) +)
 listen_parar() {
     pkill -f "laco_listen_wle"
     pkill -f -x "$PS2CLIENT_WLE -h $PS2_IP listen"

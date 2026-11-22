@@ -82,13 +82,17 @@ cmake -B "$B" -G Ninja \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 
-# pasta de teste: o ELF e um link para o disco (nada do jogo é copiado)
+# pasta de teste: o ELF e o disco no padrão dos ports (disk1.cue/.bin, links
+# para o disco do usuário em ROM/ via disks/; nada do jogo é copiado)
 T="$AQUI/ps2/teste"
 mkdir -p "$T"
 NOME=sotn.elf
 [ "${LOG:-0}" = 1 ] && NOME=sotn_log.elf
 cp "$B/sotn" "$T/$NOME"
-rm -f "$T/data"                       # antigo (etapas 2-3): agora tudo em disks/us
-ln -sfn "$DECOMP/disks" "$T/disks"
+rm -f "$T/data"                       # antigo (etapas 2-3)
+ln -sfn "$DECOMP/disks" "$T/disks"    # jeito antigo (e a pasta extraída, reserva)
+ln -sfn "$DECOMP/disks/sotn.us.bin" "$T/disk1.bin"
+ln -sfn "$DECOMP/disks/sotn.us (Track 2).bin" "$T/disk1_2.bin"
+bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$T/disk1.cue"
 mips64r5900el-ps2-elf-size "$T/$NOME"
 ls -la "$T/$NOME"

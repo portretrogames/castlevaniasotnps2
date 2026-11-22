@@ -35,9 +35,17 @@ command -v ps2ctl >/dev/null || { echo "falta o ps2ctl (~/PROJETOS/AUTOMACAO_PS2
 [ -x "$PS2CLIENT" ] || { echo "falta o ps2client ($PS2CLIENT)"; exit 1; }
 command -v ffmpeg >/dev/null || { echo "falta o ffmpeg"; exit 1; }
 
-# uma execução por vez: PS2, ps2bot e captura são um só
-exec 9>/tmp/ps2_console_rede.lock
-flock -n 9 || { echo "outro teste no PS2 já está rodando"; exit 1; }
+# Uma execução por vez: PS2, ps2bot e captura são um só e a bancada é usada
+# pelos outros ports também (Tekken, Mario...). Trava comum da bancada e, por
+# garantia, nenhum ps2client de outro projeto rodando (22/11: um teste daqui
+# resetou o PS2 no meio de um teste do Tekken).
+exec 9>/tmp/ps2_bancada.lock
+flock -n 9 || { echo "a bancada do PS2 está em uso (trava /tmp/ps2_bancada.lock)"; exit 1; }
+if pgrep -x ps2client >/dev/null; then
+    echo "a bancada do PS2 está em uso por outro projeto (ps2client rodando):"
+    pgrep -a -x ps2client
+    exit 1
+fi
 
 mkdir -p "$SAIDA"
 BASE="$SAIDA/$(date +%Y-%m-%d_%H-%M-%S)${ROT:+_$ROT}"
@@ -105,8 +113,13 @@ kill -0 "$GRAV" 2>/dev/null || { GRAV=; echo "ERRO: a captura não abriu ($VIDEO
 echo "==> Rodando $(basename "$ELF") no PS2 ($IP) por $SEG s; log: $BASE.txt"
 cd "$AQUI/ps2/teste" || exit 1          # host: = esta pasta
 LANCOU=1
+INICIO=$SECONDS
 timeout -k 5 "$SEG" "$PS2CLIENT" -h "$IP" execee "host:$(basename "$ELF")" > "$BASE.txt" 2>&1
 RC=$?
+# ps2client que falhou logo (porta ocupada, sem rede): nada rodou no PS2, não reseta
+if [ "$RC" != 124 ] && [ $((SECONDS - INICIO)) -lt 5 ]; then
+    LANCOU=0
+fi
 parar_gravacao
 voltar_ps2link
 

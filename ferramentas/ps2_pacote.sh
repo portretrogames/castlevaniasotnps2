@@ -6,10 +6,11 @@
 #   sem raiz: procura /media/$USER/*/APPS (pasta de aplicativos do OPL)
 #   ex.: bash ferramentas/ps2_pacote.sh /media/guilherme/PENDRIVE
 #
-# Compila sotn.elf (sem log) e sotn_log.elf (grava sotn_log.txt no pendrive).
-# No pendrive vai também a pasta disks/ (o disco do PRÓPRIO usuário: cue, as duas
-# faixas e os arquivos extraídos em disks/us, ~1,1 GB), só se ainda não estiver
-# lá com o mesmo tamanho. Essa pasta NUNCA vai para o pacote de release.
+# Compila sotn.elf (sem log) e sotn_log.elf (grava sotn_log_<versão>.txt).
+# No pendrive vai também o disco do PRÓPRIO usuário no padrão dos ports, ao lado
+# do ELF: disk1.cue, disk1.bin (faixa 1) e disk1_2.bin (faixa 2), só se ainda
+# não estiver lá com o mesmo tamanho. O disco NUNCA vai para o pacote de release.
+# A pasta disks/ antiga (com disks/us extraída) não é mais usada: pode apagar.
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"   # Codigo/
@@ -72,14 +73,14 @@ APPS/SOTN/
   sotn_log.elf       o mesmo com log: grava sotn_log_<versão>.txt nesta pasta (abrir pelo wLaunchELF)
   title.cfg          nome no OPL (com a versão)
   VERSAO.txt         versão desta cópia
-  disks/             o SEU disco do Castlevania (USA, SLUS-00067):
-    sotn.us.cue
-    sotn.us.bin                  (faixa 1)
-    sotn.us (Track 2).bin        (faixa 2)
-    us/                          arquivos do disco extraídos (DRA.BIN, BIN/, ST/, ...)
+  disk1.cue          o SEU disco do Castlevania (USA, SLUS-00067), renomeado:
+  disk1.bin            faixa 1 (dados)
+  disk1_2.bin          faixa 2 (áudio)
 ```
 
-O disco não vem junto: cada um usa a própria cópia.
+O disco não vem junto: cada um usa a própria cópia (no .cue, os nomes dos .bin
+têm de ser disk1.bin e disk1_2.bin). Sem disk1.cue o port usa qualquer .cue que
+estiver na pasta. A pasta disks/ das versões antigas não é mais necessária.
 FIM
 echo "versão: $VERSAO"
 md5sum "$PACOTE/sotn.elf" "$PACOTE/sotn_log.elf" | sed "s|$PACOTE/||"
@@ -100,14 +101,10 @@ if [ -z "$DEST" ]; then
     exit 0
 fi
 # o disco tem de estar inteiro antes de publicar qualquer coisa no pendrive
-# (o disco USA tem 296 arquivos; conferido com ferramentas/listar_cd.py)
-for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin" us/DRA.BIN us/SLUS_000.67 \
-         us/BIN us/BOSS us/SERVANT us/ST us/SD us/VAB us/XA; do
+for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin"; do
     [ -e "$DECOMP/disks/$f" ] || { echo "falta $DECOMP/disks/$f (rode ferramentas/pc_compilar.sh console)"; exit 1; }
 done
-N_US=$(find "$DECOMP/disks/us" -type f | wc -l)
-[ "$N_US" -ge 296 ] || { echo "disks/us tem só $N_US arquivos (esperado 296): extração incompleta"; exit 1; }
-mkdir -p "$DEST/disks"
+mkdir -p "$DEST"
 # sobras de uma cópia interrompida antes
 find "$DEST" -name "*.novo" -type f -delete
 # cp/mv com || exit: no lado esquerdo de && o set -e não para o script
@@ -118,19 +115,22 @@ copiar() { # <origem> <destino>
 for f in sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
     copiar "$PACOTE/$f" "$DEST/$f"
 done
+# .cue com os nomes do padrão (feito aqui, fora do pacote de release)
+bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$DEST/disk1.cue.novo" &&
+    mv -f "$DEST/disk1.cue.novo" "$DEST/disk1.cue" || { echo "ERRO no disk1.cue"; exit 1; }
 # disco: copia só o que falta ou mudou de tamanho (segue os links para ROM/).
 # Arquivo do mesmo tamanho com conteúdo diferente não é detectado (comparar
 # 1 GB a cada cópia no USB demoraria): na dúvida, apague a pasta no pendrive.
 copiou=0
-while IFS= read -r -d '' f; do
-    rel="${f#"$DECOMP/disks/"}"
-    alvo="$DEST/disks/$rel"
+for par in "sotn.us.bin:disk1.bin" "sotn.us (Track 2).bin:disk1_2.bin"; do
+    f="$DECOMP/disks/${par%%:*}"
+    alvo="$DEST/${par##*:}"
     if [ ! -f "$alvo" ] || [ "$(stat -Lc %s "$f")" != "$(stat -c %s "$alvo")" ]; then
-        mkdir -p "$(dirname "$alvo")"
         copiar "$f" "$alvo"   # .novo e troca: interromper não deixa arquivo pela metade
         copiou=$((copiou + 1))
     fi
-done < <(find -L "$DECOMP/disks" -type f \( -path "*/disks/us/*" -o -name "sotn.us*" \) -print0)
+done
+[ -d "$DEST/disks" ] && echo "AVISO: a pasta antiga $DEST/disks não é mais usada (pode apagar; ~1,1 GB)"
 sync
 echo "pendrive: $DEST atualizado para $VERSAO ($copiou arquivo(s) do disco copiados)"
 md5sum "$DEST/sotn.elf" "$DEST/sotn_log.elf" | sed "s|$DEST/||"

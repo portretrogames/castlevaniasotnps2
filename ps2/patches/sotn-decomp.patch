@@ -72,6 +72,34 @@ index f783c2b..d3f497d 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
+diff --git a/src/pc/io.c b/src/pc/io.c
+index 923b522..6d5040c 100644
+--- a/src/pc/io.c
++++ b/src/pc/io.c
+@@ -4,7 +4,23 @@
+ #include <string.h>
+ #include "pc.h"
+ 
++#ifdef __PS2__
++#include "ps2_interno.h" // Ps2Iso_* (port Retrogames, Codigo/ps2/psyz_ps2)
++#endif
++
+ static FILE* OpenFileRead(const char* filename, char* resolved, size_t size) {
++#ifdef __PS2__
++    // PS2: "disks/us/..." sai de dentro da imagem do disco (ps2_iso.c); a pasta
++    // extraída só se a imagem não abriu ou não tem o arquivo
++    if (Ps2Iso_Montado() && !strncmp(filename, SOTN_DATA_DIR "/",
++                                     sizeof(SOTN_DATA_DIR))) {
++        FILE* f = Ps2Iso_Abrir(filename + sizeof(SOTN_DATA_DIR));
++        if (f) {
++            snprintf(resolved, size, "iso:%s", filename + sizeof(SOTN_DATA_DIR));
++            return f;
++        }
++    }
++#endif
+ #ifdef PC_ASSET_OVERRIDE_DIR
+     const size_t dataDirLen = sizeof(SOTN_DATA_DIR) - 1;
+     if (!strncmp(filename, SOTN_DATA_DIR "/", dataDirLen + 1)) {
 diff --git a/src/pc/main.c b/src/pc/main.c
 index fb0b59c..0c90b3f 100644
 --- a/src/pc/main.c

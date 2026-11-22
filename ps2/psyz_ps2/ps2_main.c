@@ -2,11 +2,14 @@
 // main() do port no PS2 (no PC o main fica em src/pc/main.c, que no PS2 sai
 // com #ifndef __PS2__). Compilado junto com ps2_os.c (includes do ps2sdk).
 //
-// Estrutura esperada na pasta do ELF (host: no PCSX2/PS2Link, mass: no pendrive):
+// Estrutura esperada na pasta do ELF (host: no PCSX2/PS2Link, mass: no pendrive),
+// padrão dos ports da Retrogames:
 //   sotn.elf (e sotn_log.elf)
-//   disks/sotn.us.cue + sotn.us.bin + "sotn.us (Track 2).bin"  (o PsyZ lê o CD)
-//   disks/us/...   arquivos do disco (src/pc abre "disks/us/DRA.BIN" e
-//                  SOTN_DATA_DIR "/BIN/..." com SOTN_DATA_DIR = "disks/us")
+//   disk1.cue + disk1.bin (faixa 1) + disk1_2.bin (faixa 2)   o disco do usuário
+// Sem disk1.cue vale qualquer .cue da pasta (o .cue diz os nomes dos .bin), e
+// ainda o jeito antigo disks/sotn.us.cue. Os arquivos do jogo (o src/pc abre
+// "disks/us/DRA.BIN"...) saem de dentro do .bin (ps2_iso.c); a pasta extraída
+// disks/us só é usada se a imagem não abrir.
 //
 // Ordem no console (igual ao port do Tekken, kit/): reinicia o IOP e carrega os
 // módulos USB embutidos (kit_arm_preparar), espera o pendrive montar, abre o
@@ -14,8 +17,10 @@
 // está. Depois muda a pasta atual para a do ELF: o jogo abre caminhos relativos.
 #include <kernel.h>
 #include <sifrpc.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include "kit/armazenamento.h"
 #include "kit/controle.h"
@@ -24,7 +29,33 @@
 
 int Main(int argc, char* argv[]); // src/pc/main.c
 
-#define DISCO "disks/sotn.us.cue"
+#define DISCO "disk1.cue"                 // padrão dos ports
+#define DISCO_ANTIGO "disks/sotn.us.cue" // até a V26
+
+// Escolhe o .cue na pasta atual (depois do chdir): disk1.cue, senão o 1º .cue
+// da pasta, senão o jeito antigo. Devolve o nome (relativo) em 'saida'.
+static void AcharCue(const char* pasta, char* saida, size_t tam) {
+    FILE* f = fopen(DISCO, "r");
+    if (f) {
+        fclose(f);
+        snprintf(saida, tam, "%s", DISCO);
+        return;
+    }
+    DIR* d = opendir(pasta);
+    if (d) {
+        struct dirent* e;
+        while ((e = readdir(d)) != NULL) {
+            size_t n = strlen(e->d_name);
+            if (n > 4 && strcasecmp(e->d_name + n - 4, ".cue") == 0 && n < tam) {
+                snprintf(saida, tam, "%s", e->d_name);
+                closedir(d);
+                return;
+            }
+        }
+        closedir(d);
+    }
+    snprintf(saida, tam, "%s", DISCO_ANTIGO);
+}
 
 // pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
 // "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
@@ -69,9 +100,13 @@ int main(int argc, char* argv[]) {
         // Pastas candidatas: a do ELF (se o argv[0] trouxe uma que não seja
         // host:) e as padrões do OPL. Usa a pasta onde o disco aparecer.
         static const char* const padroes[] = {"mass:/APPS/SOTN/", "mass:APPS/SOTN/"};
-        static char pastas[3][sizeof(pasta)], cands[3][sizeof(pasta) + 32];
+        // em cada pasta: o disco no padrão novo, o antigo ou o próprio ELF
+        // (com um .cue de outro nome a pasta é achada pelo ELF)
+        static const char* const marcas[] = {DISCO, DISCO_ANTIGO, "sotn.elf", "sotn_log.elf"};
+        enum { NM = sizeof(marcas) / sizeof(marcas[0]) };
+        static char pastas[3][sizeof(pasta)], cands[3 * NM][sizeof(pasta) + 32];
         static char achado[sizeof(pasta) + 32];
-        const char* lista[4];
+        const char* lista[3 * NM + 1];
         int np = 0;
         if (tem_pasta && strncmp(pasta, "host", 4) != 0) {
             snprintf(pastas[np++], sizeof(pastas[0]), "%s", pasta);
@@ -79,15 +114,19 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < 2; i++) {
             snprintf(pastas[np++], sizeof(pastas[0]), "%s", padroes[i]);
         }
+        int nc = 0;
         for (int i = 0; i < np; i++) {
-            snprintf(cands[i], sizeof(cands[0]), "%s%s", pastas[i], DISCO);
-            lista[i] = cands[i];
+            for (int m = 0; m < NM; m++) {
+                snprintf(cands[nc], sizeof(cands[0]), "%s%s", pastas[i], marcas[m]);
+                lista[nc] = cands[nc];
+                nc++;
+            }
         }
-        lista[np] = NULL;
+        lista[nc] = NULL;
         achou = kit_arm_esperar(lista, 10000u, achado, sizeof(achado)) == KIT_ARM_OK;
-        for (int i = 0; achou && i < np; i++) {
+        for (int i = 0; achou && i < nc; i++) {
             if (strcmp(achado, cands[i]) == 0) {
-                snprintf(pasta, sizeof(pasta), "%s", pastas[i]);
+                snprintf(pasta, sizeof(pasta), "%s", pastas[i / NM]);
             }
         }
 #ifdef PS2_FORCAR_IOP
@@ -130,8 +169,8 @@ int main(int argc, char* argv[]) {
     printf("ps2: ELF em '%s', pasta '%s', armazenamento %d (%s)\n", elf, pasta, arm,
            arm == KIT_ARM_OK ? "USB" : arm == KIT_ARM_HOST ? "host" : "ERRO");
     if (arm == KIT_ARM_OK && !achou) {
-        printf("ps2: ERRO: não achei %s%s (copie a pasta disks/ ao lado do ELF)\n",
-               pasta, DISCO);
+        printf("ps2: ERRO: não achei a pasta do jogo (o %s e o disco ao lado do ELF)\n",
+               DISCO);
     }
 #ifdef PS2_LOG
     kit_log_gravar(); // o arquivo já fica com tamanho > 0
@@ -160,12 +199,20 @@ int main(int argc, char* argv[]) {
         strcpy(g_Ps2CaminhoElf, guardar);
     }
 
+    // o disco: .cue na pasta do ELF; os arquivos do jogo saem de dentro do .bin
+    static char cue[PS2_CAMINHO_MAX];
+    AcharCue(mudou ? pasta : ".", cue, sizeof(cue));
+    printf("ps2: disco: %s\n", cue);
+    if (!Ps2Iso_Montar(cue)) {
+        printf("ps2: usando a pasta extraída disks/us (a imagem não abriu)\n");
+    }
+
     // argumentos do jogo (src/pc/main.c): o disco sempre; o resto, se vier
     static char* args[16];
     int n = 0;
     args[n++] = "sotn";
     args[n++] = "--disk";
-    args[n++] = DISCO;
+    args[n++] = cue;
 #ifdef PS2_ESTAGIO
     // teste: entra direto numa área (opção --stage da versão PC), ex. nz0
     args[n++] = "--stage";

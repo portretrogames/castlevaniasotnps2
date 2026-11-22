@@ -60,6 +60,14 @@ int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
 // e vezes que o som pediu um setor que ainda não tinha chegado
 void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);
 
+// ps2_iso.c: arquivos do jogo de dentro da imagem (.bin da faixa 1)
+#include <stdio.h>
+int Ps2Iso_Montar(const char* cue); // 1 = ISO9660 achado no 1º FILE do .cue
+int Ps2Iso_Montado(void);
+// "BIN/F_TITLE0.BIN" -> FILE* só de leitura; NULL se não existe
+FILE* Ps2Iso_Abrir(const char* caminho);
+unsigned Ps2Iso_Leituras(void); // idas ao pendrive (só cresce)
+
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];

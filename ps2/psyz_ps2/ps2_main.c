@@ -34,6 +34,14 @@ int Main(int argc, char* argv[]); // src/pc/main.c
 
 static void SemBarraFinal(char* p);
 
+// Grava o log no pendrive na hora (sotn_log.elf): os passos do boot até a
+// tela, para um travamento ali deixar rastro (V30: tela preta sem log).
+void Ps2_LogAgora(void) {
+#ifdef PS2_LOG
+    kit_log_gravar();
+#endif
+}
+
 // Escolhe o .cue na pasta atual (depois do chdir): disk1.cue, senão o 1º .cue
 // da pasta, senão o jeito antigo. Devolve o nome (relativo) em 'saida'.
 static void AcharCue(const char* pasta, char* saida, size_t tam) {
@@ -197,6 +205,7 @@ int main(int argc, char* argv[]) {
     SemBarraFinal(pasta);
     int mudou = chdir(pasta) == 0;
     printf("ps2: chdir('%s') %s\n", pasta, mudou ? "ok" : "FALHOU");
+    Ps2_LogAgora();
     // Caminho do ELF para reler os overlays: com dispositivo ("host:", "mass:")
     // ou absoluto vale de qualquer pasta; relativo, depois do chdir só o nome.
     const char* guardar = elf;
@@ -212,8 +221,11 @@ int main(int argc, char* argv[]) {
 
     // o disco: .cue na pasta do ELF; os arquivos do jogo saem de dentro do .bin
     static char cue[PS2_CAMINHO_MAX];
+    printf("ps2: procurando o .cue\n");
+    Ps2_LogAgora();
     AcharCue(mudou ? pasta : ".", cue, sizeof(cue));
     printf("ps2: disco: %s\n", cue);
+    Ps2_LogAgora();
     if (!Ps2Iso_Montar(cue)) {
         printf("ps2: usando a pasta extraída disks/us (a imagem não abriu)\n");
     }
@@ -233,6 +245,8 @@ int main(int argc, char* argv[]) {
         args[n++] = argv[i];
     }
     args[n] = NULL;
+    printf("ps2: começando o jogo\n");
+    Ps2_LogAgora();
     int r = Main(n, args);
     printf("ps2: Main terminou com %d\n", r);
 #ifdef PS2_LOG

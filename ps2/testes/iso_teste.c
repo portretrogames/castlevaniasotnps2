@@ -25,6 +25,7 @@ static FILE* funopen_teste(void* c, int (*l)(void*, char*, int), void* e,
     cookie_io_functions_t io = {Ler, NULL, Pos, Fechar};
     return fopencookie(c, "r", io);
 }
+void Ps2_LogAgora(void) {}
 #define funopen funopen_teste
 #define fpos_t long
 #include "../psyz_ps2/ps2_iso.c"

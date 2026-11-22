@@ -279,6 +279,8 @@ int Ps2Iso_Montar(const char* cue) {
     } else {
         snprintf(caminho, sizeof(caminho), "%s", nome);
     }
+    printf("ps2: iso: abrindo %s\n", caminho);
+    Ps2_LogAgora();
     bin = fopen(caminho, "rb");
     if (!bin) {
         printf("ps2: iso: não abri %s\n", caminho);
@@ -287,6 +289,8 @@ int Ps2Iso_Montar(const char* cue) {
     setvbuf(bin, NULL, _IONBF, 0); // os blocos já são grandes
     fseek(bin, 0, SEEK_END);
     bin_setores = ftell(bin) / RAW;
+    printf("ps2: iso: %ld setores; lendo o setor 16\n", bin_setores);
+    Ps2_LogAgora();
     // descritor primário no setor 16: modo do setor no byte 15
     bloco_ini = -1;
     const uint8_t* s = Setor(16);
@@ -301,6 +305,8 @@ int Ps2Iso_Montar(const char* cue) {
     }
     raiz_lba = Le32(&s[desloc + 156 + 2]);
     raiz_tam = Le32(&s[desloc + 156 + 10]);
+    printf("ps2: iso: lendo os diretórios\n");
+    Ps2_LogAgora();
     Indexar(raiz_lba, raiz_tam, "", 0);
     if (!indice_n) {
         printf("ps2: iso: %s sem arquivos no ISO9660\n", caminho);

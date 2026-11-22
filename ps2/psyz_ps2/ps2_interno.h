@@ -62,6 +62,9 @@ int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
 // e vezes que o som pediu um setor que ainda não tinha chegado
 void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);
 
+// ps2_main.c: grava o log no pendrive na hora (só no sotn_log.elf; senão nada)
+void Ps2_LogAgora(void);
+
 // ps2_iso.c: arquivos do jogo de dentro da imagem (.bin da faixa 1)
 int Ps2Iso_Montar(const char* cue); // 1 = ISO9660 achado no 1º FILE do .cue
 int Ps2Iso_Montado(void);

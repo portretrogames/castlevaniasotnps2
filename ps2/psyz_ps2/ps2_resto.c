@@ -191,7 +191,8 @@ void Psyz_PadsPoll(void) {
             e.conectado = 1;
             if (roteiro_forte) {
                 // offsets do PlayerStatus (game.h) no build do PS2: hp 0x23C,
-                // hpMax 0x240, statsBase[STR] 0x254 (só teste)
+                // hpMax 0x240, statsBase[STR] 0x254 (só teste; conferidos por
+                // STATIC_ASSERT em src/pc/sotn.c)
                 extern char g_Status[];
                 *(int32_t*)(g_Status + 0x240) = 9999;
                 *(int32_t*)(g_Status + 0x23C) = 9999;

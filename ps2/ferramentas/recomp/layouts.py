@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 # Layouts das structs no PS1 e no PS2, lidos do DWARF de dois .o do mesmo
 # arquivo de teste (um compilado como PS1: -mabi=32 sem PLATFORM_PSYZ; outro
-# com os flags do build do PS2). O recompilador usa os mapas de bytes para
-# que o código original (offsets do PS1) acesse as structs do PS2.
+# com os flags do build do PS2). Lista as structs cujo tamanho ou campos
+# mudam: o código recompilado usa os offsets do PS1, então toda struct que
+# ele acessa tem de ter o mesmo layout no PS2 (hoje só bool e GpuBuffer
+# diferem, e o recompilado não usa nenhum dos dois).
 #
-# Uso: layouts.py ps1.o ps2.o --diff
+# Uso: layouts.py ps1.o ps2.o   (pyelftools: .venv do sotn-decomp)
 import sys
 from elftools.elf.elffile import ELFFile
 
@@ -98,25 +100,9 @@ def tipos(arquivo):
     return r
 
 
-def mapa(f1, f2, tam1, tam2):
-    """mapa de bytes PS1->PS2 (None: byte sem par no PS2) e o inverso"""
-    d2 = {}
-    for c, o, t, p in f2:
-        d2.setdefault(c, (o, t))
-    m = [None] * tam1
-    inv = [None] * tam2
-    for c, o1, t1, p in f1:
-        if c not in d2:
-            continue
-        o2, t2 = d2[c]
-        for i in range(min(t1, t2)):  # tamanho mudou: os bytes de baixo
-            if o1 + i < tam1 and o2 + i < tam2:
-                m[o1 + i] = o2 + i
-                inv[o2 + i] = o1 + i
-    return m, inv
-
-
 def main():
+    if len(sys.argv) != 3:
+        sys.exit("uso: layouts.py ps1.o ps2.o")
     t1, t2 = tipos(sys.argv[1]), tipos(sys.argv[2])
     for n in sorted(set(t1) & set(t2)):
         f1, s1 = t1[n]

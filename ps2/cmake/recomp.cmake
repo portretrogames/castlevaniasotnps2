@@ -25,7 +25,8 @@ function(ps2_recomp nome pasta yaml var)
     set(${var}
         "${_saida}/entrada_${nome}.c" ${_fontes}
         "${_saida}/rc_${nome}.c" "${_saida}/dados_${nome}.s" PARENT_SCOPE)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${_py}" "${CMAKE_SOURCE_DIR}/config/${yaml}"
-        "${PSYZ_PS2_DIR}/ferramentas/recomp/apelidos.txt")
+    # o recomp.py lista tudo o que leu (yaml, símbolos, .c, .s): se um deles
+    # mudar, o CMake reconfigura e o recomp.py roda de novo
+    file(STRINGS "${_saida}/deps.txt" _deps)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_py}" ${_deps})
 endfunction()

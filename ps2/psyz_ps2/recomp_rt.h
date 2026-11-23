@@ -45,8 +45,14 @@ extern RcEstado rc;
 
 typedef void (*RcFunc)(void);
 
-// endereços: abaixo disto é memória do PS2 (32 MB); acima, endereço do PS1
+// endereços: [RC_PISO_RAM, RC_LIMITE_RAM) é memória do PS2 onde o programa
+// está (32 MB, sem o kernel); o resto passa pelo rc_traduzir (scratchpad do
+// PS1 ou acesso inválido, avisado)
+#define RC_PISO_RAM 0x00100000u
 #define RC_LIMITE_RAM 0x02000000u
+// devolvido quando um símbolo não existe: fora da RAM, então o acesso (mesmo
+// com deslocamento) cai no rc_traduzir em vez de estragar outra variável
+#define RC_SEM_SIMBOLO 0xDEAD0000u
 
 u8* rc_traduzir(u32 a, int tam);  // endereço do PS1 (scratchpad) -> do PS2
 u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp);
@@ -58,17 +64,19 @@ void rc_salto_invalido(const char* func, u32 alvo);
 void rc_div(s32 n, s32 d, u32* lo, u32* hi);
 void rc_divu(u32 n, u32 d, u32* lo, u32* hi);
 
-// símbolo que não existe com o nome do PS1: endereço do PS1 e candidatos (os
-// símbolos do PS1 logo abaixo dele, do mais perto ao mais longe; fracos: os
-// que não existem no port ficam NULL)
+// símbolo que não existe com o nome do PS1 (pedaço de outro, como
+// g_Entities_224): a tabela do overlay tem os símbolos do PS1 em ordem de
+// endereço (fracos: os que não existem no port ficam NULL) e o rc_apelido usa
+// o mais perto abaixo que existe. Os casos em que isso erra (endereço antes do
+// começo de um vetor) vão no apelidos.txt; o conferir.py acusa depois do build.
 typedef struct {
     u32 ps1;
     const void* ps2;
 } RcCandidato;
-u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* c, int n);
+u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* tab, int n);
 
 static inline u8* RC_P(u32 a, int tam) {
-    if (__builtin_expect(a < RC_LIMITE_RAM, 1)) {
+    if (__builtin_expect(a - RC_PISO_RAM < RC_LIMITE_RAM - RC_PISO_RAM, 1)) {
         return (u8*)(uintptr_t)a;
     }
     return rc_traduzir(a, tam);

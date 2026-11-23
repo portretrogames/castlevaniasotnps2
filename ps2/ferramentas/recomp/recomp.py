@@ -134,7 +134,7 @@ class Simbolos:
             e = "(%s + 0x%Xu)" % (e, add & 0xFFFFFFFF)
         return e, nome, add
 
-    def candidatos(self, nome, end, n=400, dist=0x40000):
+    def candidatos(self, nome, end, n=64, dist=0x40000):
         """símbolos do PS1 logo abaixo de end (o mais perto primeiro). Entre o
         apelido e o símbolo de verdade pode haver muitos outros apelidos (os
         g_Entities_N): a lista é longa, e o nome-base óbvio (g_Entities de
@@ -205,7 +205,7 @@ def ler_funcao(caminho, nome):
 
 
 DESVIOS = {"beq", "bne", "beqz", "bnez", "bgez", "bgtz", "blez", "bltz",
-           "bgezal", "bltzal", "b", "j", "jal", "jr", "jalr", "bal"}
+           "b", "j", "jal", "jr", "jalr", "bal"}
 
 
 class Tradutor:
@@ -536,6 +536,11 @@ def converter_dados(texto):
         s = re.sub(r"/\*.*?\*/", "", l).strip()
         if not s or s.startswith(".include") or s.startswith(".set"):
             continue
+        if s.startswith(".section"):
+            # alinhamento do PS1 (8 cobre tudo) dentro da seção certa
+            out.append("    " + s)
+            out.append("    .balign 8")
+            continue
         m = re.match(r"^(glabel|dlabel|jlabel)\s+(\S+)", s)
         if m:
             out.append(".globl %s\n%s:" % (m.group(2), m.group(2)))
@@ -592,7 +597,7 @@ def main():
     apelidos = {}
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt"), encoding="utf-8"):
         l = l.split("#")[0].split()
-        if len(l) >= 6 and l[0] == nome and l[2] == "=" and l[4] == "+":
+        if len(l) >= 6 and l[0] in (nome, "*") and l[2] == "=" and l[4] == "+":
             apelidos[l[1]] = (l[3], num(l[5]))
     simb.apelidos = apelidos
 
@@ -624,10 +629,9 @@ def main():
     for pasta, f in asm_funcs:
         s = os.path.join(asmd, "nonmatchings", pasta.split("nonmatchings/")[-1], f + ".s")
         if not os.path.exists(s):
-            # INCLUDE_ASM de outra versão (dentro de #if VERSION_PSP...): o
-            # splat da versão US não tem a função
-            outras += 1
-            continue
+            # o pré-processador já tirou os INCLUDE_ASM de outras versões:
+            # faltar o .s é extração incompleta (rode o splat de novo)
+            raise Erro("falta %s (extração do splat incompleta?)" % s)
         us.append((pasta, f))
         funcoes.append(ler_funcao(s, f))
     asm_funcs = us
@@ -658,17 +662,14 @@ def main():
     o.append("#pragma GCC diagnostic ignored \"-Warray-bounds\"")
     o.append("#define RC_RET { rc.v0 = v0; rc.v1 = v1; return; }")
     o.append("")
-    # símbolos: fracos (os que não existem no port viram apelido)
-    declarados = set()
-    candidatos_usados = {}
-    for n, end in sorted(simb.usados.items()):
-        if n in simb.funcs_rc:
-            continue
-        declarados.add(n)
-    for n in sorted(simb.nativas):
-        if n not in simb.funcs_rc:
-            declarados.add(n)
-    cand_decl = set()
+    # Símbolos. Fortes (erro de link se faltarem): funções chamadas por jal,
+    # bases do apelidos.txt e nomes sem endereço do PS1. Fracos: os outros
+    # usados e os da tabela de candidatos (os que não existem no port ficam
+    # NULL e viram apelido: rc_apelido).
+    fortes = set(n for n in simb.nativas if n not in simb.funcs_rc)
+    fortes |= set(b for b, _ in simb.apelidos.values() if b not in simb.funcs_rc)
+    fracos = set()
+    tabela = {}   # endereço do PS1 -> nome (candidatos dos apelidos)
     acessos = []
     for n in sorted(simb.usados):
         end = simb.usados[n]
@@ -677,41 +678,49 @@ def main():
             continue
         if n in simb.apelidos:
             base, off = simb.apelidos[n]
-            cand_decl.add(base)
-            acessos.append("static inline u32 S_%s(void) { return RC_END(RCS_%s) + 0x%Xu; }" % (n, base, off))
+            b = base if base in simb.funcs_rc else "RCS_" + base
+            acessos.append("static inline u32 S_%s(void) { return RC_END(%s) + 0x%Xu; }" % (n, b, off & 0xFFFFFFFF))
             continue
         if end is None:
+            fortes.add(n)
             acessos.append("static inline u32 S_%s(void) { return RC_END(RCS_%s); }" % (n, n))
             continue
         if 0x1F800000 <= end < 0x1F800400:
             # scratchpad: fica o endereço do PS1 (o RC_P leva ao g_Scratchpad)
             acessos.append("static inline u32 S_%s(void) { return 0x%08Xu; }" % (n, end))
             continue
-        cs = simb.candidatos(n, end)
-        for a, k in cs:
-            if k not in simb.funcs_rc:
-                cand_decl.add(k)
-        lista = ", ".join("{0x%08Xu, %s}" % (a, k if k in simb.funcs_rc else "RCS_" + k) for a, k in cs)
+        fracos.add(n)
+        for a, k in simb.candidatos(n, end):
+            tabela.setdefault(a, k)
         acessos.append(
-            "static const RcCandidato c_%s[] = {%s};\n"
             "static inline u32 S_%s(void) {\n"
             "    static u32 e;\n"
-            "    if (!e) e = RCS_%s ? RC_END(RCS_%s) : rc_apelido(\"%s\", 0x%08Xu, c_%s, %d);\n"
+            "    if (!e) e = RCS_%s ? RC_END(RCS_%s) : rc_apelido(\"%s\", 0x%08Xu, rc_tabela, RC_TABELA_N);\n"
             "    return e;\n"
-            "}" % (n, lista or "{0, 0}", n, n, n, n, end, n, len(cs)))
-    for n in sorted(declarados | cand_decl):
+            "}" % (n, n, n, n, end))
+    fracos |= set(k for k in tabela.values() if k not in simb.funcs_rc)
+    fracos -= fortes
+    for n in sorted(fortes | fracos):
         if n in simb.funcs_rc:
             continue
         # nome C próprio (RCS_), o do símbolo só no __asm__: não colide com
         # as funções embutidas do gcc (strcmp...) nem com os registradores
-        if n in simb.nativas and n not in simb.usados and n not in cand_decl:
-            o.append('extern char RCS_%s[] __asm__("%s");' % (n, n))
-        else:
-            o.append('extern char RCS_%s[] __asm__("%s") __attribute__((weak));' % (n, n))
+        o.append('extern char RCS_%s[] __asm__("%s")%s;' % (
+            n, n, " __attribute__((weak))" if n in fracos else ""))
     o.append("")
     for f, _ in corpos:
         o.append("static void rc_%s(void);" % f.nome)
         o.append("u32 %s(u32, u32, u32, u32, u32, u32, u32, u32);" % f.nome)
+    o.append("")
+    # tabela única do overlay, em ordem de endereço do PS1 (busca binária)
+    o.append("static const RcCandidato rc_tabela[] = {")
+    for a in sorted(tabela):
+        k = tabela[a]
+        o.append("    {0x%08Xu, %s}," % (a, k if k in simb.funcs_rc else "RCS_" + k))
+    if not tabela:
+        o.append("    {0, 0},")
+    o.append("};")
+    o.append("#define RC_TABELA_N %d" % len(tabela))
     o.append("")
     o += acessos
     o.append("")
@@ -739,14 +748,15 @@ def main():
     # --- dados que só o assembly define ---
     d = ["# Gerado por recomp.py (dados do overlay %s que só existem em assembly)" % nome,
          ".set noreorder", ""]
+    arqs_dados = []
     for off, tipo, n in segs:
         if tipo in ("data", "rodata", "bss", "sbss", "sdata"):
             # tipo sem ponto = vem do assembly (com ponto = do .c); o arquivo
             # do splat tem o nome do segmento ou, sem nome, o offset
             arq = os.path.join(asmd, "data", "%s.%s.s" % (n or "%X" % off, tipo))
             if os.path.exists(arq):
+                arqs_dados.append(arq)
                 d.append("# %s" % os.path.relpath(arq, raiz))
-                d.append(".balign 8" if off % 8 == 0 else ".balign 4")
                 d.append(converter_dados(open(arq, encoding="utf-8").read()))
     for pasta, f in asm_funcs:
         # o splat põe no .s da função o rodata dela (jtbl, constantes)
@@ -762,13 +772,12 @@ def main():
         if not os.path.exists(arq):
             raise Erro("sem o .s do rodata %s (%s)" % (r, arq))
         d.append("# %s" % os.path.relpath(arq, raiz))
-        d.append(".balign 8")
         d.append(converter_dados(open(arq, encoding="utf-8").read()))
     texto_d = "\n".join(d)
     eqs = ["# apelidos (apelidos.txt) usados nos dados"]
     for k, (base, off) in sorted(apelidos.items()):
         if re.search(r"\b%s\b" % re.escape(k), texto_d):
-            eqs.append(".set %s, %s + 0x%X" % (k, base, off))
+            eqs.append(".set %s, %s %s 0x%X" % (k, base, "-" if off < 0 else "+", abs(off)))
     open(os.path.join(saida, "dados_%s.s" % nome), "w", encoding="utf-8").write(
         "\n".join(d[:3] + eqs + d[3:]) + "\n")
 
@@ -807,6 +816,16 @@ def main():
          "void Psyz_ModuleStop(void) {}"]
     open(os.path.join(saida, "entrada_%s.c" % nome), "w", encoding="utf-8").write("\n".join(e) + "\n")
 
+    # tudo o que foi lido: o CMake reconfigura (e o recomp.py roda de novo)
+    # quando um deles muda
+    deps = [yaml, os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt")]
+    deps += [a for a in arqs if os.path.exists(a)] + fontes
+    deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], f + ".s") for p, f in asm_funcs]
+    deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], r + ".s") for p, r in asm_rodata]
+    deps += [x for x in arqs_dados]
+    open(os.path.join(saida, "deps.txt"), "w", encoding="utf-8").write(
+        "".join(os.path.abspath(x) + "\n" for x in deps))
+
     open(os.path.join(saida, "fontes.txt"), "w", encoding="utf-8").write(
         "\n".join(os.path.relpath(c, raiz) for c in fontes) + "\n")
 
@@ -814,13 +833,15 @@ def main():
     estaticos = []
     for c in fontes:
         t = open(c, encoding="utf-8").read()
-        for n in simb.usados:
+        for n in set(simb.usados) | simb.nativas:
+            if n in simb.apelidos:
+                continue
             if re.search(r"^\s*static\b[^;(=]*\b%s\b" % re.escape(n), t, re.M):
                 estaticos.append("%s (%s)" % (n, os.path.relpath(c, raiz)))
     print("%s: %d funções, %d instruções, %d símbolos, %d nativas%s%s" % (
         nome, len(funcoes), sum(len(f.ins) for f in funcoes), len(simb.usados),
         len(simb.nativas), ", GTE" if gte else "",
-        " (%d INCLUDE_ASM de outras versões)" % outras if outras else ""))
+        ""))
     if estaticos:
         print("AVISO: static em C usado pelo assembly: " + ", ".join(estaticos))
 

@@ -12,18 +12,23 @@ static u32 pilha[PILHA_TAM / 4] __attribute__((aligned(16)));
 
 RcEstado rc = {.sp = (u32)(uintptr_t)&pilha[PILHA_TAM / 4] - 64};
 
-static u32 lixo[4]; // destino de acessos inválidos (avisados uma vez)
+static u32 lixo[4]; // destino de acessos inválidos (avisados)
+
+// avisos do runtime: no máximo 16 de cada tipo (o jogo chama a 60 Hz)
+#define AVISO(...)                                                             \
+    do {                                                                       \
+        static int avisos_;                                                    \
+        if (avisos_ < 16) {                                                    \
+            avisos_++;                                                         \
+            printf(__VA_ARGS__);                                               \
+        }                                                                      \
+    } while (0)
 
 u8* rc_traduzir(u32 a, int tam) {
     if (a - SCRATCH_PS1 < SCRATCH_TAM && a - SCRATCH_PS1 + tam <= SCRATCH_TAM) {
         return g_Scratchpad + (a - SCRATCH_PS1);
     }
-    static int avisos;
-    if (avisos < 16) {
-        avisos++;
-        printf("rc: acesso a endereço inválido 0x%08X (%d bytes)\n",
-               (unsigned)a, tam);
-    }
+    AVISO("rc: acesso a endereço inválido 0x%08X (%d bytes)\n", (unsigned)a, tam);
     return (u8*)lixo;
 }
 
@@ -33,8 +38,9 @@ u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
     u32 salvo = rc.sp;
     u32 r;
     u32* p = (u32*)RC_P(sp + 16, 16);
-    if ((uintptr_t)f >= RC_LIMITE_RAM || (uintptr_t)f < 0x100000) {
-        printf("rc: chamada a endereço inválido %p\n", f);
+    if ((uintptr_t)f >= RC_LIMITE_RAM || (uintptr_t)f < RC_PISO_RAM ||
+        ((uintptr_t)f & 3)) {
+        AVISO("rc: chamada a endereço inválido %p\n", f);
         return 0;
     }
     // o C chamado pode chamar código traduzido de volta: a pilha continua
@@ -47,13 +53,9 @@ u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
 
 u32 rc_nativa_ind(u32 f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp,
                   const char* func, u32 ps1) {
-    if (f >= RC_LIMITE_RAM || f < 0x100000) {
-        static int avisos;
-        if (avisos < 16) {
-            avisos++;
-            printf("rc: %s (0x%08X): jalr para 0x%08X\n", func, (unsigned)ps1,
-                   (unsigned)f);
-        }
+    if (f >= RC_LIMITE_RAM || f < RC_PISO_RAM || (f & 3)) {
+        AVISO("rc: %s (0x%08X): jalr para 0x%08X\n", func, (unsigned)ps1,
+              (unsigned)f);
         return 0;
     }
     return rc_nativa((const void*)(uintptr_t)f, a0, a1, a2, a3, sp);
@@ -66,10 +68,12 @@ u32 rc_entrar(RcFunc f, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5,
     u32 sp = (rc.sp - 32) & ~7u;
     u32* q = (u32*)(uintptr_t)sp;
     u32 salvo = rc.sp;
-    q[4] = a4, q[5] = a5, q[6] = a6, q[7] = a7;
+    // folga de 4 KB para os quadros das funções traduzidas chamadas daqui
     if (sp < (u32)(uintptr_t)pilha + 4096) {
-        printf("rc: pilha do código traduzido esgotada\n");
+        AVISO("rc: pilha do código traduzido esgotada\n");
+        return 0;
     }
+    q[4] = a4, q[5] = a5, q[6] = a6, q[7] = a7;
     rc.a0 = a0, rc.a1 = a1, rc.a2 = a2, rc.a3 = a3;
     rc.sp = sp;
     f();
@@ -78,7 +82,7 @@ u32 rc_entrar(RcFunc f, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5,
 }
 
 void rc_salto_invalido(const char* func, u32 alvo) {
-    printf("rc: %s: salto para 0x%08X fora da tabela\n", func, (unsigned)alvo);
+    AVISO("rc: %s: salto para 0x%08X fora da tabela\n", func, (unsigned)alvo);
 }
 
 // divisão do R3000: por zero e INT_MIN / -1 não param o processador
@@ -105,17 +109,23 @@ void rc_divu(u32 n, u32 d, u32* lo, u32* hi) {
     }
 }
 
-u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* c, int n) {
-    for (int i = 0; i < n; i++) {
-        if (c[i].ps2) {
-            return (u32)(uintptr_t)c[i].ps2 + (ps1 - c[i].ps1);
+u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* tab, int n) {
+    // último da tabela com endereço <= ps1; dali para baixo, o primeiro que
+    // existe no port (até 256 KB abaixo, como no recomp.py)
+    int ini = 0, fim = n;
+    while (ini < fim) {
+        int m = (ini + fim) / 2;
+        if (tab[m].ps1 <= ps1) {
+            ini = m + 1;
+        } else {
+            fim = m;
         }
     }
-    static int avisos;
-    if (avisos < 16) {
-        avisos++;
-        printf("rc: símbolo %s (0x%08X) não existe no port\n", nome,
-               (unsigned)ps1);
+    for (int i = ini - 1; i >= 0 && ps1 - tab[i].ps1 < 0x40000u; i--) {
+        if (tab[i].ps2) {
+            return (u32)(uintptr_t)tab[i].ps2 + (ps1 - tab[i].ps1);
+        }
     }
-    return (u32)(uintptr_t)lixo;
+    AVISO("rc: símbolo %s (0x%08X) não existe no port\n", nome, (unsigned)ps1);
+    return RC_SEM_SIMBOLO;
 }

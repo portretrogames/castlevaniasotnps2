@@ -148,7 +148,7 @@ index 7a143ef..08ee217 100644
  #else
      /* 0x370 80072F40 */ s32 unk20; // used as an Entity for maria
 diff --git a/include/primitive.h b/include/primitive.h
-index f9cbe7f..ad6c14f 100644
+index f9cbe7f..f6c010f 100644
 --- a/include/primitive.h
 +++ b/include/primitive.h
 @@ -46,9 +46,18 @@ typedef enum {
@@ -248,20 +248,39 @@ index f9cbe7f..ad6c14f 100644
      u_long dummy;
  #endif
      struct SubPrim prim[4];
+@@ -358,6 +369,15 @@ typedef struct {
+     /* 0x24 */ u8 pad[8];
+ } PrimWeapon017; /* size = 0x2C */
+ 
++#ifdef __PS2__
++// port PS2: o código recompilado (offsets do PS1) depende deste layout
++STATIC_ASSERT(sizeof(Primitive) == 0x34, "Primitive com o layout do PS1");
++STATIC_ASSERT(OFF(Primitive, type) == 0x07, "Primitive com o layout do PS1");
++STATIC_ASSERT(OFF(Primitive, x0) == 0x08, "Primitive com o layout do PS1");
++STATIC_ASSERT(OFF(Primitive, r1) == 0x10, "Primitive com o layout do PS1");
++STATIC_ASSERT(OFF(Primitive, priority) == 0x26, "Primitive com o layout do PS1");
++STATIC_ASSERT(OFF(Primitive, drawMode) == 0x32, "Primitive com o layout do PS1");
++#endif
+ STATIC_ASSERT(sizeof(Primitive) == sizeof(Primitive2), "unaligned");
+ STATIC_ASSERT(sizeof(Primitive) == sizeof(FakePrim), "unaligned");
+ STATIC_ASSERT(sizeof(Primitive) == sizeof(PrimLineG2), "unaligned");
 diff --git a/src/boss/bo0/e_marionette.c b/src/boss/bo0/e_marionette.c
-index 1f4c49e..943733a 100644
+index 1f4c49e..6085ce7 100644
 --- a/src/boss/bo0/e_marionette.c
 +++ b/src/boss/bo0/e_marionette.c
-@@ -2,4 +2,11 @@
+@@ -2,4 +2,14 @@
  #include "bo0.h"
  
  #define SPRITES sprites_bo0_3
 +#ifdef __PS2__
 +// port PS2: no bo0 o g_EInitSlinger que a Marionete lê (bug do jogo, que o PSP
 +// corrige) fica, pelo arquivo de símbolos do build matching, em 0x801806A6:
-+// o meio do g_EInitOwlKnight (0x8018069C). Mesmos bytes que no PS1.
-+extern EInit g_EInitOwlKnight;
-+#define g_EInitSlinger (*(EInit*)((u8*)&g_EInitOwlKnight + 0xA))
++// depois do g_EInitOwlKnight (0x8018069C, 10 bytes), no padding e no começo do
++// EInit seguinte. Aqui um vetor com os mesmos valores do PS1 (lidos como u16)
++// em vez de ler além do objeto (no PS2 a ordem dos dados é outra). Global:
++// o código recompilado também usa (apelidos.txt).
++const u16 rc_g_EInitSlinger_ps1[6] = {0x0000, 0x8008, 0x0000, 0x0049, 0x02CB, 0x0015};
++#define g_EInitSlinger rc_g_EInitSlinger_ps1
 +#endif
  #include "../../st/e_marionette.h"
 diff --git a/src/boss/bo0/e_normal_form.c b/src/boss/bo0/e_normal_form.c
@@ -505,21 +524,28 @@ index fb0b59c..0c90b3f 100644
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
 diff --git a/src/pc/sotn.c b/src/pc/sotn.c
-index 354bbe2..df3a515 100644
+index 354bbe2..526c2a7 100644
 --- a/src/pc/sotn.c
 +++ b/src/pc/sotn.c
-@@ -68,6 +68,10 @@ void func_800EA538(s32 arg0);
+@@ -68,6 +68,17 @@ void func_800EA538(s32 arg0);
  void func_800EA5AC(u16 a, u8 r, u8 g, u8 b);
  void SetFadeMode(u32 arg0);
  void func_800EB758(s16 px, s16 py, Entity* e, u8 flags, POLY_GT4* p, u8 flipX);
 +#ifdef __PS2__
++// port PS2: o modo FORTE do roteiro de teste (ps2/psyz_ps2/ps2_resto.c, sem
++// game.h) escreve nestes offsets do g_Status; o código recompilado usa o
++// PlayerState com o layout do PS1
++STATIC_ASSERT(OFF(PlayerStatus, hp) == 0x23C, "ps2_resto.c: FORTE");
++STATIC_ASSERT(OFF(PlayerStatus, hpMax) == 0x240, "ps2_resto.c: FORTE");
++STATIC_ASSERT(OFF(PlayerStatus, statsBase) == 0x254, "ps2_resto.c: FORTE");
++STATIC_ASSERT(sizeof(PlayerState) == 0x3D0, "PlayerState com o layout do PS1");
 +void func_800EB758_prim(
 +    s16 px, s16 py, Entity* e, u8 flags, Primitive* p, u8 flipX);
 +#endif
  bool func_80131F68(void);
  DR_ENV* func_800EDB08(Primitive* prim);
  u16* func_80106A28(u32 arg0, u16 kind);
-@@ -159,7 +163,11 @@ bool InitGame(struct InitGameParams* params) {
+@@ -159,7 +170,11 @@ bool InitGame(struct InitGameParams* params) {
      api.func_800EA538 = func_800EA538;
      api.func_800EA5AC = func_800EA5AC;
      api.SetFadeMode = SetFadeMode;

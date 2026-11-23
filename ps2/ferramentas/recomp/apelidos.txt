@@ -6,7 +6,7 @@
 # próprio .c (patch).
 # overlay  símbolo  =  base + deslocamento
 rbo2  D_us_8018066C   = PrizeDrops + 0x0
-bo0   g_EInitSlinger  = g_EInitOwlKnight + 0xA   # 0x8018069C + 0xA (campo enemyId)
+bo0   g_EInitSlinger  = rc_g_EInitSlinger_ps1 + 0x0   # valores do PS1 em 0x801806A6 (e_marionette.c)
 # funções static em C chamadas pelo assembly (no PS1 ficam no mesmo .o): ponte
 # global no .c (rc_ponte_*, só no PS2)
 bo2   DrawCutsceneActorName = rc_ponte_DrawCutsceneActorName + 0x0
@@ -17,3 +17,6 @@ rbo2  RunCutsceneEvents     = rc_ponte_RunCutsceneEvents + 0x0
 rbo2  ScaleCutsceneAvatar   = rc_ponte_ScaleCutsceneAvatar + 0x0
 bo2   SetCutsceneScript     = rc_ponte_SetCutsceneScript + 0x0
 rbo2  SetCutsceneScript     = rc_ponte_SetCutsceneScript + 0x0
+# endereço antes do começo de um vetor (o código soma índice*tamanho a partir
+# dele): no PS1 cai no fim da variável vizinha; no PS2 elas não são vizinhas
+*     D_8007331C            = g_Entities + -0xBC   # &g_Entities[-1] (bo6: RicGetFreeEntityReverse)

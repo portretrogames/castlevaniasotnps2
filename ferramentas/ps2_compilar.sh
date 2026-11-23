@@ -77,9 +77,15 @@ echo "versão: $VERSAO"
 for par in st/rno4:strno4 boss/bo0:bobo0 boss/bo2:bobo2 boss/bo4:bobo4 \
         boss/bo6:bobo6 boss/bo7:bobo7 boss/rbo1:borbo1 boss/rbo2:borbo2 \
         boss/rbo6:borbo6 boss/rbo8:borbo8; do
-    if [ ! -d "asm/us/${par%%:*}/nonmatchings" ]; then
+    # marcador gravado só depois do split inteiro: extração interrompida ou
+    # yaml mudado = splat de novo (o recomp.py também falha se faltar um .s)
+    marca="asm/us/${par%%:*}/.splat_ps2"
+    yaml="config/splat.us.${par#*:}.yaml"
+    if [ ! -f "$marca" ] || [ "$yaml" -nt "$marca" ]; then
         echo "splat: ${par#*:}"
-        .venv/bin/python3 -m splat split "config/splat.us.${par#*:}.yaml" >/dev/null
+        rm -f "$marca"
+        .venv/bin/python3 -m splat split "$yaml" >/dev/null
+        touch "$marca"
     fi
 done
 
@@ -93,6 +99,16 @@ cmake -B "$B" -G Ninja \
     -DPS2_VERSAO="$VERSAO" \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
+
+# código recompilado: apelidos de símbolos do PS1 e funções C chamadas
+# (ps2/ferramentas/recomp/conferir.py; falha = corrigir no apelidos.txt)
+for par in st/rno4 boss/bo0 boss/bo2 boss/bo6 boss/bo7 boss/rbo1 boss/rbo2 \
+        boss/rbo6 boss/rbo8; do
+    o="${par#*/}"
+    python3 "$AQUI/ps2/ferramentas/recomp/conferir.py" "$PS2DEV/ee/bin/mips64r5900el-ps2-elf-nm" \
+        "$B/sotn" "$B/ps2_modulos/${o}_r.o" "$B/recomp/$o/rc_$o.c" > "$B/recomp/$o/conferir.txt" ||
+        { grep -v "^           " "$B/recomp/$o/conferir.txt"; echo "ERRO: conferir.py $o (ver acima)"; exit 1; }
+done
 
 # pasta de teste: o ELF e o disco no padrão dos ports (disk1.cue/.bin, links
 # para o disco do usuário em ROM/ via disks/; nada do jogo é copiado)

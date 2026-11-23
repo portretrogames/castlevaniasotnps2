@@ -786,6 +786,9 @@ def main():
                 prox = [o for o, _, _ in segs[j + 1:] if o > off]
                 r = re.search(r"^\s*(?:glabel|dlabel)\s+(\S+)\s*\n\s*/\*\s*[0-9A-F]+\s+([0-9A-F]{8})\b",
                               texto, re.M)
+                if tipo == "data" and r and (vram is None or not prox):
+                    print("AVISO: %s sem faixa de cena (sem vram ou é o último "
+                          "segmento)" % os.path.relpath(arq, raiz))
                 if tipo == "data" and vram is not None and prox and r:
                     ini = int(r.group(2), 16)
                     fim = vram + prox[0]
@@ -831,21 +834,25 @@ def main():
          "extern LayoutEntity* entityLayoutHorizontal[] __attribute__((weak));",
          "extern LayoutEntity* entityLayoutVertical[] __attribute__((weak));",
          "extern PfnEntityUpdate* PfnEntityUpdates;",
-         "typedef struct { const void* pcAddr; unsigned psxAddr; unsigned size; } RcCena;",
-         "void CutscenePcAlloc(const RcCena* symbols, int count); // src/pc/pc.h",
+         '#include "%s"' % os.path.normpath(os.path.join(raiz, "src", "pc", "pc.h")),
          "extern LayoutEntity** g_pStObjLayoutHorizontal;",
          "extern LayoutEntity** g_pStObjLayoutVertical;",
          ""]
     # dados de cena definidos em C (cenas.txt)
     arq_cenas = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cenas.txt")
-    for l in open(arq_cenas, encoding="utf-8"):
+    for k, l in enumerate(open(arq_cenas, encoding="utf-8")):
         l = l.split("#")[0].split()
-        if len(l) == 4 and l[0] == nome:
+        if l and len(l) != 4:
+            raise Erro("cenas.txt:%d: esperado 'overlay símbolo endereço tamanho'" % (k + 1))
+        if l and l[0] == nome:
             cenas.append((l[1], int(l[2], 16), int(l[3], 16)))
     cenas.sort(key=lambda c: c[1])
+    for a, b in zip(cenas, cenas[1:]):
+        if a[1] + a[2] > b[1]:
+            raise Erro("faixas de cena sobrepostas: %s e %s (cenas.txt?)" % (a[0], b[0]))
     for k, (rot, ini, tam) in enumerate(cenas):
         e.append('extern char rc_cena_%d[] __asm__("%s");' % (k, rot))
-    e.append("static const RcCena rc_cenas[] = {")
+    e.append("static const CutsceneSymbolRange rc_cenas[] = {")
     for k, (rot, ini, tam) in enumerate(cenas):
         e.append("    {rc_cena_%d, 0x%08Xu, 0x%Xu}, // %s" % (k, ini, tam, rot))
     if not cenas:

@@ -114,7 +114,8 @@ static void Carregar(void) {
     }
 }
 
-// 1 = achou um SOTN_TESTE.MCR válido na pasta do ELF (já em g_mc_imagem)
+// SOTN_TESTE.MCR na pasta do ELF: 1 = válido (já em g_mc_imagem), -1 =
+// existe mas está ruim, 0 = não existe
 static int CartaoTeste(const char* pasta) {
     char c[300];
     FILE* f;
@@ -127,22 +128,28 @@ static int CartaoTeste(const char* pasta) {
     n = fread(g_mc_imagem, 1, MC_TAM, f);
     fclose(f);
     if (n != MC_TAM || !mc_valida(g_mc_imagem)) {
-        printf("cartao: %s invalido (%u bytes): ignorado\n", c, (unsigned)n);
+        printf("cartao: TESTE: %s invalido (%u bytes): sem memory card "
+               "(o mc0 nao e usado)\n", c, (unsigned)n);
         memset(g_mc_imagem, 0, MC_TAM);
-        return 0;
+        return -1;
     }
     printf("cartao: TESTE: usando %s (nada e gravado no memory card)\n", c);
     return 1;
 }
 
 void Ps2Cartao_Iniciar(const char* pasta) {
+    int t;
     g_mc_presente = 0;
+    g_Ps2CartaoTeste = 0;
     estado = SEM_CARTAO;
-    if (CartaoTeste(pasta)) {
+    t = CartaoTeste(pasta);
+    if (t) {
+        // modo de teste: o memory card do PS2 nem é iniciado; com o arquivo
+        // ruim o jogo vê a porta vazia (nunca cai no mc0 de verdade)
         mc_fechar_todos();
         g_Ps2CartaoTeste = 1;
-        g_mc_presente = 1;
-        estado = PRONTO;
+        g_mc_presente = t > 0;
+        estado = t > 0 ? PRONTO : ILEGIVEL;
         return;
     }
     if (!kit_cartao_iniciar() || kit_cartao_info(0) < 0) {
@@ -210,8 +217,11 @@ static void Falhou(void) {
 void Ps2Cartao_Quadro(void) {
     kit_cartao_arquivo a[3];
     int n = 0;
+    if (g_Ps2CartaoTeste) {
+        return; // o kit nem foi iniciado; nada é gravado
+    }
     kit_cartao_passo();
-    if (g_Ps2CartaoTeste || !g_mc_presente) {
+    if (!g_mc_presente) {
         return;
     }
     if (gravando && !kit_cartao_ocupado()) {
@@ -266,6 +276,25 @@ void Ps2Cartao_Quadro(void) {
     } else {
         Falhou(); // recusado pelo kit (não deveria): conta como falha
     }
+}
+
+int Ps2Cartao_SaveTeste(int n, void* dst, int tam) {
+    int i;
+    if (!g_Ps2CartaoTeste || !g_mc_presente || tam <= 0 || tam > 0x2000) {
+        return 0;
+    }
+    // diretório: quadro i (0x80 bytes), 0x51 = 1º bloco de um arquivo; o
+    // bloco começa com o cabeçalho "SC" do PS1
+    for (i = 1; i < 16; i++) {
+        const uint8_t* d = &g_mc_imagem[0x80 * i];
+        const uint8_t* b = &g_mc_imagem[0x2000 * i];
+        if (d[0] == 0x51 && !memcmp(d + 0xA, "BASLUS-00067DRAX", 16) &&
+            b[0] == 'S' && b[1] == 'C' && n-- == 0) {
+            memcpy(dst, b, (size_t)tam);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // ---- chamadas do PsyZ (plat_unix.c, libcard.c) ----

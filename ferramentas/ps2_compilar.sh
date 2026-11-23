@@ -6,7 +6,7 @@
 #   AUTO_START=1 bash ferramentas/ps2_compilar.sh   # "aperta" START sozinho (teste)
 #   ESTAGIO=nz0 bash ferramentas/ps2_compilar.sh    # entra direto numa área (teste)
 #   ESTAGIO=np3-save LOG=1 bash ...                 # começa na sala de save (teste do memory card)
-#   SAVE=../saves_teste/14_richter.mcr bash ...     # cartão de teste (nada vai para o mc0);
+#   SAVE=../saves_teste/14_richter_bo6.mcr bash ... # cartão de teste (nada vai para o mc0);
 #   SAVE=... ESTAGIO=bo6 bash ...                   # com ESTAGIO: o save é aplicado na fase
 #   PS2_SOFTWARE=1 bash ferramentas/ps2_compilar.sh # desenho por software (referência)
 #   LOG=1 bash ferramentas/ps2_compilar.sh          # grava sotn_log.txt no pendrive
@@ -19,7 +19,8 @@ set -euo pipefail
 
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"   # Codigo/
 if [ -n "${SAVE:-}" ]; then                   # antes do cd (caminho relativo)
-    SAVE="$(realpath "$SAVE")" && [ -f "$SAVE" ] || { echo "ERRO: SAVE=$SAVE não existe"; exit 1; }
+    [ -f "$SAVE" ] || { echo "ERRO: SAVE=$SAVE não existe" >&2; exit 1; }
+    SAVE="$(realpath "$SAVE")"
 fi
 DECOMP="$AQUI/referencia/sotn-decomp"
 export PS2DEV="${PS2DEV:-$HOME/ps2dev/ps2dev}" PS2SDK="${PS2SDK:-$HOME/ps2dev/ps2dev/ps2sdk}"

@@ -1,0 +1,19 @@
+# Apelidos dos overlays recompilados: símbolos do PS1 que o C do sotn-decomp
+# define com outro nome ou que ficam no meio de outro objeto. No build do PS1
+# (matching) quem resolve é o arquivo de símbolos passado ao linker; aqui o
+# recomp.py aplica no C gerado (acesso/chamada vão para base + deslocamento) e
+# no .s de dados (.set). Referência a apelido em C do sotn-decomp: #define no
+# próprio .c (patch).
+# overlay  símbolo  =  base + deslocamento
+rbo2  D_us_8018066C   = PrizeDrops + 0x0
+bo0   g_EInitSlinger  = g_EInitOwlKnight + 0xA   # 0x8018069C + 0xA (campo enemyId)
+# funções static em C chamadas pelo assembly (no PS1 ficam no mesmo .o): ponte
+# global no .c (rc_ponte_*, só no PS2)
+bo2   DrawCutsceneActorName = rc_ponte_DrawCutsceneActorName + 0x0
+bo2   RunCutsceneEvents     = rc_ponte_RunCutsceneEvents + 0x0
+bo2   ScaleCutsceneAvatar   = rc_ponte_ScaleCutsceneAvatar + 0x0
+rbo2  DrawCutsceneActorName = rc_ponte_DrawCutsceneActorName + 0x0
+rbo2  RunCutsceneEvents     = rc_ponte_RunCutsceneEvents + 0x0
+rbo2  ScaleCutsceneAvatar   = rc_ponte_ScaleCutsceneAvatar + 0x0
+bo2   SetCutsceneScript     = rc_ponte_SetCutsceneScript + 0x0
+rbo2  SetCutsceneScript     = rc_ponte_SetCutsceneScript + 0x0

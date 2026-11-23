@@ -72,6 +72,17 @@ else
 fi
 echo "versão: $VERSAO"
 
+# Parte 6: overlays com funções ainda em assembly no sotn-decomp entram
+# recompiladas (ps2/cmake/recomp.cmake). O .s vem do splat, que lê o disco.
+for par in st/rno4:strno4 boss/bo0:bobo0 boss/bo2:bobo2 boss/bo4:bobo4 \
+        boss/bo6:bobo6 boss/bo7:bobo7 boss/rbo1:borbo1 boss/rbo2:borbo2 \
+        boss/rbo6:borbo6 boss/rbo8:borbo8; do
+    if [ ! -d "asm/us/${par%%:*}/nonmatchings" ]; then
+        echo "splat: ${par#*:}"
+        .venv/bin/python3 -m splat split "config/splat.us.${par#*:}.yaml" >/dev/null
+    fi
+done
+
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \

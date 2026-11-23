@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Runtime do código recompilado: ver recomp_rt.h.
+#include "recomp_rt.h"
+#include <stdio.h>
+
+extern u8 g_Scratchpad[]; // scratchpad.h (PsyZ): 0x400 bytes
+#define SCRATCH_PS1 0x1F800000u
+#define SCRATCH_TAM 0x400u
+
+#define PILHA_TAM (128 * 1024)
+static u32 pilha[PILHA_TAM / 4] __attribute__((aligned(16)));
+
+RcEstado rc = {.sp = (u32)(uintptr_t)&pilha[PILHA_TAM / 4] - 64};
+
+static u32 lixo[4]; // destino de acessos inválidos (avisados uma vez)
+
+u8* rc_traduzir(u32 a, int tam) {
+    if (a - SCRATCH_PS1 < SCRATCH_TAM && a - SCRATCH_PS1 + tam <= SCRATCH_TAM) {
+        return g_Scratchpad + (a - SCRATCH_PS1);
+    }
+    static int avisos;
+    if (avisos < 16) {
+        avisos++;
+        printf("rc: acesso a endereço inválido 0x%08X (%d bytes)\n",
+               (unsigned)a, tam);
+    }
+    return (u8*)lixo;
+}
+
+typedef u32 (*Nativa8)(u32, u32, u32, u32, u32, u32, u32, u32);
+
+u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
+    u32 salvo = rc.sp;
+    u32 r;
+    u32* p = (u32*)RC_P(sp + 16, 16);
+    if ((uintptr_t)f >= RC_LIMITE_RAM || (uintptr_t)f < 0x100000) {
+        printf("rc: chamada a endereço inválido %p\n", f);
+        return 0;
+    }
+    // o C chamado pode chamar código traduzido de volta: a pilha continua
+    // abaixo do quadro de quem chamou
+    rc.sp = sp;
+    r = ((Nativa8)f)(a0, a1, a2, a3, p[0], p[1], p[2], p[3]);
+    rc.sp = salvo;
+    return r;
+}
+
+u32 rc_nativa_ind(u32 f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp,
+                  const char* func, u32 ps1) {
+    if (f >= RC_LIMITE_RAM || f < 0x100000) {
+        static int avisos;
+        if (avisos < 16) {
+            avisos++;
+            printf("rc: %s (0x%08X): jalr para 0x%08X\n", func, (unsigned)ps1,
+                   (unsigned)f);
+        }
+        return 0;
+    }
+    return rc_nativa((const void*)(uintptr_t)f, a0, a1, a2, a3, sp);
+}
+
+u32 rc_entrar(RcFunc f, u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5,
+              u32 a6, u32 a7) {
+    // quadro de quem chama, como no PS1: 16 bytes para a0..a3, depois os
+    // argumentos 5 a 8
+    u32 sp = (rc.sp - 32) & ~7u;
+    u32* q = (u32*)(uintptr_t)sp;
+    u32 salvo = rc.sp;
+    q[4] = a4, q[5] = a5, q[6] = a6, q[7] = a7;
+    if (sp < (u32)(uintptr_t)pilha + 4096) {
+        printf("rc: pilha do código traduzido esgotada\n");
+    }
+    rc.a0 = a0, rc.a1 = a1, rc.a2 = a2, rc.a3 = a3;
+    rc.sp = sp;
+    f();
+    rc.sp = salvo;
+    return rc.v0;
+}
+
+void rc_salto_invalido(const char* func, u32 alvo) {
+    printf("rc: %s: salto para 0x%08X fora da tabela\n", func, (unsigned)alvo);
+}
+
+// divisão do R3000: por zero e INT_MIN / -1 não param o processador
+void rc_div(s32 n, s32 d, u32* lo, u32* hi) {
+    if (d == 0) {
+        *lo = n >= 0 ? 0xFFFFFFFFu : 1;
+        *hi = (u32)n;
+    } else if (n == (s32)0x80000000 && d == -1) {
+        *lo = 0x80000000u;
+        *hi = 0;
+    } else {
+        *lo = (u32)(n / d);
+        *hi = (u32)(n % d);
+    }
+}
+
+void rc_divu(u32 n, u32 d, u32* lo, u32* hi) {
+    if (d == 0) {
+        *lo = 0xFFFFFFFFu;
+        *hi = n;
+    } else {
+        *lo = n / d;
+        *hi = n % d;
+    }
+}
+
+u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* c, int n) {
+    for (int i = 0; i < n; i++) {
+        if (c[i].ps2) {
+            return (u32)(uintptr_t)c[i].ps2 + (ps1 - c[i].ps1);
+        }
+    }
+    static int avisos;
+    if (avisos < 16) {
+        avisos++;
+        printf("rc: símbolo %s (0x%08X) não existe no port\n", nome,
+               (unsigned)ps1);
+    }
+    return (u32)(uintptr_t)lixo;
+}

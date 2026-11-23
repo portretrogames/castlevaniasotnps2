@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..475744a 100644
+index f783c2b..63ed47e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -66,7 +66,7 @@ index f783c2b..475744a 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,7 +2445,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,12 +2445,26 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -75,7 +75,26 @@ index f783c2b..475744a 100644
      target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
  endif()
  
-@@ -2452,7 +2475,7 @@ function(add_overlay name)
+ psyz_exports(${PROJECT_NAME})
+ 
++if(PS2)
++    # port PS2, parte 6: overlays com funções ainda em assembly entram com elas
++    # recompiladas para C (ps2/cmake/recomp.cmake)
++    include(${PSYZ_PS2_DIR}/cmake/recomp.cmake)
++    ps2_recomp(rno4 st/rno4 splat.us.strno4.yaml SOURCE_FILES_STAGE_RNO4)
++    # chefes que o PC ainda não tem (bo4 já é todo C na versão US, mas não
++    # estava ligado)
++    set(PS2_RECOMP_CHEFES bo0 bo2 bo4 bo6 bo7 rbo1 rbo2 rbo6 rbo8)
++    foreach(_chefe ${PS2_RECOMP_CHEFES})
++        ps2_recomp(${_chefe} boss/${_chefe} splat.us.bo${_chefe}.yaml
++                   PS2_FONTES_${_chefe})
++    endforeach()
++endif()
++
+ function(add_overlay name)
+     psyz_add_module(${name} SOURCES ${ARGN} HOST ${PROJECT_NAME})
+     set(_target ${name})
+@@ -2452,7 +2489,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -84,6 +103,368 @@ index f783c2b..475744a 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
+@@ -2462,6 +2499,11 @@ function(add_overlay name)
+ endfunction()
+ 
+ add_overlay(sel ${SOURCE_FILES_STAGE_SEL})
++if(PS2)
++    foreach(_chefe ${PS2_RECOMP_CHEFES})
++        add_overlay(${_chefe} ${PS2_FONTES_${_chefe}})
++    endforeach()
++endif()
+ add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
+ add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
+ add_overlay(lib ${SOURCE_FILES_STAGE_LIB})
+diff --git a/include/common.h b/include/common.h
+index 2a3ec8b..81b15d3 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -44,7 +44,13 @@
+ #include <assert.h>
+ #ifndef _MSC_VER
+ #define STATIC_ASSERT _Static_assert
++#ifdef __PS2__
++// port PS2: o gcc 15 não aceita o atributo depois do declarador numa definição
++// de função (static void f(void) UNUSED {}), como alguns .c dos chefes usam
++#define UNUSED
++#else
+ #define UNUSED __attribute__((unused))
++#endif
+ #else
+ #define STATIC_ASSERT static_assert
+ #define UNUSED
+diff --git a/include/game.h b/include/game.h
+index 7a143ef..08ee217 100644
+--- a/include/game.h
++++ b/include/game.h
+@@ -1999,7 +1999,8 @@ typedef struct {
+     // unk18 & 0xFA00 give elemental status of damage received
+     /* 0x368 80072F38 */ s32 unk18;
+     /* 0x36C 80072F3C */ s32 warp_flag;
+-#ifdef PLATFORM_PSYZ
++// port PS2: ponteiro de 32 bits, layout do PS1 (código recompilado, ps2/ferramentas/recomp)
++#if defined(PLATFORM_PSYZ) && !defined(__PS2__)
+     /* 80072F40 */ signed long long unk20; // used as an Entity for maria
+ #else
+     /* 0x370 80072F40 */ s32 unk20; // used as an Entity for maria
+diff --git a/include/primitive.h b/include/primitive.h
+index f9cbe7f..ad6c14f 100644
+--- a/include/primitive.h
++++ b/include/primitive.h
+@@ -46,9 +46,18 @@ typedef enum {
+     PRIM_G4_ALT = PRIM_G4 | 0x10
+ } PrimitiveType;
+ 
++// Port PS2: ponteiros de 32 bits, então a Primitive fica com o layout do PS1
++// (sem o dummy). O código dos overlays ainda em assembly, recompilado para o
++// PS2 (ps2/ferramentas/recomp), acessa as primitivas com os offsets do PS1.
++// No PS2 a Primitive deixa de ter os campos nas mesmas posições da POLY_GT4
++// do PsyZ: quem trata uma como a outra usa func_800EB758_prim.
++#if TARGET == TARGET_PSP || (defined(PLATFORM_PSYZ) && !defined(__PS2__))
++#define PRIM_DUMMY
++#endif
++
+ typedef struct Primitive {
+     /* 0x00 */ struct Primitive* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -89,6 +98,7 @@ typedef struct Primitive {
+     /* 0x32 */ u16 drawMode;
+ } Primitive; /* size=0x34 */
+ 
++#ifndef __PS2__ // no PS2 a Primitive tem o layout do PS1 (ver PRIM_DUMMY)
+ SYNC_FIELD(POLY_GT3, Primitive, x0);
+ SYNC_FIELD(POLY_GT3, Primitive, y0);
+ SYNC_FIELD(POLY_GT3, Primitive, x1);
+@@ -103,12 +113,13 @@ SYNC_FIELD(POLY_GT4, Primitive, x2);
+ SYNC_FIELD(POLY_GT4, Primitive, y2);
+ SYNC_FIELD(POLY_GT4, Primitive, x3);
+ SYNC_FIELD(POLY_GT4, Primitive, y3);
++#endif
+ 
+ // FakePrim is really the wrong name for this.
+ // But it's an alternate use of the Primitive structure.
+ typedef struct FakePrim {
+     struct FakePrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -139,7 +150,7 @@ typedef struct FakePrim {
+ // it this for now. That one use is in RicEntityCrashHydroStorm.
+ typedef struct PrimLineG2 {
+     struct PrimLineG2* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -169,7 +180,7 @@ typedef struct PrimLineG2 {
+ 
+ typedef struct AxePrim {
+     struct AxePrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -204,7 +215,7 @@ typedef struct AxePrim {
+ // dai/e_corner_guard
+ typedef struct EntranceCascadePrim {
+     /* 0x00 */ struct EntranceCascadePrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ s32 : 32;
+@@ -234,7 +245,7 @@ typedef struct EntranceCascadePrim {
+ 
+ typedef struct FrozenShadePrim {
+     /* 0x00 */ struct FrozenShadePrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -273,7 +284,7 @@ typedef struct FrozenShadePrim {
+ 
+ typedef struct NumericPrim {
+     /* 0x00 */ struct NumericPrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -325,7 +336,7 @@ struct SubPrim {
+ 
+ typedef struct Primitive2 {
+     struct Primitive2* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     struct SubPrim prim[4];
+diff --git a/src/boss/bo0/e_marionette.c b/src/boss/bo0/e_marionette.c
+index 1f4c49e..943733a 100644
+--- a/src/boss/bo0/e_marionette.c
++++ b/src/boss/bo0/e_marionette.c
+@@ -2,4 +2,11 @@
+ #include "bo0.h"
+ 
+ #define SPRITES sprites_bo0_3
++#ifdef __PS2__
++// port PS2: no bo0 o g_EInitSlinger que a Marionete lê (bug do jogo, que o PSP
++// corrige) fica, pelo arquivo de símbolos do build matching, em 0x801806A6:
++// o meio do g_EInitOwlKnight (0x8018069C). Mesmos bytes que no PS1.
++extern EInit g_EInitOwlKnight;
++#define g_EInitSlinger (*(EInit*)((u8*)&g_EInitOwlKnight + 0xA))
++#endif
+ #include "../../st/e_marionette.h"
+diff --git a/src/boss/bo0/e_normal_form.c b/src/boss/bo0/e_normal_form.c
+index 31226cc..8eaa2c7 100644
+--- a/src/boss/bo0/e_normal_form.c
++++ b/src/boss/bo0/e_normal_form.c
+@@ -1192,7 +1192,11 @@ void EntityBlastAttack(Entity* self) {
+         self->velocityY = 0;
+         if (self->facingLeft) {
+             self->velocityX = FIX(-0.5);
++#ifdef PLATFORM_PSYZ
++            self->ext.olroxBlast.unkAA.i.hi = -0x30;
++#else
+             self->ext.olroxBlast.unkAA.i.hi = -0x30U;
++#endif
+         } else {
+             self->velocityX = FIX(0.5);
+             self->ext.olroxBlast.unkAA.i.hi = 0x30;
+diff --git a/src/boss/bo2/e_cutscene_dialogue.c b/src/boss/bo2/e_cutscene_dialogue.c
+index 3fdf90f..8d4a6ff 100644
+--- a/src/boss/bo2/e_cutscene_dialogue.c
++++ b/src/boss/bo2/e_cutscene_dialogue.c
+@@ -28,3 +28,15 @@ INCLUDE_RODATA("boss/bo2/nonmatchings/e_cutscene_dialogue", D_us_801A1F6C);
+ INCLUDE_RODATA("boss/bo2/nonmatchings/e_cutscene_dialogue", D_us_801A1F78);
+ 
+ INCLUDE_ASM("boss/bo2/nonmatchings/e_cutscene_dialogue", EntityCutsceneDialogue);
++
++#ifdef __PS2__
++// Port PS2: o EntityCutsceneDialogue (assembly recompilado, em outro .o: ps2/
++// ferramentas/recomp) chama estas, que aqui são static (os .h compartilhados).
++// O ps2/ferramentas/recomp/apelidos.txt liga os nomes do PS1 a estas pontes.
++void rc_ponte_DrawCutsceneActorName(u16 actorIndex, Entity* self) {
++    DrawCutsceneActorName(actorIndex, self);
++}
++void rc_ponte_RunCutsceneEvents(void) { RunCutsceneEvents(); }
++u8 rc_ponte_SetCutsceneScript(u8* script) { return SetCutsceneScript(script); }
++void rc_ponte_ScaleCutsceneAvatar(u8 ySteps) { ScaleCutsceneAvatar(ySteps); }
++#endif
+diff --git a/src/boss/bo6/richter.c b/src/boss/bo6/richter.c
+index 957383b..efe6eb5 100644
+--- a/src/boss/bo6/richter.c
++++ b/src/boss/bo6/richter.c
+@@ -520,7 +520,9 @@ extern s32 D_us_801CF3E4;
+ extern s32 g_CutsceneFlags;
+ 
+ extern s32 D_us_801D169C; // padSim + 0xB0
++#ifndef PLATFORM_PSYZ // já definida acima (não é static)
+ static void func_us_801B5A14(s32 step);
++#endif
+ 
+ // not matching on PSP
+ void RichterThinking(void) {
+diff --git a/src/boss/bo6/us_39144.c b/src/boss/bo6/us_39144.c
+index c7a65fb..4ab9b31 100644
+--- a/src/boss/bo6/us_39144.c
++++ b/src/boss/bo6/us_39144.c
+@@ -1,6 +1,11 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #include "bo6.h"
+ 
++#ifdef PLATFORM_PSYZ // usada antes da definição (abaixo)
++Entity* RicCreateEntFactoryFromEntity(
++    Entity* source, u32 factoryParams, s32 arg2);
++#endif
++
+ extern s32 D_us_80181278;
+ extern AnimationFrame D_us_80181F1C[];
+ extern AnimationFrame D_us_801823C8[];
+diff --git a/src/boss/rbo2/e_cutscene_dialogue.c b/src/boss/rbo2/e_cutscene_dialogue.c
+index 09e3622..66405c5 100644
+--- a/src/boss/rbo2/e_cutscene_dialogue.c
++++ b/src/boss/rbo2/e_cutscene_dialogue.c
+@@ -27,3 +27,15 @@ INCLUDE_RODATA("boss/rbo2/nonmatchings/e_cutscene_dialogue", D_us_8019AE04);
+ INCLUDE_RODATA("boss/rbo2/nonmatchings/e_cutscene_dialogue", D_us_8019AE0C);
+ 
+ INCLUDE_ASM("boss/rbo2/nonmatchings/e_cutscene_dialogue", EntityCutsceneDialogue);
++
++#ifdef __PS2__
++// Port PS2: o EntityCutsceneDialogue (assembly recompilado, em outro .o: ps2/
++// ferramentas/recomp) chama estas, que aqui são static (os .h compartilhados).
++// O ps2/ferramentas/recomp/apelidos.txt liga os nomes do PS1 a estas pontes.
++void rc_ponte_DrawCutsceneActorName(u16 actorIndex, Entity* self) {
++    DrawCutsceneActorName(actorIndex, self);
++}
++void rc_ponte_RunCutsceneEvents(void) { RunCutsceneEvents(); }
++u8 rc_ponte_SetCutsceneScript(u8* script) { return SetCutsceneScript(script); }
++void rc_ponte_ScaleCutsceneAvatar(u8 ySteps) { ScaleCutsceneAvatar(ySteps); }
++#endif
+diff --git a/src/boss/rbo2/unk_1B284.c b/src/boss/rbo2/unk_1B284.c
+index 7396990..a90be29 100644
+--- a/src/boss/rbo2/unk_1B284.c
++++ b/src/boss/rbo2/unk_1B284.c
+@@ -1,5 +1,11 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #include "rbo2.h"
++
++#ifdef __PS2__
++// port PS2: no PS1 este endereço é o começo do PrizeDrops (d_prize_drops.c);
++// quem liga o nome é o arquivo de símbolos do linker do build matching
++#define D_us_8018066C PrizeDrops
++#endif
+ #include "sfx.h"
+ 
+ INCLUDE_ASM("boss/rbo2/nonmatchings/unk_1B284", EntityBreakable);
+@@ -85,7 +91,11 @@ void func_us_8019B52C(Entity* self) {
+         }
+         SetStep(1);
+     case 1:
++#ifdef PLATFORM_PSYZ // o 3º argumento não existe (o PS1 ignora a2)
++        AnimateEntity(D_us_8018066C, self);
++#else
+         AnimateEntity(D_us_8018066C, self, entity);
++#endif
+         self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
+         self->hitboxState = 0;
+         if (g_BossMgrState & BOSS_MGR_DEATH_FIGHT_ON) {
+@@ -120,7 +130,11 @@ void func_us_8019B52C(Entity* self) {
+             self->ext.deathBoss.speed = FIX(1.75);
+             self->step_s++;
+         case 1:
++#ifdef PLATFORM_PSYZ
++            AnimateEntity(D_us_8018066C, self);
++#else
+             AnimateEntity(D_us_8018066C, self, entity);
++#endif
+             MoveEntity();
+             prim = self->ext.deathBoss.prim;
+             posX = prim->x0;
+diff --git a/src/boss/rbo6/e_cutscene_dialogue.c b/src/boss/rbo6/e_cutscene_dialogue.c
+index e31969b..0f4f23c 100644
+--- a/src/boss/rbo6/e_cutscene_dialogue.c
++++ b/src/boss/rbo6/e_cutscene_dialogue.c
+@@ -45,7 +45,10 @@ static s16 D_us_8018087C[] = {
+     0x001D, 0x000A, 0x0035, 0x0010, 0x001B, 0x003D, 0x0017, 0x002E, 0x000B,
+     0x0049, 0x0042, 0x003D, 0x002A, 0x0001, 0x000C, 0x001B, 0x0034, 0x0041,
+     0x0035, 0x0008, 0x000E, 0x004D, 0x0011, 0x0034, 0x0041, 0x0029, 0x0048};
+-static const char* actor_names[] = {_S("Alucard"), _S("Dracula")};
++#ifndef PLATFORM_PSYZ
++static
++#endif
++    const char* actor_names[] = {_S("Alucard"), _S("Dracula")};
+ 
+ // Externs
+ extern u8* cutscene_1;
+diff --git a/src/dra/4B758.c b/src/dra/4B758.c
+index ac1c516..46f8d01 100644
+--- a/src/dra/4B758.c
++++ b/src/dra/4B758.c
+@@ -104,6 +104,22 @@ void func_800EB758(
+     }
+ }
+ 
++#ifdef __PS2__
++// Port PS2: a Primitive tem o layout do PS1 (primitive.h, PRIM_DUMMY), então
++// não dá mais para passá-la como POLY_GT4. Quem gira/escala uma primitiva (a
++// DRA e os overlays pelo g_api) usa esta, que leva só os x/y (os únicos campos
++// que a func_800EB758 lê e escreve).
++void func_800EB758_prim(
++    s16 pivotX, s16 pivotY, Entity* e, u8 flags, Primitive* prim, u8 flipX) {
++    POLY_GT4 p;
++    p.x0 = prim->x0, p.y0 = prim->y0, p.x1 = prim->x1, p.y1 = prim->y1;
++    p.x2 = prim->x2, p.y2 = prim->y2, p.x3 = prim->x3, p.y3 = prim->y3;
++    func_800EB758(pivotX, pivotY, e, flags, &p, flipX);
++    prim->x0 = p.x0, prim->y0 = p.y0, prim->x1 = p.x1, prim->y1 = p.y1;
++    prim->x2 = p.x2, prim->y2 = p.y2, prim->x3 = p.x3, prim->y3 = p.y3;
++}
++#endif
++
+ void ResetEntityArray(void) {
+     s32 i, j;
+     Entity* entity;
+diff --git a/src/dra/7879C.c b/src/dra/7879C.c
+index 1fef023..81df4eb 100644
+--- a/src/dra/7879C.c
++++ b/src/dra/7879C.c
+@@ -3044,8 +3044,13 @@ block_748:
+             prim->v2 = prim->v3 = var_s6 + var_s5 * (var_s1 + 1) / 8;
+         }
+         if (self->drawFlags & (ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE)) {
++#ifdef __PS2__ // prim não é POLY_GT4 (4B758.c)
++            func_800EB758_prim(self->posX.i.hi, self->posY.i.hi, self,
++                               self->drawFlags, prim, self->facingLeft);
++#else
+             func_800EB758(self->posX.i.hi, self->posY.i.hi, self,
+                           self->drawFlags, prim, self->facingLeft);
++#endif
+         }
+         if (sp44 == 0) {
+             if (sp70 == 0x29) {
+@@ -3393,8 +3398,13 @@ void EntityPlayerOutline(Entity* self) {
+         }
+         prim->v0 = prim->v1 = one;
+         prim->v2 = prim->v3 = one + height;
++#ifdef __PS2__ // prim não é POLY_GT4 (4B758.c)
++        func_800EB758_prim(self->posX.i.hi, self->posY.i.hi, self,
++                           self->drawFlags, prim, (u16)self->facingLeft);
++#else
+         func_800EB758(self->posX.i.hi, self->posY.i.hi, self, self->drawFlags,
+                       prim, (u16)self->facingLeft);
++#endif
+         prim->r0 = prim->r1 = prim->r2 = prim->r3 =
+             primData[0] * self->ext.playerOutline.brightness / 256;
+         prim->g0 = prim->g1 = prim->g2 = prim->g3 =
 diff --git a/src/pc/io.c b/src/pc/io.c
 index 923b522..6d5040c 100644
 --- a/src/pc/io.c
@@ -123,6 +504,33 @@ index fb0b59c..0c90b3f 100644
 +#ifndef __PS2__ // port PS2: main em ps2/psyz_ps2/ps2_main.c
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
+diff --git a/src/pc/sotn.c b/src/pc/sotn.c
+index 354bbe2..df3a515 100644
+--- a/src/pc/sotn.c
++++ b/src/pc/sotn.c
+@@ -68,6 +68,10 @@ void func_800EA538(s32 arg0);
+ void func_800EA5AC(u16 a, u8 r, u8 g, u8 b);
+ void SetFadeMode(u32 arg0);
+ void func_800EB758(s16 px, s16 py, Entity* e, u8 flags, POLY_GT4* p, u8 flipX);
++#ifdef __PS2__
++void func_800EB758_prim(
++    s16 px, s16 py, Entity* e, u8 flags, Primitive* p, u8 flipX);
++#endif
+ bool func_80131F68(void);
+ DR_ENV* func_800EDB08(Primitive* prim);
+ u16* func_80106A28(u32 arg0, u16 kind);
+@@ -159,7 +163,11 @@ bool InitGame(struct InitGameParams* params) {
+     api.func_800EA538 = func_800EA538;
+     api.func_800EA5AC = func_800EA5AC;
+     api.SetFadeMode = SetFadeMode;
++#ifdef __PS2__ // os overlays passam primitivas (dra/4B758.c)
++    api.func_800EB758 = (void*)func_800EB758_prim;
++#else
+     api.func_800EB758 = func_800EB758;
++#endif
+     api.CreateEntFactoryFromEntity = CreateEntFactoryFromEntity;
+     api.func_80131F68 = func_80131F68;
+     api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
 index 582b132..5c54de6 100644
 --- a/src/pc/spawn_point.c
@@ -156,6 +564,46 @@ index db19f28..59aec6a 100644
  
  void func_psp_09237CB8(void) {
      // loads PSP graphics
+diff --git a/src/st/e_marionette.h b/src/st/e_marionette.h
+index db93a9b..4b933ab 100644
+--- a/src/st/e_marionette.h
++++ b/src/st/e_marionette.h
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
++#ifndef g_EInitSlinger // port PS2: o bo0 define como apelido
+ extern EInit g_EInitSlinger;
++#endif
+ extern EInit g_EInitMarionette;
+ 
+ #ifndef SPRITES
+diff --git a/src/st/rno4/e_cave_troll.c b/src/st/rno4/e_cave_troll.c
+index c97583f..4e437eb 100644
+--- a/src/st/rno4/e_cave_troll.c
++++ b/src/st/rno4/e_cave_troll.c
+@@ -236,7 +236,11 @@ void func_us_801D5E90(Entity* self) {
+             }
+ 
+         case 1:
++#ifdef PLATFORM_PSYZ // o 3º argumento não existe (o PS1 ignora a2)
++            if (!AnimateEntity(D_us_8018236C, self)) {
++#else
+             if (!AnimateEntity(D_us_8018236C, self, explosion)) {
++#endif
+                 self->facingLeft ^= 0x1;
+                 self->animCurFrame = 1;
+                 SetSubStep(2);
+@@ -358,7 +362,11 @@ void func_us_801D5E90(Entity* self) {
+             }
+ 
+         case 1:
++#ifdef PLATFORM_PSYZ // o 3º argumento não existe (o PS1 ignora a2)
++            if (!AnimateEntity(D_us_8018236C, self)) {
++#else
+             if (!AnimateEntity(D_us_8018236C, self, explosion)) {
++#endif
+                 self->facingLeft ^= 0x1;
+                 self->animCurFrame = 1;
+                 SetSubStep(2);
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
 index be118a1..31fa406 100644
 --- a/src/st/sel/stream.c

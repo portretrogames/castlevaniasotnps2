@@ -105,6 +105,9 @@ void MyPadInit(int mode) { (void)mode; }
 #define ROTEIRO_MAX 256
 static struct { unsigned quadros; uint16_t botoes; } roteiro[ROTEIRO_MAX];
 static int roteiro_n = -1; // -1 = ainda não lido; 0 = sem roteiro
+// linha "FORTE" no roteiro: Alucard com HP 9999 e força 999 (teste dos chefes:
+// o Alucard de --stage é o do começo do jogo e morre antes do fim da luta)
+static int roteiro_forte;
 static uint16_t RoteiroBotoes(unsigned quadro) {
     if (roteiro_n < 0) {
         roteiro_n = 0;
@@ -117,6 +120,10 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                 if (!strchr(lin, '\n')) { // linha longa: descarta o resto
                     while ((ch = fgetc(f)) != '\n' && ch != EOF) {
                     }
+                }
+                if (!strncmp(lin, "FORTE", 5)) {
+                    roteiro_forte = 1;
+                    continue;
                 }
                 if (lin[0] == '#' || sscanf(lin, "%d %63s", &q, bt) < 1) {
                     continue;
@@ -182,6 +189,14 @@ void Psyz_PadsPoll(void) {
             uint16_t r = RoteiroBotoes(g_Ps2QuadrosTotal);
             b &= (uint16_t)~r;
             e.conectado = 1;
+            if (roteiro_forte) {
+                // offsets do PlayerStatus (game.h) no build do PS2: hp 0x23C,
+                // hpMax 0x240, statsBase[STR] 0x254 (só teste)
+                extern char g_Status[];
+                *(int32_t*)(g_Status + 0x240) = 9999;
+                *(int32_t*)(g_Status + 0x23C) = 9999;
+                *(int32_t*)(g_Status + 0x254) = 999;
+            }
         }
 #endif
         if (!e.conectado) {

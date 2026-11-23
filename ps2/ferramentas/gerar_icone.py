@@ -129,7 +129,7 @@ def sjis(s):
 def icon_sys(icon_name):
     line1, line2 = "Castlevania SOTN", "PS2 Retrogames"
     title = sjis(line1) + sjis(line2)
-    assert len(title) <= 68
+    assert len(title) <= 66  # 68 bytes, com 2 zeros no fim
     d = bytearray(964)
     d[0:4] = b'PS2D'
     struct.pack_into('<HHII', d, 4, 0, len(sjis(line1)), 0, 0x60)

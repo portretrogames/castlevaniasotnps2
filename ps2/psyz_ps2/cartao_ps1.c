@@ -1,6 +1,6 @@
 /* cartao_ps1.c — ver cartao_ps1.h. Cópia do port do Tekken 3 (V59,
- * ps2/runtime/cartao_ps1.c); diferença: leitura e escrita de qualquer
- * tamanho (ver transferir). */
+ * ps2/runtime/cartao_ps1.c); diferenças: leitura e escrita de qualquer
+ * tamanho e conforme o modo do open (ver transferir). */
 #include "cartao_ps1.h"
 
 #include <string.h>
@@ -205,6 +205,7 @@ static int transferir(int fd, uint8_t *buf, uint32_t n, int escrever)
     /* SOTN: diferente do Tekken, sem exigir múltiplos de 128 — o jogo lê
      * 0x2B8 bytes do cabeçalho dos saves (MemcardReadFile com nBlock 0) */
     if (!fd_ok(fd)) return -1;
+    if (!(fds[fd].modo & (escrever ? MC_FWRITE : MC_FREAD))) return -1;    /* modo do open */
     if (fds[fd].pos + n > fds[fd].tam) n = fds[fd].tam - fds[fd].pos;
     while (feito < n) {
         uint32_t pos = fds[fd].pos, off = pos % MC_BLOCO, parte = MC_BLOCO - off;

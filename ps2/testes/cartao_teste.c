@@ -44,6 +44,9 @@ int main(void)
     assert(!memcmp(volta, buf + MC_BLOCO, MC_BLOCO));
     assert(mc_posicionar(fd, 0, 0) == 0);
     assert(mc_ler(fd, volta, 2 * MC_BLOCO) == 2 * MC_BLOCO && !memcmp(volta, buf, 2 * MC_BLOCO));
+    /* SOTN: aberto só para ler, não escreve (nem marca mudança) */
+    mudou = g_mc_mudou;
+    assert(mc_escrever(fd, buf, MC_QUADRO) == -1 && g_mc_mudou == mudou);
     /* SOTN: lê só o cabeçalho, 0x2B8 bytes (não múltiplo de 128) */
     assert(mc_posicionar(fd, 0, 0) == 0);
     memset(volta, 0, sizeof(volta));

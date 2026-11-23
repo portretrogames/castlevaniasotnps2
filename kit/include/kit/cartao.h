@@ -29,6 +29,13 @@ int kit_cartao_iniciar(void);
 /* 1 se há memory card de PS2 formatado na porta (0 ou 1). */
 int kit_cartao_tem(int porta);
 
+/* (acréscimo do port do SOTN) Como kit_cartao_tem, dizendo se o cartão foi
+ * trocado desde a consulta anterior da porta (a 1ª depois do mcInit conta
+ * como trocado): 0 = o mesmo cartão de PS2 formatado, 1 = trocado (ou tirado
+ * e posto de novo), -1 = sem cartão de PS2 formatado, -2 = gravação em
+ * andamento (não consultou). */
+int kit_cartao_info(int porta);
+
 /* Lê "/PASTA/ARQ" inteiro (até cap bytes). Devolve os bytes lidos,
  * -4 se o arquivo não existe, outro negativo em erro. */
 int kit_cartao_ler(int porta, const char *caminho, void *buf, int cap);

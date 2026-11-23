@@ -6,6 +6,9 @@
   audsrv que ainda falta levar para o Tekken). Usado pelo save do SOTN
   (`ps2/psyz_ps2/ps2_cartao.c`), testado no console: gravar na sala de save,
   desligar, carregar pelo título.
+- cartao (acréscimo do SOTN, levar para o Tekken): `kit_cartao_info()` diz se o
+  cartão da porta foi trocado desde a consulta anterior (o SOTN relê a imagem e
+  não grava a de um cartão em outro).
 
 ## 0.3.1+sotn — 21/11/2026 (cópia do port do SOTN, levar para o Tekken)
 - audsrv (IOP): fila com menos de um bloco toca silêncio e não anda o cursor de

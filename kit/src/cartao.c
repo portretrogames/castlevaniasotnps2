@@ -59,6 +59,18 @@ int kit_cartao_tem(int porta)
     return (r == 0 || r == -1) && tipo == MC_TYPE_PS2 && formatado;
 }
 
+/* (SOTN) Sem printf: chamado sempre que o jogo confere o cartão. */
+int kit_cartao_info(int porta)
+{
+    int tipo = 0, livre = 0, formatado = 0, r;
+    if (!pronto) return -1;
+    if (g.etapa != PARADO) return -2;
+    if (mcGetInfo(porta, 0, &tipo, &livre, &formatado) != 0) return -1;
+    r = espera();
+    if ((r != 0 && r != -1) || tipo != MC_TYPE_PS2 || !formatado) return -1;
+    return r == -1;
+}
+
 static uint8_t buf_es[PEDACO] __attribute__((aligned(64)));
 
 int kit_cartao_ler(int porta, const char *caminho, void *destino, int cap)

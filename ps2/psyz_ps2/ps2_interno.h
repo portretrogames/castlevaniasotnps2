@@ -81,15 +81,23 @@ void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contag
 void Ps2Cartao_Iniciar(void);
 void Ps2Cartao_Quadro(void);              // uma vez por quadro (VSync)
 int Ps2Cartao_E(const char* caminho);     // 1 = "buXY:..."
-int Ps2Cartao_Presente(int porta);        // porta do PS1 (0/1)
+// porta do PS1 (0/1): confere o memory card do PS2 (relê se foi trocado);
+// 1 = há cartão. Para o _card_info/_card_load do jogo (libcard.c).
+int Ps2Cartao_Conferir(int porta);
 int Ps2Cartao_Abrir(const char* caminho, int modo); // fd ou -1
 int Ps2Cartao_Fd(int fd);                 // 1 = fd do cartão
 long Ps2Cartao_Ler(int fd, void* buf, long n);
 int Ps2Cartao_Escrever(int fd, const void* buf, int n);
 long Ps2Cartao_Posicionar(int fd, long pos, int de); // de: 0 início, 1 atual
 int Ps2Cartao_Fechar(int fd);
-int Ps2Cartao_Primeiro(const char* caminho, unsigned char entrada[0x28]);
-int Ps2Cartao_Proximo(unsigned char entrada[0x28]);
+typedef struct {
+    char nome[21]; // até 20 letras + 0
+    int attr;
+    int tamanho; // bytes (blocos de 8 KB)
+} Ps2CartaoEntrada;
+// firstfile/nextfile: 1 = achou (entrada preenchida), 0 = acabou
+int Ps2Cartao_Primeiro(const char* caminho, Ps2CartaoEntrada* entrada);
+int Ps2Cartao_Proximo(Ps2CartaoEntrada* entrada);
 int Ps2Cartao_Apagar(const char* caminho);  // 1 = apagou
 int Ps2Cartao_Formatar(const char* caminho); // 1 = formatou
 

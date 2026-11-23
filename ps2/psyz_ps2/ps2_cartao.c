@@ -7,14 +7,17 @@
 // do PS2 da porta 1, em mc0:/SOTNPS2/SOTN.MCR, com o icon.sys e o ícone 3D
 // (cartao_icone.h, ferramentas/gerar_icone.py).
 //
-// Na partida a imagem é lida (ou começa formatada, se ainda não há). Depois
-// que o jogo grava algo e fica ~1 s sem gravar, uma cópia vai para o memory
-// card do PS2 em etapas (kit_cartao_passo, uma por quadro: o jogo não para).
-// Sem memory card do PS2 na porta 1 o jogo vê a porta vazia. A porta 2 do
-// PS1 ("bu10:") fica sempre vazia.
+// A imagem é lida na partida e de novo quando o cartão é trocado (o jogo
+// confere o cartão antes de cada leitura ou save: libcard.c chama
+// Ps2Cartao_Conferir). Depois que o jogo grava algo e fica ~1 s sem gravar,
+// uma cópia vai para o memory card do PS2 em etapas (kit_cartao_passo, uma
+// por quadro: o jogo não para), só se o cartão ainda for o mesmo: a imagem
+// inteira de um cartão nunca vai parar em outro. Sem memory card do PS2 na
+// porta 1 o jogo vê a porta vazia. A porta 2 do PS1 ("bu10:") fica sempre
+// vazia.
 //
-// As chamadas vêm do plat_unix.c do PsyZ (patch, só no PS2) e do VSync
-// (ps2_gpu.c). Tudo na thread do jogo.
+// As chamadas vêm do plat_unix.c e do libcard.c do PsyZ (patch, só no PS2)
+// e do VSync (ps2_gpu.c). Tudo na thread do jogo.
 #include <stdio.h>
 #include <string.h>
 
@@ -25,24 +28,34 @@
 
 #define PASTA "SOTNPS2"
 #define IMAGEM "SOTN.MCR"
-#define QUIETO_QUADROS 60u
-#define TENTATIVAS 3
-#define FD_BASE 0x4000 // fds do cartão: longe dos do newlib
+#define QUIETO_QUADROS 60u   // ~1 s sem o jogo gravar
+#define TENTATIVAS 3         // seguidas; depois espera PAUSA_QUADROS
+#define PAUSA_QUADROS 1800u  // ~30 s
+#define FD_BASE 0x4000       // fds do cartão: longe dos do newlib
+
+// estado do cartão da porta 1, desde a última leitura
+enum { SEM_CARTAO, PRONTO, ILEGIVEL };
 
 static uint8_t copia[MC_TAM] __attribute__((aligned(64)));
-static uint8_t icone_lido[sizeof(kSotnIconeSys)] __attribute__((aligned(64)));
-static unsigned salvo, visto, quieto;
+static unsigned salvo, visto, quieto, pausa;
+static int estado = SEM_CARTAO;
 static int precisa_icone, falhas, gravando;
 static int recuperar; // a imagem veio de ~SOTN.MCR: regravar SOTN.MCR direto
 
-void Ps2Cartao_Iniciar(void) {
+// 1 = o arquivo do cartão é igual a 'esperado' (lido em 'copia', que só é
+// usada nas gravações, nunca ao mesmo tempo que esta leitura)
+static int Igual(const char* caminho, const uint8_t* esperado, int tam) {
+    int r = kit_cartao_ler(0, caminho, copia, tam);
+    return r == tam && !memcmp(copia, esperado, (size_t)tam);
+}
+
+// Lê a imagem do cartão da porta 1 (que acabou de ser conferido).
+static void Carregar(void) {
     int r, r2;
     g_mc_presente = 0;
-    if (!kit_cartao_iniciar() || !kit_cartao_tem(0)) {
-        printf("cartao: sem memory card do PS2 na porta 1 (o jogo ve a porta "
-               "vazia)\n");
-        return;
-    }
+    estado = ILEGIVEL;
+    gravando = falhas = recuperar = 0;
+    pausa = 0;
     r = kit_cartao_ler(0, "/" PASTA "/" IMAGEM, g_mc_imagem, MC_TAM);
     if (r == MC_TAM && mc_valida(g_mc_imagem)) {
         printf("cartao: %s/%s lido\n", PASTA, IMAGEM);
@@ -68,23 +81,60 @@ void Ps2Cartao_Iniciar(void) {
         mc_formatar(g_mc_imagem);
     } else if (r != MC_TAM) {
         // erro de leitura ou imagem estranha: não arrisca gravar por cima de
-        // um save que pode estar bom; nesta partida o jogo vê a porta vazia
-        printf("cartao: %s/%s ilegivel (%d): memory card desligado nesta "
-               "partida\n",
-               PASTA, IMAGEM, r);
+        // um save que pode estar bom; com este cartão o jogo vê a porta vazia
+        printf("cartao: %s/%s ilegivel (%d): memory card desligado\n", PASTA,
+               IMAGEM, r);
         return;
     }
-    // ícone ausente ou de outra versão do desenho: grava junto do próximo save
-    r = kit_cartao_ler(0, "/" PASTA "/icon.sys", icone_lido,
-                       (int)sizeof(icone_lido));
-    precisa_icone = r != (int)sizeof(kSotnIconeSys) ||
-                    memcmp(icone_lido, kSotnIconeSys, sizeof(kSotnIconeSys));
+    // ícone ausente, incompleto ou de outra versão do desenho: grava junto
+    // do próximo save
+    precisa_icone =
+        !Igual("/" PASTA "/" SOTN_ICONE_NOME, kSotnIcone,
+               (int)sizeof(kSotnIcone)) ||
+        !Igual("/" PASTA "/icon.sys", kSotnIconeSys, (int)sizeof(kSotnIconeSys));
+    estado = PRONTO;
     g_mc_presente = 1;
     salvo = visto = g_mc_mudou;
     if (recuperar) {
         salvo--; // grava logo, direto em SOTN.MCR (ver Ps2Cartao_Quadro)
     }
 }
+
+void Ps2Cartao_Iniciar(void) {
+    g_mc_presente = 0;
+    estado = SEM_CARTAO;
+    if (!kit_cartao_iniciar() || kit_cartao_info(0) < 0) {
+        printf("cartao: sem memory card do PS2 na porta 1 (o jogo ve a porta "
+               "vazia)\n");
+        return;
+    }
+    Carregar();
+}
+
+// Confere o cartão da porta 1 e relê a imagem se ele foi trocado (ou posto
+// depois). Um cartão ilegível que continua lá não é relido. 1 = pronto.
+static int ConferirPorta1(void) {
+    int r = kit_cartao_info(0);
+    if (r == -2) {
+        return g_mc_presente; // gravando: é o mesmo (conferido ao começar)
+    }
+    if (r < 0) {
+        if (estado != SEM_CARTAO) {
+            printf("cartao: memory card tirado da porta 1\n");
+        }
+        g_mc_presente = 0;
+        estado = SEM_CARTAO;
+        return 0;
+    }
+    if (r == 1 || estado == SEM_CARTAO) {
+        printf("cartao: memory card %s: lendo de novo\n",
+               r == 1 ? "trocado" : "posto");
+        Carregar();
+    }
+    return g_mc_presente;
+}
+
+int Ps2Cartao_Conferir(int porta) { return porta == 0 && ConferirPorta1(); }
 
 // Uma vez por quadro (VSync do jogo).
 void Ps2Cartao_Quadro(void) {
@@ -98,36 +148,48 @@ void Ps2Cartao_Quadro(void) {
         gravando = 0;
         if (kit_cartao_resultado() == 1) {
             printf("cartao: gravado no memory card do PS2\n");
-            precisa_icone = 0;
-            falhas = 0;
-        } else if (++falhas < TENTATIVAS) {
-            salvo--; // tenta de novo depois
+            precisa_icone = falhas = recuperar = 0;
         } else {
-            printf("cartao: desisti de gravar depois de %d falhas\n", falhas);
+            salvo--; // continua pendente: tenta de novo
+            if (++falhas >= TENTATIVAS) {
+                printf("cartao: %d falhas seguidas: tenta de novo em ~30 s\n",
+                       falhas);
+                falhas = 0;
+                pausa = PAUSA_QUADROS;
+            }
         }
+    }
+    if (pausa) {
+        pausa--;
     }
     if (g_mc_mudou != visto) {
         visto = g_mc_mudou;
         quieto = 0;
         return;
     }
-    if (g_mc_mudou == salvo || gravando ||
+    if (pausa || g_mc_mudou == salvo || gravando ||
         (++quieto < QUIETO_QUADROS && !recuperar)) {
         return;
+    }
+    // só grava no mesmo cartão de onde a imagem veio
+    if (!ConferirPorta1() || g_mc_mudou == salvo) {
+        return; // tirado, ilegível ou trocado (relido: nada pendente)
     }
     memset(a, 0, sizeof(a));
     memcpy(copia, g_mc_imagem, MC_TAM);
     if (precisa_icone) {
-        a[n].nome = "icon.sys";
-        a[n].dados = kSotnIconeSys;
-        a[n].tam = (int)sizeof(kSotnIconeSys);
-        n++;
+        // o icon.sys por último: só com ele o navegador mostra a pasta
         a[n].nome = SOTN_ICONE_NOME;
         a[n].dados = kSotnIcone;
         a[n].tam = (int)sizeof(kSotnIcone);
         n++;
+        a[n].nome = "icon.sys";
+        a[n].dados = kSotnIconeSys;
+        a[n].tam = (int)sizeof(kSotnIconeSys);
+        n++;
     }
     // recuperação: ~SOTN.MCR é a única cópia boa; SOTN.MCR é gravado direto
+    // (e continua assim até uma gravação dar certo)
     a[n].nome = IMAGEM;
     a[n].dados = copia;
     a[n].tam = MC_TAM;
@@ -136,7 +198,6 @@ void Ps2Cartao_Quadro(void) {
     if (kit_cartao_gravar(0, PASTA, a, n)) {
         gravando = 1;
         salvo = g_mc_mudou;
-        recuperar = 0;
     }
 }
 
@@ -157,11 +218,13 @@ static int Porta(const char* caminho) {
 
 int Ps2Cartao_E(const char* caminho) { return Porta(caminho) >= 0; }
 
-int Ps2Cartao_Presente(int porta) { return porta == 0 && g_mc_presente; }
+static int Presente(const char* caminho) {
+    return Porta(caminho) == 0 && g_mc_presente;
+}
 
 int Ps2Cartao_Abrir(const char* caminho, int modo) {
     int fd;
-    if (!Ps2Cartao_Presente(Porta(caminho))) {
+    if (!Presente(caminho)) {
         return -1;
     }
     fd = mc_abrir(caminho + 5, (uint32_t)modo);
@@ -189,28 +252,43 @@ int Ps2Cartao_Fechar(int fd) {
     return mc_fechar(fd - FD_BASE) < 0 ? -1 : 0;
 }
 
-// entrada: os 0x28 bytes da DIRENTRY da BIOS (nome[20], attr, tamanho,
-// próximo, bloco inicial, sistema)
-int Ps2Cartao_Primeiro(const char* caminho, unsigned char entrada[0x28]) {
-    if (!Ps2Cartao_Presente(Porta(caminho))) {
+// mc_primeiro/mc_proximo preenchem a DIRENTRY da BIOS (0x28 bytes: nome[20],
+// attr, tamanho, ...); aqui vira Ps2CartaoEntrada
+static int Entrada(int achou, const uint8_t* e, Ps2CartaoEntrada* dst) {
+    if (!achou || !dst) {
         return 0;
     }
-    return mc_primeiro(caminho + 5, entrada);
+    memcpy(dst->nome, e, 20);
+    dst->nome[20] = '\0';
+    dst->attr = (int)(e[0x14] | e[0x15] << 8 | e[0x16] << 16 |
+                      (unsigned)e[0x17] << 24);
+    dst->tamanho = (int)(e[0x18] | e[0x19] << 8 | e[0x1A] << 16 |
+                         (unsigned)e[0x1B] << 24);
+    return 1;
 }
 
-int Ps2Cartao_Proximo(unsigned char entrada[0x28]) {
-    return mc_proximo(entrada);
+int Ps2Cartao_Primeiro(const char* caminho, Ps2CartaoEntrada* entrada) {
+    uint8_t e[0x28];
+    if (!Presente(caminho)) {
+        return 0;
+    }
+    return Entrada(mc_primeiro(caminho + 5, e), e, entrada);
+}
+
+int Ps2Cartao_Proximo(Ps2CartaoEntrada* entrada) {
+    uint8_t e[0x28];
+    return Entrada(mc_proximo(e), e, entrada);
 }
 
 int Ps2Cartao_Apagar(const char* caminho) {
-    if (!Ps2Cartao_Presente(Porta(caminho))) {
+    if (!Presente(caminho)) {
         return 0;
     }
     return mc_apagar(caminho + 5);
 }
 
 int Ps2Cartao_Formatar(const char* caminho) {
-    if (!Ps2Cartao_Presente(Porta(caminho))) {
+    if (!Presente(caminho)) {
         return 0;
     }
     mc_formatar_cartao();

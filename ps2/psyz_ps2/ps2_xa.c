@@ -201,6 +201,9 @@ static int BlocoFilme(unsigned minha) {
         for (int i = 0; i < n; i++) {
             const uint8_t* s = bloco[i];
             if (Combina(s)) {
+                if (anel_n >= XA_ANEL) {
+                    continue; // sem a thread de som ninguém consome: fora
+                }
                 unsigned p = (anel_ini + anel_n) % XA_ANEL;
                 memcpy(anel[p], s, SETOR);
                 anel_abs[p] = L.setor_abs + i;
@@ -235,9 +238,13 @@ static void Leitor(void* arg) {
         for (;;) {
             g_Ps2PassoXa = "trava";
             Travar();
-            if (!ativo || fim || anel_n >= XA_ANEL ||
+            // modo vídeo: espaço para um bloco nos dois anéis (o de áudio só
+            // conta com a thread de som rodando: sem ela, o áudio é jogado
+            // fora e o vídeo não para)
+            int sem_som = g_Ps2SomThread < 0;
+            if (!ativo || fim || (anel_n >= XA_ANEL && !(L.filme && sem_som)) ||
                 (L.filme && minha == geracao &&
-                 (XA_ANEL - anel_n < BLOCO || V_ANEL - anel_v_n < BLOCO))) {
+                 ((!sem_som && XA_ANEL - anel_n < BLOCO) || V_ANEL - anel_v_n < BLOCO))) {
                 Destravar();
                 break;
             }
@@ -391,6 +398,7 @@ unsigned Ps2Xa_Geracao(void) { return *(volatile unsigned*)&geracao; }
 
 int Ps2Xa_ProximoVideo(unsigned char* dados, int* setor_abs, unsigned* ger) {
     int r;
+    *ger = geracao; // antes da trava: quem chama compara sempre
     if (tid < 0) {
         return -1;
     }
@@ -405,8 +413,9 @@ int Ps2Xa_ProximoVideo(unsigned char* dados, int* setor_abs, unsigned* ger) {
     } else {
         r = !ativo || !p_filme || fim ? -1 : 0;
     }
+    int acordar = r > 0 && V_ANEL - anel_v_n >= BLOCO; // só se o leitor pode ler
     Destravar();
-    if (r > 0) {
+    if (acordar) {
         SignalSema(acorda); // leitor: completa os anéis
     }
     return r;

@@ -68,6 +68,10 @@ unsigned Ps2Xa_Geracao(void);
 // ps2_filme.c: entrega os setores de vídeo ao anel do libcd (StGetNext), no
 // ritmo do disco (150 setores/s); chamado pelo StGetNext (patch do PsyZ)
 void Ps2Filme_Bombear(void);
+// PlayMovie: Comecar no início; SemQuadroMs = tempo desde o último quadro
+// completo (leitura parada, .STR cortado: o filme acaba em vez de travar)
+void Ps2Filme_Comecar(void);
+unsigned Ps2Filme_SemQuadroMs(void);
 extern int g_Ps2CdFilme; // CdRead2 com CdlModeStream: o próximo ReadS é filme
 // totais desde o início (quem lê faz a diferença): setores lidos do pendrive
 // e vezes que o som pediu um setor que ainda não tinha chegado

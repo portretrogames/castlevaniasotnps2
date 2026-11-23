@@ -157,10 +157,28 @@ index db19f28..59aec6a 100644
  void func_psp_09237CB8(void) {
      // loads PSP graphics
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
-index be118a1..915aad3 100644
+index be118a1..197b636 100644
 --- a/src/st/sel/stream.c
 +++ b/src/st/sel/stream.c
-@@ -134,8 +134,15 @@ void func_801B9B7C(DECENV* env, s16 x0, s16 y0, s16 x1, s32 y1) {
+@@ -47,6 +47,17 @@ u_long* StreamNext(DECENV* dec) {
+         }
+     }
+ 
++#ifdef PLATFORM_PSYZ
++    // port: quadro com tamanho que não cabe nos buffers (disco ruim, .STR
++    // cortado) é jogado fora; o PS1 confiava no disco. capacity = palavras de
++    // 32 bits que o DecDCTvlc escreve (+1 do cabeçalho) no vlcbuf de 0x22000.
++    if (sector->width == 0 || sector->width > 320 || sector->height == 0 ||
++        sector->height > 240 ||
++        (((u16*)addr)[0] + 1u) > 0x22000 / sizeof(u_long)) {
++        StFreeRing(addr);
++        return 0;
++    }
++#endif
+     rewindSwitch = g_StreamRewindSwitch;
+     if (sector->frameCount >= g_StreamEndFrame) {
+         *rewindSwitch = 1;
+@@ -134,8 +145,15 @@ void func_801B9B7C(DECENV* env, s16 x0, s16 y0, s16 x1, s32 y1) {
      s16 bitsPerPixel;
      s16 width;
  
@@ -176,7 +194,7 @@ index be118a1..915aad3 100644
      env->imgbuf[0] = (u16*)D_801D104C;
      env->vlcid = 0;
      env->imgbuf[1] = (u16*)&D_801D104C[0xb40];
-@@ -178,8 +185,147 @@ void func_801B9C18(s32 unused, void (*callback)()) {
+@@ -178,8 +196,164 @@ void func_801B9C18(s32 unused, void (*callback)()) {
      DecDCTReset(0);
      *s0 = 0;
      DecDCToutCallback(callback);
@@ -203,10 +221,16 @@ index be118a1..915aad3 100644
 +// espera a tampa fechar e START) não existe no port (StreamDiskIsReady nunca
 +// vê tampa aberta) e virou só a limpeza do fim. O vídeo vem do anel do libcd,
 +// que no PS2 o ps2_filme.c enche no ritmo do disco.
++#ifdef __PS2__
++void Ps2Filme_Comecar(void);
++unsigned Ps2Filme_SemQuadroMs(void);
++#endif
 +void PlayMovie(void) {
-+    // g_StreamImageBuffer[0..3]: no PS1 o jogo guarda ali, como int, qual
-+    // dos dois retângulos está na tela (o mesmo endereço, aqui)
-+    s32* dispId = (s32*)g_StreamImageBuffer;
++    // no PS1 o jogo guarda em g_StreamImageBuffer[0..3], como int, qual dos
++    // dois retângulos está na tela; ninguém mais lê, então aqui é uma static
++    // (evita o acesso desalinhado/aliasing num buffer de u8)
++    static s32 dispIdVal;
++    s32* dispId = &dispIdVal;
 +    s32 skip = 0;
 +    s16 vol;
 +    StreamInfo* info;
@@ -226,7 +250,7 @@ index be118a1..915aad3 100644
 +    SsSetSerialAttr(0, 0, 1);
 +    func_801B9924();
 +    DrawSync(0);
-+    func_801B9C18((s32)&D_801BD040, func_801B99E4);
++    func_801B9C18(0, func_801B99E4); // o 1º argumento não é usado
 +    D_801BC340 = 0;
 +    D_801BC348 = 0;
 +    CdControlF(CdlSeekL, (u_char*)&D_801BD040);
@@ -241,7 +265,8 @@ index be118a1..915aad3 100644
 +            goto fim;
 +        }
 +        if (++D_801BC348 >= 0x21) {
-+            g_IsMoviePlaying = 3;
++            // o PS1 punha g_IsMoviePlaying = 3 aqui, mas o caminho de erro
++            // zera logo em seguida; o resultado é o mesmo
 +            goto fim;
 +        }
 +        if (CdRead2(CdlModeStream | CdlModeSpeed | CdlModeRT)) {
@@ -249,6 +274,9 @@ index be118a1..915aad3 100644
 +        }
 +    }
 +    StreamNextVlc(&g_StreamEnv.dec);
++#ifdef __PS2__
++    Ps2Filme_Comecar();
++#endif
 +    for (;;) {
 +        RECT* r;
 +        GsClearVcount();
@@ -289,6 +317,13 @@ index be118a1..915aad3 100644
 +        if (PadRead(1) & 0x840) { // START ou X (valores do PadRead do PS1)
 +            skip = 1;
 +        }
++#ifdef __PS2__
++        // leitura parada ou .STR cortado: sem quadro novo por 3 s, o filme
++        // acaba (o PS1 ficaria repetindo o último quadro para sempre)
++        if (Ps2Filme_SemQuadroMs() > 3000) {
++            break;
++        }
++#endif
 +    }
 +    g_IsMoviePlaying = 0;
 +    if (StreamDiskIsReady()) {

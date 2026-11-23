@@ -10,8 +10,10 @@
 //
 // Empurrar() é o caminho de emulação do StCdInterrupt (StEmu_Addr: setores
 // copiados da memória) do libcd do PS1 (decomp/src/libcd/c_011.c), sem os
-// registradores do CD e da DMA. Diferença: com o anel cheio o PS1 joga o
-// setor fora (e o quadro se perde); aqui ele espera a próxima chamada.
+// registradores do CD e da DMA. Diferenças: com o anel cheio o PS1 joga o
+// setor fora (e o quadro se perde); aqui ele espera a próxima chamada. E o
+// número de setores do quadro é conferido (o PS1 confia no disco): quadro que
+// não cabe no anel é jogado fora, em vez de escrever além dele.
 #include <psyz.h>
 #include <libcd.h>
 #include <string.h>
@@ -21,7 +23,7 @@
 // libcd_stream.h (decomp do PsyZ)
 extern StHEADER* StRingAddr;
 extern volatile s32 StRingSize;
-extern s32 StRingIdx1, StRingIdx2, StFinalSector;
+extern s32 StRingIdx1, StRingIdx2;
 extern s32 Stframe_no, StEndFrame, StStartFrame, StSTART_FLAG;
 extern s32 StCHANNEL, CChannel;
 extern s16 Stsector_offset;
@@ -33,6 +35,8 @@ int g_Ps2CdFilme; // ps2_interno.h
 
 #define DADOS_QUADRO (0x3F * sizeof(StHEADER)) // 2016 bytes de imagem por setor
 #define US_POR_SETOR (1000000u / 150u)        // CD em velocidade dupla
+
+static u32 ultimo_quadro_us; // último quadro completo posto no anel
 
 // Um setor (os 2048 bytes de dados: StHEADER + imagem). 1 = usado (ou jogado
 // fora, como no PS1: outro canal, fora de ordem, depois do fim); 0 = o anel
@@ -67,6 +71,14 @@ static int Empurrar(const u8* d, int abs) {
         init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
         StRingIdx1 = StRingIdx2;
         h[0] = 0;
+        return 1;
+    }
+    if (h[3] == 0 || h[3] > (u32)StRingSize - 1 || h[2] >= h[3]) {
+        h[0] = 0; // quadro que não cabe no anel (ou setor fora dele)
+        Stframe_no = 0;
+        Stsector_offset = 0;
+        init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
+        StRingIdx1 = StRingIdx2;
         return 1;
     }
     if (h[2] == 0) { // 1º setor do quadro
@@ -104,6 +116,14 @@ static int Empurrar(const u8* d, int abs) {
         }
         StRingIdx2 = StRingIdx1;
     }
+    if (StRingIdx1 >= StRingSize) { // não deveria (o quadro cabe): descarta
+        h[0] = 0;
+        Stframe_no = 0;
+        Stsector_offset = 0;
+        init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
+        StRingIdx1 = StRingIdx2;
+        return 1;
+    }
     Stsector_offset++;
     memcpy(&StRingAddr[StRingSize] + StRingIdx1 * 0x3F, d + sizeof(StHEADER),
            DADOS_QUADRO);
@@ -114,6 +134,7 @@ static int Empurrar(const u8* d, int abs) {
         Stframe_no = 0;
         CChannel = StCHANNEL;
         data_ready_callback(); // id 2 no 1º setor: StGetNext entrega
+        ultimo_quadro_us = Psyz_OsNowUs();
     }
     return 1;
 }
@@ -132,12 +153,12 @@ void Ps2Filme_Bombear(void) {
     for (int n = 0; n < 4; n++) {
         if (!tem) {
             int r = Ps2Xa_ProximoVideo(setor, &setor_abs, &g);
+            if (r <= 0) {
+                return;
+            }
             if (g != ger) { // filme novo: o relógio começa no 1º setor
                 ger = g;
                 inicio_abs = -1;
-            }
-            if (r <= 0) {
-                return;
             }
             tem = 1;
             if (inicio_abs < 0) {
@@ -145,8 +166,9 @@ void Ps2Filme_Bombear(void) {
                 inicio_us = Psyz_OsNowUs();
             }
         }
-        if (Psyz_OsNowUs() - inicio_us <
-            (u32)(setor_abs - inicio_abs) * US_POR_SETOR) {
+        if (setor_abs > inicio_abs &&
+            Psyz_OsNowUs() - inicio_us <
+                (u32)(setor_abs - inicio_abs) * US_POR_SETOR) {
             return; // ainda não "chegou" do CD
         }
         if (!Empurrar(setor, setor_abs)) {
@@ -154,4 +176,10 @@ void Ps2Filme_Bombear(void) {
         }
         tem = 0;
     }
+}
+
+void Ps2Filme_Comecar(void) { ultimo_quadro_us = Psyz_OsNowUs(); }
+
+unsigned Ps2Filme_SemQuadroMs(void) {
+    return (Psyz_OsNowUs() - ultimo_quadro_us) / 1000u;
 }

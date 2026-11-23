@@ -171,15 +171,29 @@ static int Recortar(int* x, int* y, int* w, int* h) {
     return *w > 0 && *h > 0;
 }
 
+// LoadImage com a tela em 24 bits (vídeo) não vai ao GS (ver abaixo); o que
+// ficou só na sombra vai ao GS quando a tela volta a 16 bits
+static int sujo, sujo_x0, sujo_y0, sujo_x1, sujo_y1;
+
 void Draw_LoadImage(PS1_RECT* r, u_long* p) {
     conta.carrega++;
     R.load_image(r, p);
     int x = r->x, y = r->y, w = r->w, h = r->h;
     // tela em 24 bits (vídeo): os quadros só são lidos da sombra (Mostrar);
     // mandar cada fatia também ao GS custava ~8 ms por quadro no console
-    if (usa_gs && !disp.cor24 && Recortar(&x, &y, &w, &h)) {
-        gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)x, (unsigned)y,
-                   (unsigned)w, (unsigned)h);
+    if (usa_gs && Recortar(&x, &y, &w, &h)) {
+        if (!disp.cor24) {
+            gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)x, (unsigned)y,
+                       (unsigned)w, (unsigned)h);
+        } else if (!sujo) {
+            sujo = 1;
+            sujo_x0 = x, sujo_y0 = y, sujo_x1 = x + w, sujo_y1 = y + h;
+        } else {
+            sujo_x0 = x < sujo_x0 ? x : sujo_x0;
+            sujo_y0 = y < sujo_y0 ? y : sujo_y0;
+            sujo_x1 = x + w > sujo_x1 ? x + w : sujo_x1;
+            sujo_y1 = y + h > sujo_y1 ? y + h : sujo_y1;
+        }
     }
 }
 void Draw_StoreImage(PS1_RECT* r, u_long* p) {
@@ -349,7 +363,13 @@ void Draw_SetDisplayMode(DisplayMode* m) {
     static const int larguras[4] = {256, 320, 512, 640};
     disp.w = m->horizontal_resolution_384 ? 384 : larguras[m->horizontal_resolution];
     disp.h = m->vertical_resolution ? 480 : 240;
+    int antes = disp.cor24;
     disp.cor24 = m->rgb24 != 0;
+    if (antes && !disp.cor24 && sujo && usa_gs) { // fim do vídeo
+        gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)sujo_x0, (unsigned)sujo_y0,
+                   (unsigned)(sujo_x1 - sujo_x0), (unsigned)(sujo_y1 - sujo_y0));
+        sujo = 0;
+    }
 }
 void Draw_PutDispEnv(DISPENV* d) { (void)d; } // chega por DisplayArea/Mode
 

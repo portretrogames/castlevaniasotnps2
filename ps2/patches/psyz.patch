@@ -445,7 +445,7 @@ index 70b35a3..22344a7 100644
          Psyz_KernelRaise(sw_desc, spec);
      }
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..f9d44c2 100644
+index c783fb2..56c3068 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
 @@ -13,6 +13,9 @@
@@ -609,7 +609,7 @@ index c783fb2..f9d44c2 100644
  // Begin XA streaming at CD_pos (CdlReadN / CdlReadS).
  static void psyz_xa_read(void) {
      if (!(CD_mode & CdlModeRT)) {
-@@ -850,12 +916,18 @@ static void psyz_xa_read(void) {
+@@ -850,12 +916,19 @@ static void psyz_xa_read(void) {
      xa.cur_abs_sector = CdPosToInt(&CD_pos) - 1;
      xa.active = 1;
      is_playing = 1;
@@ -624,21 +624,23 @@ index c783fb2..f9d44c2 100644
      Psyz_AudioLock();
 +#ifdef __PS2__
 +    Ps2Xa_Parar();
++    g_Ps2CdFilme = 0; // a próxima leitura só é filme se pedir de novo
 +#endif
      is_playing = 0;
      xa.active = 0;
      data_read_active = 0;
-@@ -868,6 +940,9 @@ static void psyz_stop() {
+@@ -868,6 +941,10 @@ static void psyz_stop() {
  
  static void psyz_pause() {
      Psyz_AudioLock();
 +#ifdef __PS2__
 +    Ps2Xa_Parar();
++    g_Ps2CdFilme = 0; // a próxima leitura só é filme se pedir de novo
 +#endif
      is_playing = 0;
      xa.active = 0;
      data_read_active = 0;
-@@ -1041,6 +1116,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1041,6 +1118,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              psyz_xa_read();
          } else {
              Psyz_AudioLock();
@@ -648,7 +650,7 @@ index c783fb2..f9d44c2 100644
              is_playing = 0;
              xa.active = 0;
              need_cdda_rewind = 1;
-@@ -1057,8 +1135,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1057,8 +1137,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              ERRORF("%s got NULL param", CD_comstr[com]);
              return -2;
          }
@@ -815,7 +817,7 @@ index e0b0d65..9552760 100644
               rgb555_flip = signed_output ? 0 : 0x4210;
      unsigned rgb555_bit15 = bit15 ? 0x8000 : 0;
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
-index b75e9fd..1fdd797 100644
+index b75e9fd..2628015 100644
 --- a/psyz/src/psyz/psyz_spu.c
 +++ b/psyz/src/psyz/psyz_spu.c
 @@ -1,5 +1,6 @@
@@ -834,9 +836,13 @@ index b75e9fd..1fdd797 100644
  
      // Transfer address (byte address into SPU RAM)
      unsigned transfer_addr;
-@@ -69,12 +70,18 @@ static void spu_reset_hot(void) {
+@@ -68,13 +69,23 @@ static void spu_reset_hot(void) {
+     memcpy(spu.ram, saved_ram, PSYZ_SPU_RAM_SIZE);
  }
  
++#ifdef __PS2__
++static unsigned reverb_silencio; // ver spu_tick
++#endif
  void Psyz_SpuReset(int hot) {
 +#ifdef __PS2__
 +    Psyz_AudioLock(); // a thread de som do PS2 não pode puxar no meio
@@ -848,12 +854,13 @@ index b75e9fd..1fdd797 100644
      }
      spu.initialized = 1;
 +#ifdef __PS2__
++    reverb_silencio = 0;
 +    Psyz_AudioUnlock();
 +#endif
  }
  
  void Psyz_SpuSetTransferAddr(unsigned int addr) {
-@@ -94,8 +101,16 @@ void Psyz_SpuFifoWrite(unsigned short word) {
+@@ -94,8 +105,16 @@ void Psyz_SpuFifoWrite(unsigned short word) {
  }
  
  void Psyz_SpuFifoWriteBulk(const unsigned char* src, unsigned int size) {
@@ -870,7 +877,7 @@ index b75e9fd..1fdd797 100644
  }
  
  void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
-@@ -112,12 +127,18 @@ void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
+@@ -112,12 +131,18 @@ void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
  void Psyz_SpuMemWrite(unsigned int offset, const void* src, unsigned int size) {
      unsigned int start = offset & (PSYZ_SPU_RAM_SIZE - 1);
      unsigned int head = PSYZ_SPU_RAM_SIZE - start;
@@ -889,7 +896,7 @@ index b75e9fd..1fdd797 100644
  }
  
  static void spu_key_on_voice(int v) {
-@@ -207,10 +228,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
+@@ -207,10 +232,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
      return addr & 0x7FFFF;
  }
  
@@ -914,7 +921,7 @@ index b75e9fd..1fdd797 100644
  
  static void reverb_write(u16 offset, int value) {
      unsigned addr;
-@@ -219,8 +254,13 @@ static void reverb_write(u16 offset, int value) {
+@@ -219,8 +258,13 @@ static void reverb_write(u16 offset, int value) {
          return;
      addr = reverb_address(offset, 0);
      sample = clamp16(value);
@@ -928,7 +935,7 @@ index b75e9fd..1fdd797 100644
  }
  
  static int rmul(int x, int coefficient) { return (x * coefficient) >> 14; }
-@@ -266,6 +306,21 @@ static short reverb_network(int ch, int in) {
+@@ -266,6 +310,21 @@ static short reverb_network(int ch, int in) {
  static const short reverb_taps[10] = {
      20492, -5920, 2664, -1232, 532, -206, 70, -20, 4, -2};
  
@@ -950,7 +957,7 @@ index b75e9fd..1fdd797 100644
  static int reverb_downsample(int ch, unsigned centre) {
      int acc = spu.reverb_in[centre & 63][ch];
      for (int k = 0; k < 10; k++) {
-@@ -275,6 +330,7 @@ static int reverb_downsample(int ch, unsigned centre) {
+@@ -275,6 +334,7 @@ static int reverb_downsample(int ch, unsigned centre) {
      }
      return clamp16(acc >> 1);
  }
@@ -958,7 +965,7 @@ index b75e9fd..1fdd797 100644
  
  static int reverb_upsample(int ch, int on_output_frame) {
      unsigned t = spu.reverb_ticks[ch];
-@@ -282,10 +338,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
+@@ -282,10 +342,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
      if (on_output_frame) {
          return spu.reverb_out[ch][(t - 10) & 31];
      }
@@ -980,7 +987,7 @@ index b75e9fd..1fdd797 100644
      return clamp16(acc >> 1);
  }
  
-@@ -306,6 +373,16 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
+@@ -306,6 +377,22 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
      out[1] = reverb_upsample(1, !(n & 1));
  }
  
@@ -990,14 +997,20 @@ index b75e9fd..1fdd797 100644
 +// área de trabalho anda, como no reverb_tick) até chegar entrada de novo. O
 +// reverb era a maior parte dos ~4 ms por VBlank da SPU no EE, gastos também
 +// em silêncio (vídeos, telas paradas).
-+#define REVERB_SILENCIO_MAX (2u * 44100u)
-+static unsigned reverb_silencio;
++// O limite é o maior entre 2 s e uma volta inteira na área de trabalho (o
++// endereço anda 1 byte por tick): depois dela tudo que estava lá foi reescrito
++// com o eco já em zero, e ligar de novo não traz sobra de som antigo.
++#define REVERB_SILENCIO_MIN (2u * 44100u)
++static unsigned reverb_silencio_max(const SPU_RXX* rxx) {
++    unsigned area = 0x80000u - (((unsigned)rxx->rev_work_addr << 3) & 0x7FFFF);
++    return area > REVERB_SILENCIO_MIN ? area : REVERB_SILENCIO_MIN;
++}
 +#endif
 +
  // generate one frame at 44100hz with voices mix, cd playback and volume control
  static void spu_tick(short* out) {
      SPU_RXX* rxx = (SPU_RXX*)&_spu_RXX->rxx;
-@@ -376,8 +453,32 @@ static void spu_tick(short* out) {
+@@ -376,8 +463,32 @@ static void spu_tick(short* out) {
          reverb_input_left = reverb_input_right = 0;
      }
  
@@ -1005,7 +1018,7 @@ index b75e9fd..1fdd797 100644
 +    if (reverb_input_left | reverb_input_right) {
 +        reverb_silencio = 0;
 +    }
-+    if (reverb_silencio >= REVERB_SILENCIO_MAX) {
++    if (reverb_silencio >= reverb_silencio_max(rxx)) {
 +        if (spu.ticks & 1) { // o que o reverb_tick faz no canal 1
 +            unsigned ini = (unsigned)rxx->rev_work_addr << 3;
 +            spu.reverb_cur = (spu.reverb_cur + 2) & 0x7FFFF;
@@ -1031,10 +1044,10 @@ index b75e9fd..1fdd797 100644
      right_sum += (reverb_output[1] * spu_s16(rxx->rev_vol.right)) >> 14;
  
 diff --git a/psyz/src/psyz/vlc.c b/psyz/src/psyz/vlc.c
-index b4a8de3..a572248 100644
+index b4a8de3..769a09e 100644
 --- a/psyz/src/psyz/vlc.c
 +++ b/psyz/src/psyz/vlc.c
-@@ -2,11 +2,53 @@
+@@ -2,11 +2,54 @@
  #include <libpress.h>
  #include <stdint.h>
  
@@ -1064,6 +1077,7 @@ index b4a8de3..a572248 100644
 +        bits->n += 16;
 +    }
 +}
++// count ≤ 16: o enche() garante pelo menos 17 bits no cache
 +static inline unsigned take(Bits* bits, unsigned count) {
 +    if (!count)
 +        return 0;
@@ -1088,15 +1102,25 @@ index b4a8de3..a572248 100644
  static unsigned take(Bits* bits, unsigned count) {
      unsigned value = 0;
      for (unsigned i = 0; i < count; ++i) {
-@@ -21,6 +63,7 @@ static unsigned take(Bits* bits, unsigned count) {
+@@ -21,7 +64,9 @@ static unsigned take(Bits* bits, unsigned count) {
      }
      return value;
  }
 +#endif
  
++#ifndef __PS2__ // no PS2 o ac() decodifica pelos zeros (mesma tabela, abaixo)
  typedef struct {
      unsigned prefix, length, index_bits, offset;
-@@ -43,6 +86,79 @@ static const uint16_t ac_values[] = {
+ } AcGroup;
+@@ -29,6 +74,7 @@ static const AcGroup ac_groups[] = {
+     {3, 2, 0, 0},  {3, 3, 0, 1},   {2, 3, 1, 2},   {3, 4, 1, 4},  {5, 5, 0, 6},
+     {4, 5, 3, 7},  {1, 4, 2, 15},  {1, 5, 2, 19},  {1, 7, 3, 23}, {1, 8, 4, 31},
+     {1, 9, 4, 47}, {1, 10, 4, 63}, {1, 11, 4, 79}, {1, 12, 4, 95}};
++#endif
+ static const uint16_t ac_values[] = {
+     0x0001, 0x0401, 0x0002, 0x0801, 0x1001, 0x0c01, 0x0003, 0x3401, 0x0006,
+     0x3001, 0x2c01, 0x0c02, 0x0403, 0x0005, 0x2801, 0x1c01, 0x1801, 0x0402,
+@@ -43,6 +89,79 @@ static const uint16_t ac_values[] = {
      0x040c, 0x040b, 0x040a, 0x0409, 0x0408, 0x0412, 0x0411, 0x0410, 0x040f,
      0x1803, 0x4002, 0x3c02, 0x3802, 0x3402, 0x3002, 0x2c02, 0x7c01, 0x7801,
      0x7401, 0x7001, 0x6c01};
@@ -1176,7 +1200,7 @@ index b4a8de3..a572248 100644
  static unsigned ac(Bits* bits) {
      unsigned prefix = 0;
      for (unsigned length = 1; length <= 12; ++length) {
-@@ -67,6 +183,7 @@ static unsigned ac(Bits* bits) {
+@@ -67,6 +186,7 @@ static unsigned ac(Bits* bits) {
      bits->error = 1;
      return 0;
  }
@@ -1184,7 +1208,7 @@ index b4a8de3..a572248 100644
  static int dc3(Bits* bits, int chroma, int* end) {
      static const unsigned chroma_codes[9][2] = {
          {0, 2},  {1, 2},  {2, 2},   {6, 3},  {14, 4},
-@@ -120,7 +237,7 @@ static int begin(VlcDecoder* decoder, const void* data, size_t bytes,
+@@ -120,7 +240,7 @@ static int begin(VlcDecoder* decoder, const void* data, size_t bytes,
          version > 3 || !capacity || words < capacity + 1u)
          return -1;
      *decoder = (VlcDecoder){

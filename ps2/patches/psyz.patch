@@ -173,10 +173,10 @@ index e078f03..19618a5 100644
          if(ARG_HOST)
              set_property(TARGET ${ARG_HOST} APPEND PROPERTY
 diff --git a/psyz/src/platform/plat_unix.c b/psyz/src/platform/plat_unix.c
-index 28e71a7..5c50d25 100644
+index 28e71a7..6867fbc 100644
 --- a/psyz/src/platform/plat_unix.c
 +++ b/psyz/src/platform/plat_unix.c
-@@ -10,6 +10,23 @@
+@@ -10,6 +10,25 @@
  #include <kernel.h>
  #include <romio.h>
  #include "../internal.h"
@@ -189,6 +189,8 @@ index 28e71a7..5c50d25 100644
 +
 +static struct DIRENTRY* entrada_do_cartao(
 +    const Ps2CartaoEntrada* e, struct DIRENTRY* dst) {
++    _Static_assert(sizeof(dst->name) <= sizeof(e->nome),
++                   "DIRENTRY.name maior que Ps2CartaoEntrada.nome");
 +    memset(dst, 0, sizeof(*dst));
 +    // nome[20] sem o 0 final quando tem 20 letras, como no PS1
 +    memcpy(dst->name, e->nome, sizeof(dst->name));
@@ -200,7 +202,7 @@ index 28e71a7..5c50d25 100644
  
  static void populate_entry(
      const char* baseDir, struct DIRENTRY* dst, struct dirent* src) {
-@@ -112,6 +129,18 @@ static struct dirent* read_filesearch_handle() {
+@@ -112,6 +131,18 @@ static struct dirent* read_filesearch_handle() {
  }
  struct DIRENTRY* my_firstfile(char* dirPath, struct DIRENTRY* firstEntry) {
      char basePath[0x100];
@@ -219,7 +221,7 @@ index 28e71a7..5c50d25 100644
      Psyz_AdjustPath(basePath, dirPath, sizeof(basePath));
      DEBUGF("opendir('%s')", basePath);
      DIRENTRY_RESERVED* handle = open_filesearch_handle(basePath);
-@@ -130,6 +159,12 @@ struct DIRENTRY* my_nextfile(struct DIRENTRY* outEntry) {
+@@ -130,6 +161,12 @@ struct DIRENTRY* my_nextfile(struct DIRENTRY* outEntry) {
      if (!outEntry) {
          return NULL;
      }
@@ -232,7 +234,7 @@ index 28e71a7..5c50d25 100644
      struct dirent* entry = read_filesearch_handle();
      if (!entry) {
          return NULL;
-@@ -142,6 +177,14 @@ struct DIRENTRY* my_nextfile(struct DIRENTRY* outEntry) {
+@@ -142,6 +179,14 @@ struct DIRENTRY* my_nextfile(struct DIRENTRY* outEntry) {
  long my_format(char* fs) {
      size_t path_end;
      char path[0x200];
@@ -247,7 +249,7 @@ index 28e71a7..5c50d25 100644
      Psyz_AdjustPath(path, fs, sizeof(path));
      path_end = strlen(path);
      DEBUGF("format('%s')", fs);
-@@ -168,6 +211,11 @@ long my_format(char* fs) {
+@@ -168,6 +213,11 @@ long my_format(char* fs) {
  
  long my_erase(char* path) {
      char adjPath[0x100];
@@ -259,7 +261,7 @@ index 28e71a7..5c50d25 100644
      Psyz_AdjustPath(adjPath, path, sizeof(adjPath));
  
      DEBUGF("remove('%s')", adjPath);
-@@ -182,7 +230,9 @@ long my_erase(char* path) {
+@@ -182,7 +232,9 @@ long my_erase(char* path) {
  #undef ioctl
  #include <fcntl.h>
  #include <unistd.h>
@@ -269,7 +271,7 @@ index 28e71a7..5c50d25 100644
  int psyz_open(const char* devname, int flag) {
      int oflag = O_RDONLY;
      if (flag & FCREAT) {
-@@ -228,6 +278,11 @@ int psyz_open(const char* devname, int flag) {
+@@ -228,6 +280,11 @@ int psyz_open(const char* devname, int flag) {
      }
  
      char path[0x100];
@@ -281,7 +283,7 @@ index 28e71a7..5c50d25 100644
      Psyz_AdjustPath(path, devname, sizeof(path));
      if (oflag & O_CREAT) {
          return open_card_fd(
-@@ -253,19 +308,52 @@ int psyz_open(const char* devname, int flag) {
+@@ -253,19 +310,52 @@ int psyz_open(const char* devname, int flag) {
  }
  int psyz_close(int fd) {
      close_card_fd(fd);
@@ -335,7 +337,7 @@ index 28e71a7..5c50d25 100644
 +}
 +#endif
 diff --git a/psyz/src/psyz/libcard.c b/psyz/src/psyz/libcard.c
-index 70b35a3..436f889 100644
+index 70b35a3..22344a7 100644
 --- a/psyz/src/psyz/libcard.c
 +++ b/psyz/src/psyz/libcard.c
 @@ -3,6 +3,9 @@
@@ -359,12 +361,14 @@ index 70b35a3..436f889 100644
      NOT_IMPLEMENTED;
  #elif __MINGW32__
      mkdir("bu00");
-@@ -44,6 +49,12 @@ static long card_op(unsigned int sw_desc, long chan) {
+@@ -44,6 +49,14 @@ static long card_op(unsigned int sw_desc, long chan) {
      }
      last_chan = chan;
      unsigned int spec = (chan & 15) ? EvSpTIMOUT : EvSpIOE;
 +#ifdef __PS2__
-+    // confere (e relê, se trocado) o memory card do PS2; sem ele, porta vazia
++    // confere (e relê, se trocado) o memory card do PS2; sem ele, porta vazia.
++    // Trocado vira "pronto" (EvSpIOE), não EvSpNEW: a imagem já foi relida e
++    // o SOTN lista o cartão de novo a cada tela de save/load
 +    if (spec == EvSpIOE && !Ps2Cartao_Conferir((int)(chan >> 4))) {
 +        spec = EvSpTIMOUT;
 +    }

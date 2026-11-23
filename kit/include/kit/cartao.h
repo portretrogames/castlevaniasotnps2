@@ -33,7 +33,8 @@ int kit_cartao_tem(int porta);
  * trocado desde a consulta anterior da porta (a 1ª depois do mcInit conta
  * como trocado): 0 = o mesmo cartão de PS2 formatado, 1 = trocado (ou tirado
  * e posto de novo), -1 = sem cartão de PS2 formatado, -2 = gravação em
- * andamento (não consultou). */
+ * andamento (não consultou). A marca de "trocado" é a do mcGetInfo, a mesma
+ * que kit_cartao_tem consome: não intercale as duas na mesma porta. */
 int kit_cartao_info(int porta);
 
 /* Lê "/PASTA/ARQ" inteiro (até cap bytes). Devolve os bytes lidos,

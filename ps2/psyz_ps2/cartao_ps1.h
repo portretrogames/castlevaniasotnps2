@@ -30,6 +30,7 @@ extern unsigned g_mc_mudou;     /* conta gravações (quem salva no PS2 compara)
 
 void mc_formatar(uint8_t *img);
 void mc_formatar_cartao(void);              /* format() da BIOS: fecha os arquivos e formata */
+void mc_fechar_todos(void);                 /* (SOTN) imagem trocada: fecha os arquivos e a procura */
 int  mc_valida(const uint8_t *img);         /* 1 = imagem com "MC" e diretório coerente */
 
 /* Arquivos (nome sem o "bu00:"). Devolvem como a BIOS: fd >= 0 ou -1. */

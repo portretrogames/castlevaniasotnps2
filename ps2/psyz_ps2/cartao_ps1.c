@@ -159,6 +159,10 @@ int mc_apagar(const char *nome)
     return 1;
 }
 
+/* ---- procura (estado; as funções estão mais abaixo) ---- */
+static char padrao_atual[MC_NOME];
+static unsigned procura_em;
+
 /* ---- arquivos abertos ---- */
 static struct { int usado; unsigned inicio; uint32_t pos, tam, modo; } fds[MC_FDS];
 
@@ -188,6 +192,12 @@ static void fecha_de(unsigned inicio)
     int i;
     for (i = 0; i < MC_FDS; i++)
         if (fds[i].usado && (!inicio || fds[i].inicio == inicio)) fds[i].usado = 0;
+}
+
+void mc_fechar_todos(void)
+{
+    fecha_de(0);
+    procura_em = MC_BLOCOS + 1;     /* nextfile em andamento: acabou */
 }
 
 void mc_formatar_cartao(void)
@@ -242,9 +252,6 @@ int mc_fechar(int fd)
     return fd;
 }
 
-/* ---- procura ---- */
-static char padrao_atual[MC_NOME];
-static unsigned procura_em;
 
 static int casa(const char *p, const char *s)
 {

@@ -45,13 +45,18 @@ static int recuperar; // a imagem veio de ~SOTN.MCR: regravar SOTN.MCR direto
 // 1 = o arquivo do cartão é igual a 'esperado' (lido em 'copia', que só é
 // usada nas gravações, nunca ao mesmo tempo que esta leitura)
 static int Igual(const char* caminho, const uint8_t* esperado, int tam) {
-    int r = kit_cartao_ler(0, caminho, copia, tam);
+    int r;
+    if (tam <= 0 || tam > (int)sizeof(copia)) {
+        return 0;
+    }
+    r = kit_cartao_ler(0, caminho, copia, tam);
     return r == tam && !memcmp(copia, esperado, (size_t)tam);
 }
 
 // Lê a imagem do cartão da porta 1 (que acabou de ser conferido).
 static void Carregar(void) {
     int r, r2;
+    mc_fechar_todos(); // fds e procura eram da imagem anterior
     g_mc_presente = 0;
     estado = ILEGIVEL;
     gravando = falhas = recuperar = 0;
@@ -122,6 +127,7 @@ static int ConferirPorta1(void) {
         if (estado != SEM_CARTAO) {
             printf("cartao: memory card tirado da porta 1\n");
         }
+        mc_fechar_todos();
         g_mc_presente = 0;
         estado = SEM_CARTAO;
         return 0;
@@ -135,6 +141,29 @@ static int ConferirPorta1(void) {
 }
 
 int Ps2Cartao_Conferir(int porta) { return porta == 0 && ConferirPorta1(); }
+
+// Gravação que não deu certo: continua pendente, a próxima tentativa só
+// depois de ~1 s (ou ~30 s depois de TENTATIVAS seguidas).
+static void Falhou(void) {
+    salvo--;
+    quieto = 0;
+    // Se a falha veio depois de ~SOTN.MCR ficar completo, SOTN.MCR pode já
+    // ter sido apagado: ~SOTN.MCR é a única cópia inteira, e o caminho normal
+    // começaria apagando ele. Então a próxima vai direto em SOTN.MCR.
+    // ('copia' está livre: a próxima tentativa copia a imagem de novo.)
+    if (!recuperar && kit_cartao_ler(0, "/" PASTA "/~" IMAGEM, copia,
+                                     MC_TAM) == MC_TAM &&
+        mc_valida(copia)) {
+        printf("cartao: ~%s completo: a proxima tentativa grava %s direto\n",
+               IMAGEM, IMAGEM);
+        recuperar = 1;
+    }
+    if (++falhas >= TENTATIVAS) {
+        printf("cartao: %d falhas seguidas: tenta de novo em ~30 s\n", falhas);
+        falhas = 0;
+        pausa = PAUSA_QUADROS;
+    }
+}
 
 // Uma vez por quadro (VSync do jogo).
 void Ps2Cartao_Quadro(void) {
@@ -150,14 +179,9 @@ void Ps2Cartao_Quadro(void) {
             printf("cartao: gravado no memory card do PS2\n");
             precisa_icone = falhas = recuperar = 0;
         } else {
-            salvo--; // continua pendente: tenta de novo
-            if (++falhas >= TENTATIVAS) {
-                printf("cartao: %d falhas seguidas: tenta de novo em ~30 s\n",
-                       falhas);
-                falhas = 0;
-                pausa = PAUSA_QUADROS;
-            }
+            Falhou();
         }
+        return;
     }
     if (pausa) {
         pausa--;
@@ -195,9 +219,11 @@ void Ps2Cartao_Quadro(void) {
     a[n].tam = MC_TAM;
     a[n].direto = recuperar;
     n++;
+    salvo = g_mc_mudou;
     if (kit_cartao_gravar(0, PASTA, a, n)) {
         gravando = 1;
-        salvo = g_mc_mudou;
+    } else {
+        Falhou(); // recusado pelo kit (não deveria): conta como falha
     }
 }
 

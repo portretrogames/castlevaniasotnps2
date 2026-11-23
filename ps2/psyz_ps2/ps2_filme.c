@@ -37,14 +37,33 @@ int g_Ps2CdFilme; // ps2_interno.h
 #define US_POR_SETOR (1000000u / 150u)        // CD em velocidade dupla
 
 static u32 ultimo_quadro_us; // último quadro completo posto no anel
+static u32 quadro_n;         // nº de setores do quadro em montagem
+
+// Joga fora o quadro em montagem (se houver: Stsector_offset > 0 setores dele
+// já estão no anel a partir de StRingIdx2). Entre quadros não mexe no anel:
+// ali [StRingIdx2, StRingIdx1) é o quadro anterior, completo, com o jogo.
+static void DescartarQuadro(void) {
+    if (Stsector_offset > 0) {
+        init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
+        StRingIdx1 = StRingIdx2;
+    }
+    Stframe_no = 0;
+    Stsector_offset = 0;
+}
 
 // Um setor (os 2048 bytes de dados: StHEADER + imagem). 1 = usado (ou jogado
 // fora, como no PS1: outro canal, fora de ordem, depois do fim); 0 = o anel
 // está cheio: tentar de novo depois.
 static int Empurrar(const u8* d, int abs) {
     u16* h;
-    if (!StRingAddr || StRingSize <= 0) {
+    if (!StRingAddr || StRingSize < 2) {
         return 1; // sem anel (StSetRing): nada a fazer
+    }
+    if (StRingIdx1 < 0 || StRingIdx1 >= StRingSize) {
+        DescartarQuadro(); // não deveria acontecer (ver o nSectors abaixo)
+        if (StRingIdx1 < 0 || StRingIdx1 >= StRingSize) {
+            return 1;
+        }
     }
     h = (u16*)&StRingAddr[StRingIdx1];
     if (h[0] != 0) {
@@ -73,12 +92,12 @@ static int Empurrar(const u8* d, int abs) {
         h[0] = 0;
         return 1;
     }
-    if (h[3] == 0 || h[3] > (u32)StRingSize - 1 || h[2] >= h[3]) {
-        h[0] = 0; // quadro que não cabe no anel (ou setor fora dele)
-        Stframe_no = 0;
-        Stsector_offset = 0;
-        init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
-        StRingIdx1 = StRingIdx2;
+    // nº de setores: cabe no anel e é o mesmo em todos os setores do quadro
+    // (o espaço é reservado pelo 1º; assim StRingIdx1 nunca passa do fim)
+    if (h[3] == 0 || h[3] >= (u32)StRingSize || h[2] >= h[3] ||
+        (h[2] != 0 && h[3] != quadro_n)) {
+        h[0] = 0;
+        DescartarQuadro();
         return 1;
     }
     if (h[2] == 0) { // 1º setor do quadro
@@ -115,14 +134,7 @@ static int Empurrar(const u8* d, int abs) {
             h = (u16*)StRingAddr;
         }
         StRingIdx2 = StRingIdx1;
-    }
-    if (StRingIdx1 >= StRingSize) { // não deveria (o quadro cabe): descarta
-        h[0] = 0;
-        Stframe_no = 0;
-        Stsector_offset = 0;
-        init_ring_status(StRingIdx2, StRingIdx1 - StRingIdx2);
-        StRingIdx1 = StRingIdx2;
-        return 1;
+        quadro_n = h[3];
     }
     Stsector_offset++;
     memcpy(&StRingAddr[StRingSize] + StRingIdx1 * 0x3F, d + sizeof(StHEADER),

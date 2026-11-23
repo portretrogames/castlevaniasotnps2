@@ -157,7 +157,7 @@ index db19f28..59aec6a 100644
  void func_psp_09237CB8(void) {
      // loads PSP graphics
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
-index be118a1..197b636 100644
+index be118a1..31fa406 100644
 --- a/src/st/sel/stream.c
 +++ b/src/st/sel/stream.c
 @@ -47,6 +47,17 @@ u_long* StreamNext(DECENV* dec) {
@@ -170,7 +170,7 @@ index be118a1..197b636 100644
 +    // 32 bits que o DecDCTvlc escreve (+1 do cabeçalho) no vlcbuf de 0x22000.
 +    if (sector->width == 0 || sector->width > 320 || sector->height == 0 ||
 +        sector->height > 240 ||
-+        (((u16*)addr)[0] + 1u) > 0x22000 / sizeof(u_long)) {
++        (((u16*)addr)[0] + 1u) > 0x22000 / 4u) {
 +        StFreeRing(addr);
 +        return 0;
 +    }

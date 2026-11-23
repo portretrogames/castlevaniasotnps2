@@ -445,7 +445,7 @@ index 70b35a3..22344a7 100644
          Psyz_KernelRaise(sw_desc, spec);
      }
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..56c3068 100644
+index c783fb2..78ed123 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
 @@ -13,6 +13,9 @@
@@ -640,17 +640,18 @@ index c783fb2..56c3068 100644
      is_playing = 0;
      xa.active = 0;
      data_read_active = 0;
-@@ -1041,6 +1118,9 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1041,6 +1118,10 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              psyz_xa_read();
          } else {
              Psyz_AudioLock();
 +#ifdef __PS2__
 +            Ps2Xa_Parar();
++            g_Ps2CdFilme = 0; // leitura de dados: não é filme
 +#endif
              is_playing = 0;
              xa.active = 0;
              need_cdda_rewind = 1;
-@@ -1057,8 +1137,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
+@@ -1057,8 +1138,19 @@ static int CD_command(u_char com, u_char* param, u_char* result, s32 arg3) {
              ERRORF("%s got NULL param", CD_comstr[com]);
              return -2;
          }
@@ -817,7 +818,7 @@ index e0b0d65..9552760 100644
               rgb555_flip = signed_output ? 0 : 0x4210;
      unsigned rgb555_bit15 = bit15 ? 0x8000 : 0;
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
-index b75e9fd..2628015 100644
+index b75e9fd..94c7fc8 100644
 --- a/psyz/src/psyz/psyz_spu.c
 +++ b/psyz/src/psyz/psyz_spu.c
 @@ -1,5 +1,6 @@
@@ -896,7 +897,17 @@ index b75e9fd..2628015 100644
  }
  
  static void spu_key_on_voice(int v) {
-@@ -207,10 +232,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
+@@ -166,6 +191,9 @@ void Psyz_SpuWrite(unsigned int reg_offset, unsigned short value) {
+         Psyz_SpuSetTransferAddr((unsigned)value << 3);
+     } else if (reg_offset == offsetof(SPU_RXX, rev_work_addr)) {
+         spu.reverb_cur = ((unsigned)value << 3) & 0x7FFFF;
++#ifdef __PS2__
++        reverb_silencio = 0; // área nova: calcula de novo até silenciar nela
++#endif
+     } else if (reg_offset == offsetof(SPU_RXX, trans_fifo)) {
+         Psyz_SpuFifoWrite(value);
+     }
+@@ -207,10 +235,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
      return addr & 0x7FFFF;
  }
  
@@ -921,7 +932,7 @@ index b75e9fd..2628015 100644
  
  static void reverb_write(u16 offset, int value) {
      unsigned addr;
-@@ -219,8 +258,13 @@ static void reverb_write(u16 offset, int value) {
+@@ -219,8 +261,13 @@ static void reverb_write(u16 offset, int value) {
          return;
      addr = reverb_address(offset, 0);
      sample = clamp16(value);
@@ -935,7 +946,7 @@ index b75e9fd..2628015 100644
  }
  
  static int rmul(int x, int coefficient) { return (x * coefficient) >> 14; }
-@@ -266,6 +310,21 @@ static short reverb_network(int ch, int in) {
+@@ -266,6 +313,21 @@ static short reverb_network(int ch, int in) {
  static const short reverb_taps[10] = {
      20492, -5920, 2664, -1232, 532, -206, 70, -20, 4, -2};
  
@@ -957,7 +968,7 @@ index b75e9fd..2628015 100644
  static int reverb_downsample(int ch, unsigned centre) {
      int acc = spu.reverb_in[centre & 63][ch];
      for (int k = 0; k < 10; k++) {
-@@ -275,6 +334,7 @@ static int reverb_downsample(int ch, unsigned centre) {
+@@ -275,6 +337,7 @@ static int reverb_downsample(int ch, unsigned centre) {
      }
      return clamp16(acc >> 1);
  }
@@ -965,7 +976,7 @@ index b75e9fd..2628015 100644
  
  static int reverb_upsample(int ch, int on_output_frame) {
      unsigned t = spu.reverb_ticks[ch];
-@@ -282,10 +342,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
+@@ -282,10 +345,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
      if (on_output_frame) {
          return spu.reverb_out[ch][(t - 10) & 31];
      }
@@ -987,7 +998,7 @@ index b75e9fd..2628015 100644
      return clamp16(acc >> 1);
  }
  
-@@ -306,6 +377,22 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
+@@ -306,6 +380,22 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
      out[1] = reverb_upsample(1, !(n & 1));
  }
  
@@ -1010,7 +1021,7 @@ index b75e9fd..2628015 100644
  // generate one frame at 44100hz with voices mix, cd playback and volume control
  static void spu_tick(short* out) {
      SPU_RXX* rxx = (SPU_RXX*)&_spu_RXX->rxx;
-@@ -376,8 +463,32 @@ static void spu_tick(short* out) {
+@@ -376,8 +466,32 @@ static void spu_tick(short* out) {
          reverb_input_left = reverb_input_right = 0;
      }
  

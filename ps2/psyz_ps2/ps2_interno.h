@@ -52,12 +52,23 @@ int Ps2Xa_Iniciar(int prioridade); // 1 = thread criada (chamado pelo ps2_som.c)
 int Ps2Xa_Pronto(void);
 // pede os setores do canal (filtro: CdlModeSF ligado) a partir de setor_arq
 // (setor dentro do arquivo) = setor_abs (do disco)
+// filme = 1: modo vídeo (.STR): lê todos os setores e guarda também os de
+// vídeo (Ps2Xa_ProximoVideo)
 void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
-                   int arq, int canal);
+                   int arq, int canal, int filme);
 void Ps2Xa_Parar(void);
 // 1 = setor copiado; 0 = ainda não chegou; -1 = parado ou fim do trecho
 // (outro canal); -2 = fim do arquivo ou erro de leitura
 int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs);
+// modo vídeo: próximo setor de vídeo (os 2048 bytes de dados) em ordem. 1 =
+// copiado; 0 = ainda não chegou; -1 = parado, sem modo vídeo ou fim do arquivo.
+// ger: número do pedido (muda a cada Comecar/Parar)
+int Ps2Xa_ProximoVideo(unsigned char* dados, int* setor_abs, unsigned* ger);
+unsigned Ps2Xa_Geracao(void);
+// ps2_filme.c: entrega os setores de vídeo ao anel do libcd (StGetNext), no
+// ritmo do disco (150 setores/s); chamado pelo StGetNext (patch do PsyZ)
+void Ps2Filme_Bombear(void);
+extern int g_Ps2CdFilme; // CdRead2 com CdlModeStream: o próximo ReadS é filme
 // totais desde o início (quem lê faz a diferença): setores lidos do pendrive
 // e vezes que o som pediu um setor que ainda não tinha chegado
 void Ps2Xa_Estatisticas(unsigned* lidos, unsigned* faltas);

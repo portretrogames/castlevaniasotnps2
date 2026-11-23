@@ -175,7 +175,9 @@ void Draw_LoadImage(PS1_RECT* r, u_long* p) {
     conta.carrega++;
     R.load_image(r, p);
     int x = r->x, y = r->y, w = r->w, h = r->h;
-    if (usa_gs && Recortar(&x, &y, &w, &h)) {
+    // tela em 24 bits (vídeo): os quadros só são lidos da sombra (Mostrar);
+    // mandar cada fatia também ao GS custava ~8 ms por quadro no console
+    if (usa_gs && !disp.cor24 && Recortar(&x, &y, &w, &h)) {
         gsr_enviar(SoftwareRasterizer_GetVram(), (unsigned)x, (unsigned)y,
                    (unsigned)w, (unsigned)h);
     }

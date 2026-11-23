@@ -1,5 +1,72 @@
+diff --git a/decomp/src/libcd/c_003.c b/decomp/src/libcd/c_003.c
+index 8c67129..57e1319 100644
+--- a/decomp/src/libcd/c_003.c
++++ b/decomp/src/libcd/c_003.c
+@@ -2,8 +2,14 @@
+ #include <libcd.h>
+ #include <libapi.h>
+ #include "libcd_stream.h"
++#ifdef __PS2__
++#include "ps2_interno.h"
++#endif
+ 
+ void StUnSetRing() {
++#ifdef __PS2__
++    g_Ps2CdFilme = 0; // port PS2: fim do filme (ver cdread2.c)
++#endif
+     EnterCriticalSection();
+ #ifndef __psyz
+     if (DS_active == 1) {
+diff --git a/decomp/src/libcd/c_009.c b/decomp/src/libcd/c_009.c
+index fed4fac..d91b993 100644
+--- a/decomp/src/libcd/c_009.c
++++ b/decomp/src/libcd/c_009.c
+@@ -1,9 +1,17 @@
+ #include <common.h>
+ #include <libcd.h>
+ #include "libcd_stream.h"
++#ifdef __PS2__
++#include "ps2_interno.h"
++#endif
+ 
+ u_long StGetNext(u_long** addr, u_long** header) {
+     volatile StHEADER* ptr;
++#ifdef __PS2__
++    // port PS2: sem interrupção do CD; os setores de vídeo entram aqui, no
++    // ritmo do disco (ps2_filme.c)
++    Ps2Filme_Bombear();
++#endif
+     ptr = &StRingAddr[StRingIdx3];
+     if (ptr->id == 1) {
+         StRingIdx3 = 0;
+diff --git a/decomp/src/libcd/cdread2.c b/decomp/src/libcd/cdread2.c
+index d1af7e2..b993747 100644
+--- a/decomp/src/libcd/cdread2.c
++++ b/decomp/src/libcd/cdread2.c
+@@ -1,6 +1,9 @@
+ #include <common.h>
+ #include <libcd.h>
+ #include "libcd_stream.h"
++#ifdef __PS2__
++#include "ps2_interno.h"
++#endif
+ 
+ #ifdef __psyz
+ s32 StMode;
+@@ -12,6 +15,11 @@ static inline void StCdInterrupt2(u_char intr, u_char* result) {
+ 
+ int CdRead2(long mode) {
+     u8 param = mode;
++#ifdef __PS2__
++    // port PS2: o ReadS abaixo é de filme (.STR): o leitor (ps2_xa.c) guarda
++    // também os setores de vídeo, que o ps2_filme.c põe no anel do StGetNext
++    g_Ps2CdFilme = (mode & CdlModeStream) != 0;
++#endif
+     CdControl(CdlSetmode, &param, NULL);
+     if (mode & CdlModeStream) {
+         if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..a912181 100644
+index f218b34..35832be 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -11,7 +78,7 @@ index f218b34..a912181 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,24 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,25 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -30,13 +97,14 @@ index f218b34..a912181 100644
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_iso.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_filme.c)
 +    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
 +    list(APPEND PSYZ_INC ${PSYZ_PS2_DIR}/../kit/include)
 +    list(APPEND PSYZ_LIBS gskit dmakit pad mc fileXio patches audsrv)
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +344,7 @@ else()
+@@ -326,7 +345,7 @@ else()
      endif()
  endif()
  
@@ -45,7 +113,7 @@ index f218b34..a912181 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +359,88 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +360,88 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -377,7 +445,7 @@ index 70b35a3..22344a7 100644
          Psyz_KernelRaise(sw_desc, spec);
      }
 diff --git a/psyz/src/psyz/libcd.c b/psyz/src/psyz/libcd.c
-index c783fb2..df23499 100644
+index c783fb2..f9d44c2 100644
 --- a/psyz/src/psyz/libcd.c
 +++ b/psyz/src/psyz/libcd.c
 @@ -13,6 +13,9 @@
@@ -534,7 +602,7 @@ index c783fb2..df23499 100644
 +    }
 +    Ps2Xa_Comecar(t->file_path, (long)(sector - t->abs_sector + t->start_sector),
 +                  sector, (CD_mode & CdlModeSF) != 0, xa.filter_file,
-+                  xa.filter_channel);
++                  xa.filter_channel, g_Ps2CdFilme);
 +}
 +#endif
 +
@@ -600,8 +668,154 @@ index c783fb2..df23499 100644
          break;
      case CdlStop:
          psyz_stop();
+diff --git a/psyz/src/psyz/mdec.c b/psyz/src/psyz/mdec.c
+index e0b0d65..9552760 100644
+--- a/psyz/src/psyz/mdec.c
++++ b/psyz/src/psyz/mdec.c
+@@ -39,6 +39,89 @@ static int io_pending;
+ static uint8_t macroblock[768];
+ static size_t pixel_pos, pixel_size;
+ 
++#ifdef __PS2__
++// Port PS2 (Retrogames): IDCT em float (a FPU do EE) para os filmes caberem nos
++// 66 ms de um quadro (a de inteiros abaixo levava ~4x mais no EE). Mesma escala
++// da do MDEC com a tabela padrão do SDK (o jogo nunca troca): a IDCT
++// ortonormal dividida por 2; sem a volta de 13/17 bits do hardware.
++#include <math.h>
++static float idct_a[8][8]; // A[k][n] = c(k) cos((2n+1)kπ/16) / (2√2)
++static float idct_k[8];    // cos(kπ/16) / (2√2): o fator da linha já embutido
++static void idct_tabelas(void) {
++    for (int k = 0; k < 8; ++k) {
++        idct_k[k] = cosf((float)k * 3.14159265f / 16.0f) / 2.82842712f;
++        for (int n = 0; n < 8; ++n)
++            idct_a[k][n] = (k ? 1.0f : 0.70710678f) *
++                           cosf((2 * n + 1) * k * 3.14159265f / 16.0f) /
++                           2.82842712f;
++    }
++}
++// valor -> int8 arredondado: um float->int com 128,5 somado (sempre >= 0 no
++// intervalo útil) e duas comparações
++static inline int8_t idct_px(float v) {
++    int p = (int)(v + 128.5f);
++    if (p < 0)
++        p = 0;
++    else if (p > 255)
++        p = 255;
++    return (int8_t)(p - 128);
++}
++// 8 pontos com o 1/(2√2) da linha: f(n) = Σ r[k] c(k) cos((2n+1)kπ/16)/(2√2)
++static inline void idct8(const float r[8], int8_t* out) {
++    const float c1 = idct_k[1], c2 = idct_k[2], c3 = idct_k[3], c4 = idct_k[4],
++                c5 = idct_k[5], c6 = idct_k[6], c7 = idct_k[7];
++    float a0 = r[0] * c4, a4 = r[4] * c4; // c(0) = 1/√2 = cos(4π/16)
++    float p2 = r[2] * c2 + r[6] * c6, m2 = r[2] * c6 - r[6] * c2;
++    float e0 = a0 + a4 + p2, e3 = a0 + a4 - p2;
++    float e1 = a0 - a4 + m2, e2 = a0 - a4 - m2;
++    float o0 = r[1] * c1 + r[3] * c3 + r[5] * c5 + r[7] * c7;
++    float o1 = r[1] * c3 - r[3] * c7 - r[5] * c1 - r[7] * c5;
++    float o2 = r[1] * c5 - r[3] * c1 + r[5] * c7 + r[7] * c3;
++    float o3 = r[1] * c7 - r[3] * c5 + r[5] * c3 - r[7] * c1;
++    out[0] = idct_px(e0 + o0); out[7] = idct_px(e0 - o0);
++    out[1] = idct_px(e1 + o1); out[6] = idct_px(e1 - o1);
++    out[2] = idct_px(e2 + o2); out[5] = idct_px(e2 - o2);
++    out[3] = idct_px(e3 + o3); out[4] = idct_px(e3 - o3);
++}
++static void idct(int8_t out[64], const uint8_t positions[64],
++                 const int16_t values[64], unsigned count) {
++    static int pronto;
++    float col[8][8]; // col[u][y]
++    unsigned usadas = 0;
++    if (!pronto) {
++        idct_tabelas();
++        pronto = 1;
++    }
++    if (count == 1 && positions[0] == 0) { // só o DC: um valor só
++        memset(out, idct_px(values[0] / 16.0f), 64);
++        return;
++    }
++    for (unsigned i = 0; i < count; ++i) {
++        unsigned v = positions[i] >> 3, u = positions[i] & 7;
++        const float* a = idct_a[v];
++        float val = values[i];
++        if (!(usadas >> u & 1)) {
++            usadas |= 1u << u;
++            for (unsigned y = 0; y < 8; ++y)
++                col[u][y] = val * a[y];
++        } else {
++            for (unsigned y = 0; y < 8; ++y)
++                col[u][y] += val * a[y];
++        }
++    }
++    if (usadas == 1) { // só a coluna 0: cada linha é constante
++        for (unsigned y = 0; y < 8; ++y)
++            memset(out + y * 8, idct_px(col[0][y] * idct_k[4]), 8);
++        return;
++    }
++    for (unsigned y = 0; y < 8; ++y) {
++        float r[8];
++        for (unsigned u = 0; u < 8; ++u)
++            r[u] = (usadas >> u & 1) ? col[u][y] : 0.0f;
++        idct8(r, out + y * 8);
++    }
++}
++#else
+ static void idct(int8_t out[64], const uint8_t positions[64],
+                  const int16_t values[64], unsigned count) {
+     int32_t columns[64] = {0};
+@@ -74,6 +157,8 @@ static void idct(int8_t out[64], const uint8_t positions[64],
+     }
+ }
+ 
++#endif
++
+ static int decode_block(int8_t out[64], const uint8_t quant[64]) {
+     uint8_t positions[64];
+     int16_t values[64];
+@@ -124,8 +209,42 @@ static size_t write_mono(
+     return 32;
+ }
+ 
++#ifdef __PS2__
++// Port PS2: 24 bits sem a volta de 17 bits por canal (só cores saturadas
++// mudariam) e com o deslocamento do croma calculado uma vez por 4 pixels.
++static size_t write_color24(int8_t blocks[6][64], int signed_output) {
++    unsigned flip = signed_output ? 0 : 0x80;
++    for (unsigned cy = 0; cy < 8; ++cy) {
++        for (unsigned cx = 0; cx < 8; ++cx) {
++            int cr = blocks[0][cy * 8 + cx], cb = blocks[1][cy * 8 + cx];
++            int dr = (359 * cr + 128) >> 8, db = (454 * cb + 128) >> 8;
++            int dg = (-88 * cb + (-183 * cr & ~31) + 128) >> 8;
++            for (unsigned dy = 0; dy < 2; ++dy) {
++                unsigned y = cy * 2 + dy;
++                const int8_t* luma = blocks[2 + (y >> 3) * 2 + (cx >> 2)] +
++                                     (y & 7) * 8 + ((cx * 2) & 7);
++                uint8_t* p = macroblock + (y * 16 + cx * 2) * 3;
++                for (unsigned dx = 0; dx < 2; ++dx) {
++                    int s = luma[dx];
++                    int r = s + dr, g = s + dg, b = s + db;
++                    p[0] = (uint8_t)CLAMP(r, -128, 127) ^ flip;
++                    p[1] = (uint8_t)CLAMP(g, -128, 127) ^ flip;
++                    p[2] = (uint8_t)CLAMP(b, -128, 127) ^ flip;
++                    p += 3;
++                }
++            }
++        }
++    }
++    return 768;
++}
++#endif
++
+ static size_t write_color(
+     int8_t blocks[6][64], unsigned depth, int signed_output, int bit15) {
++#ifdef __PS2__
++    if (depth == 2)
++        return write_color24(blocks, signed_output);
++#endif
+     unsigned byte_flip = signed_output ? 0 : 0x80,
+              rgb555_flip = signed_output ? 0 : 0x4210;
+     unsigned rgb555_bit15 = bit15 ? 0x8000 : 0;
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
-index b75e9fd..807ade9 100644
+index b75e9fd..1fdd797 100644
 --- a/psyz/src/psyz/psyz_spu.c
 +++ b/psyz/src/psyz/psyz_spu.c
 @@ -1,5 +1,6 @@
@@ -766,3 +980,216 @@ index b75e9fd..807ade9 100644
      return clamp16(acc >> 1);
  }
  
+@@ -306,6 +373,16 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
+     out[1] = reverb_upsample(1, !(n & 1));
+ }
+ 
++#ifdef __PS2__
++// Port PS2 (Retrogames): com o reverb sem entrada e com a saída em zero por
++// ~2 s, o eco já morreu; daí em diante ele não é calculado (só o endereço da
++// área de trabalho anda, como no reverb_tick) até chegar entrada de novo. O
++// reverb era a maior parte dos ~4 ms por VBlank da SPU no EE, gastos também
++// em silêncio (vídeos, telas paradas).
++#define REVERB_SILENCIO_MAX (2u * 44100u)
++static unsigned reverb_silencio;
++#endif
++
+ // generate one frame at 44100hz with voices mix, cd playback and volume control
+ static void spu_tick(short* out) {
+     SPU_RXX* rxx = (SPU_RXX*)&_spu_RXX->rxx;
+@@ -376,8 +453,32 @@ static void spu_tick(short* out) {
+         reverb_input_left = reverb_input_right = 0;
+     }
+ 
++#ifdef __PS2__
++    if (reverb_input_left | reverb_input_right) {
++        reverb_silencio = 0;
++    }
++    if (reverb_silencio >= REVERB_SILENCIO_MAX) {
++        if (spu.ticks & 1) { // o que o reverb_tick faz no canal 1
++            unsigned ini = (unsigned)rxx->rev_work_addr << 3;
++            spu.reverb_cur = (spu.reverb_cur + 2) & 0x7FFFF;
++            if (spu.reverb_cur < ini)
++                spu.reverb_cur = ini;
++        }
++        reverb_output[0] = reverb_output[1] = 0;
++    } else {
++        reverb_tick(clamp16(reverb_input_left >> 1),
++                    clamp16(reverb_input_right >> 1), reverb_output);
++        if (!(reverb_input_left | reverb_input_right) &&
++            !(reverb_output[0] | reverb_output[1])) {
++            reverb_silencio++;
++        } else {
++            reverb_silencio = 0;
++        }
++    }
++#else
+     reverb_tick(clamp16(reverb_input_left >> 1),
+                 clamp16(reverb_input_right >> 1), reverb_output);
++#endif
+     left_sum += (reverb_output[0] * spu_s16(rxx->rev_vol.left)) >> 14;
+     right_sum += (reverb_output[1] * spu_s16(rxx->rev_vol.right)) >> 14;
+ 
+diff --git a/psyz/src/psyz/vlc.c b/psyz/src/psyz/vlc.c
+index b4a8de3..a572248 100644
+--- a/psyz/src/psyz/vlc.c
++++ b/psyz/src/psyz/vlc.c
+@@ -2,11 +2,53 @@
+ #include <libpress.h>
+ #include <stdint.h>
+ 
++#ifdef __PS2__
++// Port PS2 (Retrogames): leitura de bits por um cache de 32 bits e códigos AC
++// pelos zeros à esquerda (abaixo), em vez de bit a bit procurando o
++// comprimento: o VLC de um quadro de filme levava ~50 ms no EE. Mesmos códigos
++// e o mesmo erro (ler além do fim dos dados).
++typedef struct {
++    const uint8_t* data;
++    size_t pos, bytes;
++    uint32_t cache; // bits ainda não lidos, alinhados à esquerda
++    int n;          // bits no cache (válidos ou zeros depois do fim)
++    size_t validos; // bits válidos ainda não lidos no cache
++    int error;
++} Bits;
++#define BITS_INICIO(d, b) {(d), 0, (b), 0, 0, 0, 0}
++static inline void enche(Bits* bits) {
++    while (bits->n <= 16) {
++        unsigned word = 0;
++        if (bits->pos + 1 < bits->bytes) {
++            word = bits->data[bits->pos] | (bits->data[bits->pos + 1] << 8);
++            bits->validos += 16;
++        }
++        bits->pos += 2;
++        bits->cache |= (uint32_t)word << (16 - bits->n);
++        bits->n += 16;
++    }
++}
++static inline unsigned take(Bits* bits, unsigned count) {
++    if (!count)
++        return 0;
++    enche(bits);
++    if (bits->validos < count) {
++        bits->error = 1;
++        return 0;
++    }
++    unsigned value = bits->cache >> (32 - count);
++    bits->cache <<= count;
++    bits->n -= count;
++    bits->validos -= count;
++    return value;
++}
++#else
+ typedef struct {
+     const uint8_t* data;
+     size_t bit, bytes;
+     int error;
+ } Bits;
++#define BITS_INICIO(d, b) {(d), 0, (b), 0}
+ static unsigned take(Bits* bits, unsigned count) {
+     unsigned value = 0;
+     for (unsigned i = 0; i < count; ++i) {
+@@ -21,6 +63,7 @@ static unsigned take(Bits* bits, unsigned count) {
+     }
+     return value;
+ }
++#endif
+ 
+ typedef struct {
+     unsigned prefix, length, index_bits, offset;
+@@ -43,6 +86,79 @@ static const uint16_t ac_values[] = {
+     0x040c, 0x040b, 0x040a, 0x0409, 0x0408, 0x0412, 0x0411, 0x0410, 0x040f,
+     0x1803, 0x4002, 0x3c02, 0x3802, 0x3402, 0x3002, 0x2c02, 0x7c01, 0x7801,
+     0x7401, 0x7001, 0x6c01};
++#ifdef __PS2__
++// Os grupos de ac_groups pelos zeros à esquerda do código: 1x (EOB ou
++// {3,2}), 01x ({3,3} {2,3}), 001xx ({3,4} {5,5} {4,5}), e daí em diante
++// prefixo 1 com 3..11 zeros (5 zeros: escape de 16 bits).
++static unsigned ac(Bits* bits) {
++    unsigned value, w, z;
++    enche(bits);
++    w = bits->cache >> 16;
++    if (w & 0x8000) {
++        if (!(w & 0x4000)) {
++            take(bits, 2);
++            return bits->error ? 0 : 0xfe00; // "10": fim do bloco
++        }
++        take(bits, 2);
++        value = ac_values[0];
++    } else {
++        for (z = 1; z < 12 && !(w & (0x8000u >> z)); ++z) {
++        }
++        switch (z) {
++        case 1:
++            if (w & 0x2000) {
++                take(bits, 3);
++                value = ac_values[1];
++            } else {
++                take(bits, 3);
++                value = ac_values[2 + take(bits, 1)];
++            }
++            break;
++        case 2: // 001: o 4º bit separa 0011 de 0010x
++            if (w & 0x1000) {
++                take(bits, 4);
++                value = ac_values[4 + take(bits, 1)];
++            } else if (w & 0x0800) {
++                take(bits, 5);
++                value = ac_values[6];
++            } else {
++                take(bits, 5);
++                value = ac_values[7 + take(bits, 3)];
++            }
++            break;
++        case 3:
++            take(bits, 4);
++            value = ac_values[15 + take(bits, 2)];
++            break;
++        case 4:
++            take(bits, 5);
++            value = ac_values[19 + take(bits, 2)];
++            break;
++        case 5:
++            take(bits, 6);
++            return take(bits, 16); // escape
++        case 6:
++            take(bits, 7);
++            value = ac_values[23 + take(bits, 3)];
++            break;
++        case 7:
++        case 8:
++        case 9:
++        case 10:
++        case 11:
++            take(bits, z + 1);
++            value = ac_values[31 + (z - 7) * 16 + take(bits, 4)];
++            break;
++        default:
++            bits->error = 1;
++            return 0;
++        }
++    }
++    if (take(bits, 1))
++        value = (value & 0xfc00) | ((-(int)value) & 0x3ff);
++    return bits->error ? 0 : value;
++}
++#else
+ static unsigned ac(Bits* bits) {
+     unsigned prefix = 0;
+     for (unsigned length = 1; length <= 12; ++length) {
+@@ -67,6 +183,7 @@ static unsigned ac(Bits* bits) {
+     bits->error = 1;
+     return 0;
+ }
++#endif
+ static int dc3(Bits* bits, int chroma, int* end) {
+     static const unsigned chroma_codes[9][2] = {
+         {0, 2},  {1, 2},  {2, 2},   {6, 3},  {14, 4},
+@@ -120,7 +237,7 @@ static int begin(VlcDecoder* decoder, const void* data, size_t bytes,
+         version > 3 || !capacity || words < capacity + 1u)
+         return -1;
+     *decoder = (VlcDecoder){
+-        .bits = {src + 8, 0, bytes - 8, 0},
++        .bits = BITS_INICIO(src + 8, bytes - 8),
+         .output = (uint8_t*)output,
+         .capacity = capacity,
+         .quant = quant,

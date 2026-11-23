@@ -25,6 +25,7 @@
 
 static GSGLOBAL* gs;
 static GSTEXTURE tex;
+static GSTEXTURE tex24; // vídeos: 24 bits de verdade (CT24), no mesmo lugar do GS
 static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
 static volatile unsigned int vblanks;
 static int vblank_ok; // a interrupção de VBlank foi instalada
@@ -84,6 +85,8 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
         printf("ps2: tela: memória do GS insuficiente para a textura\n");
         return -1;
     }
+    tex24 = tex;
+    tex24.PSM = GS_PSM_CT24;
     // VRAM do PS1 (1 MB, alinhada a página de 8 KB) + cache de texturas de
     // 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken (video_gs.c)
     uint32_t a = usar_gs ? gsKit_vram_alloc(gs, 1024u * 1024u + 8192u, GSKIT_ALLOC_USERBUFFER)
@@ -132,9 +135,26 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     return 0;
 }
 
+// 24 bits para a textura CT24 (o GS recebe 3 bytes por pixel): só as linhas,
+// sem converter. Linha que dá a volta nos 2048 bytes da VRAM: byte a byte.
+static void Copiar24(const u16* vram, int x, int y, int w, int h) {
+    u8* dst = (u8*)imagem;
+    unsigned ini = ((unsigned)x * 2) & 2047, tam = (unsigned)w * 3;
+    for (int j = 0; j < h; j++, dst += tam) {
+        const u8* b = (const u8*)(vram + ((y + j) & 511) * 1024);
+        if (ini + tam <= 2048) {
+            memcpy(dst, b + ini, tam);
+        } else {
+            for (unsigned i = 0; i < tam; i++) {
+                dst[i] = b[(ini + i) & 2047];
+            }
+        }
+    }
+}
+
 // Copia o retângulo da VRAM (dá a volta em 1024x512 como no PS1) para a
-// imagem contígua. 24 bits: cada linha tem w*3 bytes a partir de x*2; vira
-// 15 bits (perde 3 bits por cor; serve para os vídeos até a etapa de vídeo).
+// imagem contígua. 24 bits (só se não couber em CT24, ver Ps2Tela_Mostrar):
+// cada linha tem w*3 bytes a partir de x*2; vira 15 bits.
 static void Copiar(const u16* vram, int x, int y, int w, int h, int cor24) {
     x &= 1023;
     y &= 511;
@@ -181,16 +201,27 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
     if (h > TEX_H_MAX) {
         h = TEX_H_MAX;
     }
-    Copiar(vram, x, y, w, h, cor24);
-    tex.Width = (u32)w;
-    tex.Height = (u32)h;
-    tex.TBW = (u32)((w + 63) / 64);
+    GSTEXTURE* t = &tex;
+    // vídeos (24 bits): CT24 se couber na área da textura (4 bytes por pixel
+    // no GS, em páginas de 64x32); senão, convertido para 15 bits
+    unsigned w64 = ((unsigned)w + 63) & ~63u, h32 = ((unsigned)h + 31) & ~31u;
+    if (cor24 && w64 * h32 * 4u <= (unsigned)TEX_W_MAX * TEX_H_MAX * 2u) {
+        t = &tex24;
+        x &= 1023;
+        y &= 511;
+        Copiar24(vram, x, y, w, h);
+    } else {
+        Copiar(vram, x, y, w, h, cor24);
+    }
+    t->Width = (u32)w;
+    t->Height = (u32)h;
+    t->TBW = (u32)((w + 63) / 64);
     FlushCache(0); // a imagem sai da RAM por DMA
-    gsKit_texture_upload(gs, &tex);
+    gsKit_texture_upload(gs, t);
     // amostra no centro de cada pixel (igual ao Tekken: meio texel de ajuste)
     float mu = 0.5f * (float)w / (float)TELA_W;
     float mv = 0.5f * (float)h / (float)TELA_H;
-    gsKit_prim_sprite_texture(gs, &tex, 0.0f, 0.0f, mu, mv, (float)TELA_W,
+    gsKit_prim_sprite_texture(gs, t, 0.0f, 0.0f, mu, mv, (float)TELA_W,
                               (float)TELA_H, (float)w + mu, (float)h + mv, 0,
                               GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
     gsKit_queue_exec(gs);

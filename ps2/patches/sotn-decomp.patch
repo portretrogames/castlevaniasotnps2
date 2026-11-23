@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..d3f497d 100644
+index f783c2b..475744a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -45,7 +45,19 @@ index f783c2b..d3f497d 100644
  if(MSVC)
      add_compile_options(/J) # Treat char as unsigned
  else()
-@@ -2410,7 +2428,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+@@ -386,6 +404,11 @@ set(SOURCE_FILES_STAGE_SEL
+     src/st/sel/credits.c
+     src/st/sel/cutscene_data.c
+ )
++if(PS2)
++    # port PS2: os filmes (.STR) tocam (PlayMovie em C, anel do libcd enchido
++    # pelo ps2_filme.c); no PC o PlayMovie continua o stub do stage_sel.c
++    list(APPEND SOURCE_FILES_STAGE_SEL src/st/sel/stream.c src/st/sel/stream_info.c)
++endif()
+ 
+ set(SOURCE_FILES_STAGE_NO0
+     src/pc/stages/stage_no0.c
+@@ -2410,7 +2433,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
      HARD_LINK
      _internal_version_us
      __psyz
@@ -54,7 +66,7 @@ index f783c2b..d3f497d 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,7 +2440,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,7 +2445,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -63,7 +75,7 @@ index f783c2b..d3f497d 100644
      target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
  endif()
  
-@@ -2452,7 +2470,7 @@ function(add_overlay name)
+@@ -2452,7 +2475,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -126,3 +138,189 @@ index 582b132..5c54de6 100644
  };
  
  enum SpawnPointStep {
+diff --git a/src/pc/stages/stage_sel.c b/src/pc/stages/stage_sel.c
+index db19f28..59aec6a 100644
+--- a/src/pc/stages/stage_sel.c
++++ b/src/pc/stages/stage_sel.c
+@@ -51,11 +51,13 @@ void Psyz_ModuleStart(void* param) {
+ 
+ void Psyz_ModuleStop(void) {}
+ 
++#ifndef __PS2__ // port PS2: PlayMovie de verdade (st/sel/stream.c)
+ void PlayMovie(void) {
+     // handles the video playback
+     // reset g_IsMoviePlaying to signal the end of video playback
+     g_IsMoviePlaying = 0;
+ }
++#endif
+ 
+ void func_psp_09237CB8(void) {
+     // loads PSP graphics
+diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
+index be118a1..915aad3 100644
+--- a/src/st/sel/stream.c
++++ b/src/st/sel/stream.c
+@@ -134,8 +134,15 @@ void func_801B9B7C(DECENV* env, s16 x0, s16 y0, s16 x1, s32 y1) {
+     s16 bitsPerPixel;
+     s16 width;
+ 
++#ifdef PLATFORM_PSYZ
++    // port: no PS1 são endereços livres da RAM (a área do RIC) durante a SEL
++    static u_long vlcbuf[2][0x22000 / sizeof(u_long)];
++    env->vlcbuf[0] = vlcbuf[0];
++    env->vlcbuf[1] = vlcbuf[1];
++#else
+     env->vlcbuf[0] = (void*)0x8013C000;
+     env->vlcbuf[1] = (void*)0x8015E000;
++#endif
+     env->imgbuf[0] = (u16*)D_801D104C;
+     env->vlcid = 0;
+     env->imgbuf[1] = (u16*)&D_801D104C[0xb40];
+@@ -178,8 +185,147 @@ void func_801B9C18(s32 unused, void (*callback)()) {
+     DecDCTReset(0);
+     *s0 = 0;
+     DecDCToutCallback(callback);
++#ifdef PLATFORM_PSYZ
++    {
++        // port: no PS1 o anel (40 setores de 2 KB) fica logo depois desta
++        // variável, dentro de g_StreamImageBuffer; aqui o compilador não
++        // garante a ordem das globais (no PS2 ela ficou depois das outras e o
++        // anel escrevia por cima de g_StreamEndFrame e do resto)
++        static u_long ring[40 * 2048 / sizeof(u_long)];
++        StSetRing(ring, 40);
++    }
++#else
+     StSetRing((u_long*)(s0 + 2), 40);
++#endif
+     StSetStream(*g_StreamIsRGB24, START_FRAME, -1, NULL, NULL);
+ }
+ 
++#ifndef PLATFORM_PSYZ
+ INCLUDE_ASM("st/sel/nonmatchings/stream", PlayMovie);
++#else
++// Port (PsyZ): PlayMovie em C a partir do assembly do US. A parte normal é a
++// mesma; o caminho de erro do PS1 (tampa do CD aberta: mostra o último quadro e
++// espera a tampa fechar e START) não existe no port (StreamDiskIsReady nunca
++// vê tampa aberta) e virou só a limpeza do fim. O vídeo vem do anel do libcd,
++// que no PS2 o ps2_filme.c enche no ritmo do disco.
++void PlayMovie(void) {
++    // g_StreamImageBuffer[0..3]: no PS1 o jogo guarda ali, como int, qual
++    // dos dois retângulos está na tela (o mesmo endereço, aqui)
++    s32* dispId = (s32*)g_StreamImageBuffer;
++    s32 skip = 0;
++    s16 vol;
++    StreamInfo* info;
++
++    if (!g_IsMoviePlaying) {
++        return;
++    }
++    GsClearVcount();
++    vol = 0x7F;
++    info = g_Streams[g_CurrentStream];
++    g_StreamEndFrame = info->frameCount;
++    g_StreamIsRGB24[0] = info->isRGB24;
++    D_801BD03C = info->isRGB24 | 2;
++    func_801B9B7C(&g_StreamEnv.dec, 0, 0, 0, 0x100);
++    CdIntToPos(info->cdOffset, (CdlLOC*)&D_801BD040);
++    SsSetSerialVol(0, 0x7F, 0x7F);
++    SsSetSerialAttr(0, 0, 1);
++    func_801B9924();
++    DrawSync(0);
++    func_801B9C18((s32)&D_801BD040, func_801B99E4);
++    D_801BC340 = 0;
++    D_801BC348 = 0;
++    CdControlF(CdlSeekL, (u_char*)&D_801BD040);
++    VSync(0);
++    if (StreamDiskIsReady()) {
++        goto fim;
++    }
++    for (;;) {
++        while (!CdControl(CdlSetloc, (u_char*)&D_801BD040, NULL)) {
++        }
++        if (StreamDiskIsReady()) {
++            goto fim;
++        }
++        if (++D_801BC348 >= 0x21) {
++            g_IsMoviePlaying = 3;
++            goto fim;
++        }
++        if (CdRead2(CdlModeStream | CdlModeSpeed | CdlModeRT)) {
++            break;
++        }
++    }
++    StreamNextVlc(&g_StreamEnv.dec);
++    for (;;) {
++        RECT* r;
++        GsClearVcount();
++        DecDCTin(g_StreamEnv.dec.vlcbuf[g_StreamEnv.dec.vlcid], D_801BD03C);
++        DecDCTout((u_long*)g_StreamEnv.dec.imgbuf[g_StreamEnv.dec.imgid],
++                  g_StreamEnv.dec.slice.w * g_StreamEnv.dec.slice.h / 2);
++        StreamNextVlc(&g_StreamEnv.dec);
++        func_801B994C(&g_StreamEnv.dec);
++        VSync(0);
++        if (skip) {
++            // START ou X: o som some em 4 quadros e o filme acaba
++            vol -= 0x20;
++            if (vol <= 0) {
++                vol = 0;
++                SsSetSerialVol(0, 0, 0);
++                SsSetSerialAttr(0, 0, 0);
++                g_StreamRewindSwitch[0] = 1;
++            }
++            SsSetSerialVol(0, vol, vol);
++        }
++        *dispId = g_StreamEnv.dec.rectid == 0;
++        r = &g_StreamEnv.dec.rect[*dispId];
++        SetDefDispEnv(&g_StreamEnv.disp, r->x, r->y, r->w, r->h);
++        SetDefDrawEnv(&g_StreamEnv.draw, r->x, r->y, r->w, r->h);
++        if (g_StreamIsRGB24[0] == 1) {
++            g_StreamEnv.disp.isrgb24 = 1;
++            g_StreamEnv.disp.disp.w = g_StreamEnv.disp.disp.w * 2 / 3;
++        }
++        PutDispEnv(&g_StreamEnv.disp);
++        PutDrawEnv(&g_StreamEnv.draw);
++        SetDispMask(1);
++        if (StreamDiskIsReady()) {
++            goto fim;
++        }
++        if (g_StreamRewindSwitch[0] == 1) {
++            break;
++        }
++        if (PadRead(1) & 0x840) { // START ou X (valores do PadRead do PS1)
++            skip = 1;
++        }
++    }
++    g_IsMoviePlaying = 0;
++    if (StreamDiskIsReady()) {
++        goto fim;
++    }
++    CdControlF(CdlPause, NULL);
++    D_801BC348 = 0;
++    DecDCToutCallback(NULL);
++    StSetStream(1, -1, -1, NULL, NULL);
++    StUnSetRing();
++    func_801B18F4();
++    DrawSync(0);
++    func_801B19F4();
++    PutDispEnv(&g_CurrentBuffer->disp);
++    PutDrawEnv(&g_CurrentBuffer->draw);
++    VSync(0);
++    VSync(0);
++    return;
++
++fim:
++    // caminho de erro do PS1, reduzido (ver acima)
++    g_IsMoviePlaying = 0;
++    CdControlF(CdlPause, NULL);
++    DecDCToutCallback(NULL);
++    StSetStream(1, -1, -1, NULL, NULL);
++    StClearRing();
++    StUnSetRing();
++    func_801B18F4();
++    DrawSync(0);
++    func_801B19F4();
++    PutDispEnv(&g_CurrentBuffer->disp);
++    PutDrawEnv(&g_CurrentBuffer->draw);
++    VSync(0);
++}
++#endif

@@ -13,6 +13,11 @@
 // 8 canais) e pula direto (lseek); o passo só vale visto 2 vezes seguidas, se
 // for potência de 2 (2 a 32), e é conferido de novo a cada 64 saltos.
 //
+// Modo vídeo (filme .STR, pedido com filme = 1): lê todos os setores, em blocos,
+// e separa o áudio (anel de sempre) dos setores de vídeo (anel_v: os 2048 bytes
+// de dados, cabeçalho StHEADER + 2016 de imagem), que o ps2_filme.c entrega ao
+// libcd no ritmo do disco. Só lê um bloco com espaço nos dois anéis.
+//
 // Inclui o <kernel.h> do ps2sdk: alvo psyz_ps2_os (ver ps2_os.c).
 #include <kernel.h>
 #include <fcntl.h>
@@ -32,12 +37,19 @@ static uint8_t anel[XA_ANEL][SETOR] __attribute__((aligned(64)));
 static int anel_abs[XA_ANEL];
 static unsigned anel_ini, anel_n;
 
+#define V_ANEL 256        // setores de vídeo guardados à frente (~25 quadros)
+#define V_DADOS 2048
+static uint8_t anel_v[V_ANEL][V_DADOS] __attribute__((aligned(64)));
+static int anel_v_abs[V_ANEL];
+static unsigned anel_v_ini, anel_v_n;
+
 // pedido (escrito pelo jogo em Ps2Xa_Comecar/Parar, lido pelo leitor)
 static char p_caminho[PS2_CAMINHO_MAX];
 static long p_setor_arq;      // setor dentro do arquivo .bin
 static int p_setor_abs;       // setor absoluto do disco (para o libcd)
 static int p_filtro;          // CdlModeSF ligado
 static uint8_t p_arq, p_can;  // filtro (arquivo, canal)
+static int p_filme;           // modo vídeo (.STR)
 static unsigned geracao;      // muda a cada pedido
 static int ativo;
 static int fim; // 0 = lendo; 1 = trecho acabou (outro canal); 2 = fim do arquivo/erro
@@ -57,6 +69,7 @@ static struct {
     int setor_abs;  // setor absoluto correspondente
     int filtro;
     uint8_t arq, can;
+    int filme;
     int passo, candidato, tem_anterior, saltos;
 } L = {.fd = -1};
 
@@ -173,6 +186,40 @@ static int Proximo(uint8_t* s, int* abs) {
     }
 }
 
+// Modo vídeo: lê um bloco (até BLOCO setores) e separa áudio e vídeo nos anéis.
+// Chamado com espaço para o bloco inteiro nos dois anéis; a leitura (lenta)
+// fora da trava. 1 = leu; 0 = fim do arquivo (ou erro de leitura).
+static int BlocoFilme(unsigned minha) {
+    int r = LerTentando(bloco, sizeof(bloco));
+    if (r < SETOR) {
+        return 0;
+    }
+    int n = r / SETOR;
+    est_lidos += (unsigned)n;
+    Travar();
+    if (minha == geracao) { // o pedido não mudou durante a leitura
+        for (int i = 0; i < n; i++) {
+            const uint8_t* s = bloco[i];
+            if (Combina(s)) {
+                unsigned p = (anel_ini + anel_n) % XA_ANEL;
+                memcpy(anel[p], s, SETOR);
+                anel_abs[p] = L.setor_abs + i;
+                anel_n++;
+            } else if (!(s[0x12] & 0x20) && s[0x18] == 0x60 && s[0x19] == 0x01) {
+                // dados (forma 1) com o id 0x0160 do StHEADER: vídeo
+                unsigned p = (anel_v_ini + anel_v_n) % V_ANEL;
+                memcpy(anel_v[p], s + 0x18, V_DADOS);
+                anel_v_abs[p] = L.setor_abs + i;
+                anel_v_n++;
+            }
+        }
+    }
+    Destravar();
+    L.setor_arq += n;
+    L.setor_abs += n;
+    return 1;
+}
+
 // múltiplos de 64 bytes: a leitura do IOP chega por DMA e mexe no cache por
 // linhas inteiras; nada de outra variável dividindo a última linha
 #define SETOR_64 ((SETOR + 63) & ~63)
@@ -188,7 +235,9 @@ static void Leitor(void* arg) {
         for (;;) {
             g_Ps2PassoXa = "trava";
             Travar();
-            if (!ativo || fim || anel_n >= XA_ANEL) {
+            if (!ativo || fim || anel_n >= XA_ANEL ||
+                (L.filme && minha == geracao &&
+                 (XA_ANEL - anel_n < BLOCO || V_ANEL - anel_v_n < BLOCO))) {
                 Destravar();
                 break;
             }
@@ -201,6 +250,7 @@ static void Leitor(void* arg) {
                 L.filtro = p_filtro;
                 L.arq = p_arq;
                 L.can = p_can;
+                L.filme = p_filme;
                 L.passo = L.candidato = L.tem_anterior = L.saltos = 0;
                 Destravar();
                 if (reabrir) {
@@ -222,6 +272,17 @@ static void Leitor(void* arg) {
                 continue;
             }
             Destravar();
+            if (L.filme) {
+                g_Ps2PassoXa = "lendo (filme)";
+                if (!BlocoFilme(minha)) {
+                    Travar();
+                    if (minha == geracao) {
+                        fim = 2;
+                    }
+                    Destravar();
+                }
+                continue;
+            }
             int abs = 0;
             g_Ps2PassoXa = "lendo";
             int ok = Proximo(buf, &abs); // a parte lenta, sem a trava
@@ -287,7 +348,7 @@ int Ps2Xa_Pronto(void) { return tid >= 0; }
 int Ps2Xa_Thread(void) { return tid; }
 
 void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
-                   int arq, int canal) {
+                   int arq, int canal, int filme) {
     if (tid < 0) {
         return;
     }
@@ -303,8 +364,10 @@ void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtr
     p_filtro = filtro;
     p_arq = (uint8_t)arq;
     p_can = (uint8_t)canal;
+    p_filme = filme;
     geracao++;
     anel_ini = anel_n = 0;
+    anel_v_ini = anel_v_n = 0;
     fim = 0;
     ativo = 1;
     Destravar();
@@ -319,7 +382,34 @@ void Ps2Xa_Parar(void) {
     ativo = 0;
     geracao++;
     anel_ini = anel_n = 0;
+    anel_v_ini = anel_v_n = 0;
     Destravar();
+}
+
+// Sem a trava (uma palavra só): o ps2_filme.c chama em laço apertado.
+unsigned Ps2Xa_Geracao(void) { return *(volatile unsigned*)&geracao; }
+
+int Ps2Xa_ProximoVideo(unsigned char* dados, int* setor_abs, unsigned* ger) {
+    int r;
+    if (tid < 0) {
+        return -1;
+    }
+    Travar();
+    *ger = geracao;
+    if (anel_v_n) {
+        memcpy(dados, anel_v[anel_v_ini], V_DADOS);
+        *setor_abs = anel_v_abs[anel_v_ini];
+        anel_v_ini = (anel_v_ini + 1) % V_ANEL;
+        anel_v_n--;
+        r = 1;
+    } else {
+        r = !ativo || !p_filme || fim ? -1 : 0;
+    }
+    Destravar();
+    if (r > 0) {
+        SignalSema(acorda); // leitor: completa os anéis
+    }
+    return r;
 }
 
 int Ps2Xa_Proximo(unsigned char* setor, int* setor_abs) {

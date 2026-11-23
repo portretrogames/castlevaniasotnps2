@@ -577,6 +577,17 @@ def asm_ativos(cc, raiz, ovl, c):
     return fs, rs
 
 
+def gravar(arq, texto):
+    """só regrava se mudou: o CMake roda o recomp.py a cada reconfiguração
+    e um arquivo regravado igual faria o ninja recompilar o overlay"""
+    try:
+        if open(arq, encoding="utf-8").read() == texto:
+            return
+    except FileNotFoundError:
+        pass
+    open(arq, "w", encoding="utf-8").write(texto)
+
+
 def main():
     raiz, ovl, yaml, saida = sys.argv[1:5]
     cc = sys.argv[5] if len(sys.argv) > 5 else "mips64r5900el-ps2-elf-gcc"
@@ -594,11 +605,14 @@ def main():
     arqs += [os.path.join(raiz, x) for x in re.findall(r"undefined_(?:funcs|syms)_auto_path:\s*(\S+)", txt)]
     simb = Simbolos(arqs)
     # apelidos (apelidos.txt): símbolo do PS1 = símbolo do port + deslocamento
-    apelidos = {}
+    # (a linha do overlay vale mais que a de '*', em qualquer ordem no arquivo)
+    apelidos, gerais = {}, {}
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt"), encoding="utf-8"):
         l = l.split("#")[0].split()
         if len(l) >= 6 and l[0] in (nome, "*") and l[2] == "=" and l[4] == "+":
-            apelidos[l[1]] = (l[3], num(l[5]))
+            (apelidos if l[0] == nome else gerais)[l[1]] = (l[3], num(l[5]))
+    for k, v in gerais.items():
+        apelidos.setdefault(k, v)
     simb.apelidos = apelidos
 
     # .c do overlay (ordem do yaml) e as funções/rodata ainda em assembly
@@ -631,7 +645,8 @@ def main():
         if not os.path.exists(s):
             # o pré-processador já tirou os INCLUDE_ASM de outras versões:
             # faltar o .s é extração incompleta (rode o splat de novo)
-            raise Erro("falta %s (extração do splat incompleta?)" % s)
+            raise Erro("falta %s (extração do splat incompleta? apague o "
+                       "%s e compile de novo)" % (s, os.path.join(asmd, ".splat_ps2")))
         us.append((pasta, f))
         funcoes.append(ler_funcao(s, f))
     asm_funcs = us
@@ -667,9 +682,10 @@ def main():
     # usados e os da tabela de candidatos (os que não existem no port ficam
     # NULL e viram apelido: rc_apelido).
     fortes = set(n for n in simb.nativas if n not in simb.funcs_rc)
-    fortes |= set(b for b, _ in simb.apelidos.values() if b not in simb.funcs_rc)
     fracos = set()
-    tabela = {}   # endereço do PS1 -> nome (candidatos dos apelidos)
+    # (endereço do PS1, nome): vários nomes no mesmo endereço ficam todos (o
+    # primeiro pode não existir no port; o rc_apelido segue para o próximo)
+    tabela = set()
     acessos = []
     for n in sorted(simb.usados):
         end = simb.usados[n]
@@ -678,6 +694,8 @@ def main():
             continue
         if n in simb.apelidos:
             base, off = simb.apelidos[n]
+            if base not in simb.funcs_rc:
+                fortes.add(base)
             b = base if base in simb.funcs_rc else "RCS_" + base
             acessos.append("static inline u32 S_%s(void) { return RC_END(%s) + 0x%Xu; }" % (n, b, off & 0xFFFFFFFF))
             continue
@@ -691,14 +709,14 @@ def main():
             continue
         fracos.add(n)
         for a, k in simb.candidatos(n, end):
-            tabela.setdefault(a, k)
+            tabela.add((a, k))
         acessos.append(
             "static inline u32 S_%s(void) {\n"
             "    static u32 e;\n"
             "    if (!e) e = RCS_%s ? RC_END(RCS_%s) : rc_apelido(\"%s\", 0x%08Xu, rc_tabela, RC_TABELA_N);\n"
             "    return e;\n"
             "}" % (n, n, n, n, end))
-    fracos |= set(k for k in tabela.values() if k not in simb.funcs_rc)
+    fracos |= set(k for _, k in tabela if k not in simb.funcs_rc)
     fracos -= fortes
     for n in sorted(fortes | fracos):
         if n in simb.funcs_rc:
@@ -714,8 +732,7 @@ def main():
     o.append("")
     # tabela única do overlay, em ordem de endereço do PS1 (busca binária)
     o.append("static const RcCandidato rc_tabela[] = {")
-    for a in sorted(tabela):
-        k = tabela[a]
+    for a, k in sorted(tabela):
         o.append("    {0x%08Xu, %s}," % (a, k if k in simb.funcs_rc else "RCS_" + k))
     if not tabela:
         o.append("    {0, 0},")
@@ -743,7 +760,7 @@ def main():
         o.append("    return rc_entrar(rc_%s, a0, a1, a2, a3, a4, a5, a6, a7);" % f.nome)
         o.append("}")
         o.append("")
-    open(os.path.join(saida, "rc_%s.c" % nome), "w", encoding="utf-8").write("\n".join(o) + "\n")
+    gravar(os.path.join(saida, "rc_%s.c" % nome), "\n".join(o) + "\n")
 
     # --- dados que só o assembly define ---
     d = ["# Gerado por recomp.py (dados do overlay %s que só existem em assembly)" % nome,
@@ -778,7 +795,7 @@ def main():
     for k, (base, off) in sorted(apelidos.items()):
         if re.search(r"\b%s\b" % re.escape(k), texto_d):
             eqs.append(".set %s, %s %s 0x%X" % (k, base, "-" if off < 0 else "+", abs(off)))
-    open(os.path.join(saida, "dados_%s.s" % nome), "w", encoding="utf-8").write(
+    gravar(os.path.join(saida, "dados_%s.s" % nome),
         "\n".join(d[:3] + eqs + d[3:]) + "\n")
 
     # entrada do overlay (Psyz_ModuleStart), como as de src/pc/stages e
@@ -814,7 +831,7 @@ def main():
          "}",
          "",
          "void Psyz_ModuleStop(void) {}"]
-    open(os.path.join(saida, "entrada_%s.c" % nome), "w", encoding="utf-8").write("\n".join(e) + "\n")
+    gravar(os.path.join(saida, "entrada_%s.c" % nome), "\n".join(e) + "\n")
 
     # tudo o que foi lido: o CMake reconfigura (e o recomp.py roda de novo)
     # quando um deles muda
@@ -823,10 +840,10 @@ def main():
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], f + ".s") for p, f in asm_funcs]
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], r + ".s") for p, r in asm_rodata]
     deps += [x for x in arqs_dados]
-    open(os.path.join(saida, "deps.txt"), "w", encoding="utf-8").write(
+    gravar(os.path.join(saida, "deps.txt"),
         "".join(os.path.abspath(x) + "\n" for x in deps))
 
-    open(os.path.join(saida, "fontes.txt"), "w", encoding="utf-8").write(
+    gravar(os.path.join(saida, "fontes.txt"),
         "\n".join(os.path.relpath(c, raiz) for c in fontes) + "\n")
 
     # estáticos usados pelo assembly
@@ -838,10 +855,9 @@ def main():
                 continue
             if re.search(r"^\s*static\b[^;(=]*\b%s\b" % re.escape(n), t, re.M):
                 estaticos.append("%s (%s)" % (n, os.path.relpath(c, raiz)))
-    print("%s: %d funções, %d instruções, %d símbolos, %d nativas%s%s" % (
+    print("%s: %d funções, %d instruções, %d símbolos, %d nativas%s" % (
         nome, len(funcoes), sum(len(f.ins) for f in funcoes), len(simb.usados),
-        len(simb.nativas), ", GTE" if gte else "",
-        ""))
+        len(simb.nativas), ", GTE" if gte else ""))
     if estaticos:
         print("AVISO: static em C usado pelo assembly: " + ", ".join(estaticos))
 

@@ -20,3 +20,5 @@ rbo2  SetCutsceneScript     = rc_ponte_SetCutsceneScript + 0x0
 # endereço antes do começo de um vetor (o código soma índice*tamanho a partir
 # dele): no PS1 cai no fim da variável vizinha; no PS2 elas não são vizinhas
 *     D_8007331C            = g_Entities + -0xBC   # &g_Entities[-1] (bo6: RicGetFreeEntityReverse)
+# globais do C sem o nome do PS1 no symbols.us.*.txt (conferido no disco)
+bo7   D_us_80181144         = g_bigRedFireballAnim + 0x0   # e_collect.h (EntityBigRedFireball)

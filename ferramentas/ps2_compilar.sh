@@ -102,12 +102,13 @@ cmake --build "$B" -j"$(nproc)" -- -k 0
 
 # código recompilado: apelidos de símbolos do PS1 e funções C chamadas
 # (ps2/ferramentas/recomp/conferir.py; falha = corrigir no apelidos.txt)
-for par in st/rno4 boss/bo0 boss/bo2 boss/bo6 boss/bo7 boss/rbo1 boss/rbo2 \
-        boss/rbo6 boss/rbo8; do
-    o="${par#*/}"
+# (os overlays são as pastas que o recomp.py gerou; bo4 é todo C e não tem)
+for rc in "$B"/recomp/*/rc_*.c; do
+    o="$(basename "$(dirname "$rc")")"
     python3 "$AQUI/ps2/ferramentas/recomp/conferir.py" "$PS2DEV/ee/bin/mips64r5900el-ps2-elf-nm" \
         "$B/sotn" "$B/ps2_modulos/${o}_r.o" "$B/recomp/$o/rc_$o.c" > "$B/recomp/$o/conferir.txt" ||
-        { grep -v "^           " "$B/recomp/$o/conferir.txt"; echo "ERRO: conferir.py $o (ver acima)"; exit 1; }
+        { grep -v "^ " "$B/recomp/$o/conferir.txt"; echo "ERRO: conferir.py $o (ver acima)"; exit 1; }
+    grep "^PERTO FIM" "$B/recomp/$o/conferir.txt" | sed "s/^/$o: /" || true
 done
 
 # pasta de teste: o ELF e o disco no padrão dos ports (disk1.cue/.bin, links

@@ -1,0 +1,9 @@
+# Dados de cena definidos em C nos overlays recompilados (recomp.py): os
+# roteiros das cenas guardam endereços do PS1, traduzidos pelo
+# CutsceneAddrToPc (src/pc/cutscene_pc.c). Os dados em assembly entram
+# sozinhos (uma faixa por arquivo de dados); aqui só os do C, conferidos nos
+# bytes do .BIN do disco. O log acusa os que faltam:
+#   CutsceneAddrToPc: address 0x00XXXXXX not found
+# overlay  símbolo                endereço do PS1  tamanho
+rbo6       gfx_portrait_alucard   0x8019113C       0xD80
+rbo6       gfx_portrait_dracula   0x80191EBC       0xD80

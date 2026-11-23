@@ -30,7 +30,7 @@ if [ "$COMPILAR" = 1 ]; then
     # ESTAGIO...) não pode ir parar no ELF do pendrive
     TMPD=$(mktemp -d)
     trap 'rm -rf "$TMPD"' EXIT
-    LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 ESTAGIO=)
+    LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 ESTAGIO= SAVE=)
     "${LIMPO[@]}" LOG=0 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/jogo.log" 2>&1 ||
         { grep -E " error|ERRO|FAILED" "$TMPD/jogo.log" | head -20; tail -20 "$TMPD/jogo.log"; exit 1; }
     "${LIMPO[@]}" LOG=1 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/log.log" 2>&1 ||

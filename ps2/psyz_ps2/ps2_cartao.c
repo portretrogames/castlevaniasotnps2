@@ -16,6 +16,13 @@
 // porta 1 o jogo vê a porta vazia. A porta 2 do PS1 ("bu10:") fica sempre
 // vazia.
 //
+// Cartão de teste: um SOTN_TESTE.MCR (imagem .mcr de 128 KB, como as dos
+// emuladores) na pasta do ELF é usado no lugar do memory card do PS2 e nunca
+// é gravado: o save de verdade em mc0: fica intacto. Serve para testar
+// pontos do jogo com saves prontos (saves_teste/, ferramentas/ps2_compilar.sh
+// SAVE=...); com ESTAGIO, o 1º save dele é aplicado ao entrar na fase
+// (spawn_point.c).
+//
 // As chamadas vêm do plat_unix.c e do libcard.c do PsyZ (patch, só no PS2)
 // e do VSync (ps2_gpu.c). Tudo na thread do jogo.
 #include <stdio.h>
@@ -28,6 +35,7 @@
 
 #define PASTA "SOTNPS2"
 #define IMAGEM "SOTN.MCR"
+#define TESTE "SOTN_TESTE.MCR"
 #define QUIETO_QUADROS 60u   // ~1 s sem o jogo gravar
 #define TENTATIVAS 3         // seguidas; depois espera PAUSA_QUADROS
 #define PAUSA_QUADROS 1800u  // ~30 s
@@ -41,6 +49,7 @@ static unsigned salvo, visto, quieto, pausa;
 static int estado = SEM_CARTAO;
 static int precisa_icone, falhas, gravando;
 static int recuperar; // a imagem veio de ~SOTN.MCR: regravar SOTN.MCR direto
+int g_Ps2CartaoTeste;
 
 // 1 = o arquivo do cartão é igual a 'esperado' (lido em 'copia', que só é
 // usada nas gravações, nunca ao mesmo tempo que esta leitura)
@@ -105,9 +114,37 @@ static void Carregar(void) {
     }
 }
 
-void Ps2Cartao_Iniciar(void) {
+// 1 = achou um SOTN_TESTE.MCR válido na pasta do ELF (já em g_mc_imagem)
+static int CartaoTeste(const char* pasta) {
+    char c[300];
+    FILE* f;
+    size_t n;
+    snprintf(c, sizeof(c), "%s%s", pasta ? pasta : "", TESTE);
+    f = fopen(c, "rb");
+    if (!f) {
+        return 0;
+    }
+    n = fread(g_mc_imagem, 1, MC_TAM, f);
+    fclose(f);
+    if (n != MC_TAM || !mc_valida(g_mc_imagem)) {
+        printf("cartao: %s invalido (%u bytes): ignorado\n", c, (unsigned)n);
+        memset(g_mc_imagem, 0, MC_TAM);
+        return 0;
+    }
+    printf("cartao: TESTE: usando %s (nada e gravado no memory card)\n", c);
+    return 1;
+}
+
+void Ps2Cartao_Iniciar(const char* pasta) {
     g_mc_presente = 0;
     estado = SEM_CARTAO;
+    if (CartaoTeste(pasta)) {
+        mc_fechar_todos();
+        g_Ps2CartaoTeste = 1;
+        g_mc_presente = 1;
+        estado = PRONTO;
+        return;
+    }
     if (!kit_cartao_iniciar() || kit_cartao_info(0) < 0) {
         printf("cartao: sem memory card do PS2 na porta 1 (o jogo ve a porta "
                "vazia)\n");
@@ -119,7 +156,11 @@ void Ps2Cartao_Iniciar(void) {
 // Confere o cartão da porta 1 e relê a imagem se ele foi trocado (ou posto
 // depois). Um cartão ilegível que continua lá não é relido. 1 = pronto.
 static int ConferirPorta1(void) {
-    int r = kit_cartao_info(0);
+    int r;
+    if (g_Ps2CartaoTeste) {
+        return 1; // o cartão de teste não sai da porta
+    }
+    r = kit_cartao_info(0);
     if (r == -2) {
         return g_mc_presente; // gravando: é o mesmo (conferido ao começar)
     }
@@ -170,7 +211,7 @@ void Ps2Cartao_Quadro(void) {
     kit_cartao_arquivo a[3];
     int n = 0;
     kit_cartao_passo();
-    if (!g_mc_presente) {
+    if (g_Ps2CartaoTeste || !g_mc_presente) {
         return;
     }
     if (gravando && !kit_cartao_ocupado()) {

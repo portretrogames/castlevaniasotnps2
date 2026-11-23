@@ -766,15 +766,31 @@ def main():
     d = ["# Gerado por recomp.py (dados do overlay %s que só existem em assembly)" % nome,
          ".set noreorder", ""]
     arqs_dados = []
-    for off, tipo, n in segs:
+    # faixas de dados em assembly para as cenas (CutscenePcAlloc, como os
+    # src/pc/stages/stage_*.c fazem à mão): os roteiros das cenas guardam
+    # endereços do PS1. Cada arquivo de dados sai com o layout do PS1, então
+    # uma faixa por arquivo: do 1º rótulo até o começo do segmento seguinte.
+    m = re.search(r"^\s*vram:\s*(0x[0-9A-Fa-f]+)", open(yaml, encoding="utf-8").read(), re.M)
+    vram = int(m.group(1), 16) if m else None
+    cenas = []
+    for j, (off, tipo, n) in enumerate(segs):
         if tipo in ("data", "rodata", "bss", "sbss", "sdata"):
             # tipo sem ponto = vem do assembly (com ponto = do .c); o arquivo
             # do splat tem o nome do segmento ou, sem nome, o offset
             arq = os.path.join(asmd, "data", "%s.%s.s" % (n or "%X" % off, tipo))
             if os.path.exists(arq):
                 arqs_dados.append(arq)
+                texto = open(arq, encoding="utf-8").read()
                 d.append("# %s" % os.path.relpath(arq, raiz))
-                d.append(converter_dados(open(arq, encoding="utf-8").read()))
+                d.append(converter_dados(texto))
+                prox = [o for o, _, _ in segs[j + 1:] if o > off]
+                r = re.search(r"^\s*(?:glabel|dlabel)\s+(\S+)\s*\n\s*/\*\s*[0-9A-F]+\s+([0-9A-F]{8})\b",
+                              texto, re.M)
+                if tipo == "data" and vram is not None and prox and r:
+                    ini = int(r.group(2), 16)
+                    fim = vram + prox[0]
+                    if vram + off <= ini < fim:
+                        cenas.append((r.group(1), ini, fim - ini))
     for pasta, f in asm_funcs:
         # o splat põe no .s da função o rodata dela (jtbl, constantes)
         arq = os.path.join(asmd, "nonmatchings", pasta.split("nonmatchings/")[-1], f + ".s")
@@ -815,8 +831,26 @@ def main():
          "extern LayoutEntity* entityLayoutHorizontal[] __attribute__((weak));",
          "extern LayoutEntity* entityLayoutVertical[] __attribute__((weak));",
          "extern PfnEntityUpdate* PfnEntityUpdates;",
+         "typedef struct { const void* pcAddr; unsigned psxAddr; unsigned size; } RcCena;",
+         "void CutscenePcAlloc(const RcCena* symbols, int count); // src/pc/pc.h",
          "extern LayoutEntity** g_pStObjLayoutHorizontal;",
          "extern LayoutEntity** g_pStObjLayoutVertical;",
+         ""]
+    # dados de cena definidos em C (cenas.txt)
+    arq_cenas = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cenas.txt")
+    for l in open(arq_cenas, encoding="utf-8"):
+        l = l.split("#")[0].split()
+        if len(l) == 4 and l[0] == nome:
+            cenas.append((l[1], int(l[2], 16), int(l[3], 16)))
+    cenas.sort(key=lambda c: c[1])
+    for k, (rot, ini, tam) in enumerate(cenas):
+        e.append('extern char rc_cena_%d[] __asm__("%s");' % (k, rot))
+    e.append("static const RcCena rc_cenas[] = {")
+    for k, (rot, ini, tam) in enumerate(cenas):
+        e.append("    {rc_cena_%d, 0x%08Xu, 0x%Xu}, // %s" % (k, ini, tam, rot))
+    if not cenas:
+        e.append("    {0, 0, 0},")
+    e += ["};",
          "",
          "void Psyz_ModuleStart(void* param) {",
          # como o PS1 (a DRA copia o cabeçalho do overlay para g_api.o)
@@ -828,6 +862,7 @@ def main():
          "        g_pStObjLayoutHorizontal = entityLayoutHorizontal;",
          "        g_pStObjLayoutVertical = entityLayoutVertical;",
          "    }",
+         "    CutscenePcAlloc(rc_cenas, %d);" % len(cenas),
          "}",
          "",
          "void Psyz_ModuleStop(void) {}"]
@@ -835,7 +870,7 @@ def main():
 
     # tudo o que foi lido: o CMake reconfigura (e o recomp.py roda de novo)
     # quando um deles muda
-    deps = [yaml, os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt")]
+    deps = [yaml, os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt"), arq_cenas]
     deps += [a for a in arqs if os.path.exists(a)] + fontes
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], f + ".s") for p, f in asm_funcs]
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], r + ".s") for p, r in asm_rodata]

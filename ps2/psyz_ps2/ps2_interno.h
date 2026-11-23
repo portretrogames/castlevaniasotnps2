@@ -93,7 +93,10 @@ void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contag
 
 // ps2_cartao.c: memory card do PS1 ("bu00:") imitado na RAM e guardado no
 // memory card do PS2 (porta 1). Iniciar depois do controle (rom0:SIO2MAN).
-void Ps2Cartao_Iniciar(void);
+// pasta = pasta do ELF ("host:", "mass:/APPS/SOTN/"): lá pode haver um
+// cartão de teste (SOTN_TESTE.MCR, ver ps2_cartao.c)
+void Ps2Cartao_Iniciar(const char* pasta);
+extern int g_Ps2CartaoTeste; // 1 = usando o SOTN_TESTE.MCR (nada vai para o mc0)
 void Ps2Cartao_Quadro(void);              // uma vez por quadro (VSync)
 int Ps2Cartao_E(const char* caminho);     // 1 = "buXY:..."
 // porta do PS1 (0/1): confere o memory card do PS2 (relê se foi trocado);

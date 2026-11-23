@@ -452,6 +452,25 @@ index ac1c516..46f8d01 100644
  void ResetEntityArray(void) {
      s32 i, j;
      Entity* entity;
+diff --git a/src/dra/5F60C.c b/src/dra/5F60C.c
+index fc9b8a0..48da96f 100644
+--- a/src/dra/5F60C.c
++++ b/src/dra/5F60C.c
+@@ -120,7 +120,14 @@ void InitStatsAndGear(bool isDeathTakingItems) {
+     s32 equipId;
+     s32 i;
+ 
++#ifdef __PS2__
++    // port PS2 (teste dos chefes, src/pc/spawn_point.c): status de um save
++    // de teste aplicado ao entrar na fase; tratado como save carregado
++    extern int g_Ps2ManterStatus;
++    if (D_8003C730 != 0 || g_Ps2ManterStatus) {
++#else
+     if (D_8003C730 != 0) {
++#endif
+         make_all();
+         UpdateCapePalette();
+         return;
 diff --git a/src/dra/7879C.c b/src/dra/7879C.c
 index 1fef023..81df4eb 100644
 --- a/src/dra/7879C.c
@@ -558,7 +577,7 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..5c54de6 100644
+index 582b132..c998ffe 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
 @@ -20,6 +20,10 @@ static const struct SpawnPoint s_SpawnPoints[] = {
@@ -572,6 +591,100 @@ index 582b132..5c54de6 100644
  };
  
  enum SpawnPointStep {
+@@ -33,6 +37,83 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+ static const struct SpawnPoint* s_Spawn = NULL;
+ static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
+ 
++#ifdef __PS2__
++// port PS2 (teste dos chefes): com --stage/--spawn-point e o cartão de teste
++// (SOTN_TESTE.MCR, ps2_cartao.c), o 1º save do SOTN no cartão é aplicado ao
++// entrar na fase, como o menu de arquivos faz (ApplySaveData): flags do
++// castelo, mapa, itens e status daquele ponto do jogo, mas na fase pedida.
++// g_Ps2ManterStatus faz o InitStatsAndGear (DRA) manter o status como num
++// save carregado; a sala de entrada continua a da fase (D_8003C730 fica 0:
++// com 1 o jogo procuraria a sala pelas coordenadas do save).
++#include <stdio.h>
++extern int g_Ps2CartaoTeste;
++extern int g_mc_presente;
++extern u8 g_mc_imagem[];
++s32 ApplySaveData(SaveData* save);
++STATIC_ASSERT(sizeof(SaveData) == 0x11CC, "SaveData com o layout do PS1");
++
++enum { SaveTeste_Esperando, SaveTeste_Aplicado, SaveTeste_Pronto };
++static int s_SaveTeste = SaveTeste_Esperando;
++int g_Ps2ManterStatus;
++
++static SaveData* SaveDoCartao(void) {
++    s32 i;
++    // diretório: quadro i (0x80 bytes), 0x51 = 1º bloco de um arquivo
++    for (i = 1; i < 16; i++) {
++        const u8* d = &g_mc_imagem[0x80 * i];
++        if (d[0] == 0x51 && !strncmp((const char*)d + 0xA, "BASLUS-00067DRAX", 16) &&
++            g_mc_imagem[0x2000 * i] == 'S' && g_mc_imagem[0x2000 * i + 1] == 'C') {
++            return (SaveData*)&g_mc_imagem[0x2000 * i];
++        }
++    }
++    return NULL;
++}
++
++static void SaveDeTeste_OnFrame(void) {
++    s32 stage, left, top, ch;
++    SaveData* save;
++
++    if (s_SaveTeste == SaveTeste_Pronto || !g_Ps2CartaoTeste) {
++        return;
++    }
++    if (s_SaveTeste == SaveTeste_Aplicado) {
++        if (g_GameEngineStep == Engine_Normal) {
++            g_Ps2ManterStatus = 0;
++            s_SaveTeste = SaveTeste_Pronto;
++        }
++        return;
++    }
++    if (g_GameParams.stage < 0 && g_GameParams.stageName == NULL &&
++        g_GameParams.spawnPoint == NULL) {
++        s_SaveTeste = SaveTeste_Pronto; // jogo normal: o cartão vale pelo menu
++        return;
++    }
++    if (g_GameState != Game_Play || g_GameStep < Play_Init) {
++        return;
++    }
++    s_SaveTeste = SaveTeste_Pronto;
++    save = g_mc_presente ? SaveDoCartao() : NULL;
++    stage = g_StageId;
++    left = g_Tilemap.left;
++    top = g_Tilemap.top;
++    ch = g_PlayableCharacter;
++    if (save == NULL || ApplySaveData(save) < 0) {
++        printf("teste: SOTN_TESTE.MCR sem save do SOTN utilizavel\n");
++        return;
++    }
++    // a fase e a sala são as pedidas, não as do save
++    g_StageId = stage;
++    g_Tilemap.left = left;
++    g_Tilemap.top = top;
++    g_PlayableCharacter = ch;
++    g_Ps2ManterStatus = 1;
++    s_SaveTeste = SaveTeste_Aplicado;
++    printf("teste: save aplicado: nivel %d, HP %d/%d, %d salas; fase %02X\n",
++           (int)g_Status.level, (int)g_Status.hp, (int)g_Status.hpMax,
++           (int)g_RoomCount, (int)stage);
++}
++#endif
++
+ static const struct SpawnPoint* FindSpawnPoint(const char* name) {
+     s32 i;
+ 
+@@ -63,6 +144,9 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+ void SpawnPoint_OnFrame(void) {
+     const RoomHeader* room;
+ 
++#ifdef __PS2__
++    SaveDeTeste_OnFrame();
++#endif
+     if (s_Step == SpawnPoint_ClearLoadState) {
+         if (g_GameEngineStep == Engine_Normal) {
+             D_8003C730 = 0;
 diff --git a/src/pc/stages/stage_sel.c b/src/pc/stages/stage_sel.c
 index db19f28..59aec6a 100644
 --- a/src/pc/stages/stage_sel.c

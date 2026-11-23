@@ -207,7 +207,7 @@ int main(int argc, char* argv[]) {
     printf("ps2: controle: %d porta(s)\n", kit_controle_iniciar(2));
     // memory card: depois do controle (usa o rom0:SIO2MAN que ele carrega)
     g_Ps2Passo = "main: Ps2Cartao_Iniciar";
-    Ps2Cartao_Iniciar();
+    Ps2Cartao_Iniciar(pasta);
     Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)

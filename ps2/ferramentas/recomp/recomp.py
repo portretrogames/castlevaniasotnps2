@@ -788,7 +788,7 @@ def main():
                               texto, re.M)
                 if tipo == "data" and r and (vram is None or not prox):
                     print("AVISO: %s sem faixa de cena (sem vram ou é o último "
-                          "segmento)" % os.path.relpath(arq, raiz))
+                          "segmento)" % os.path.relpath(arq, raiz), file=sys.stderr)
                 if tipo == "data" and vram is not None and prox and r:
                     ini = int(r.group(2), 16)
                     fim = vram + prox[0]
@@ -840,15 +840,27 @@ def main():
          ""]
     # dados de cena definidos em C (cenas.txt)
     arq_cenas = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cenas.txt")
-    for k, l in enumerate(open(arq_cenas, encoding="utf-8")):
+    with open(arq_cenas, encoding="utf-8") as f:
+        linhas_cenas = f.readlines()
+    for k, l in enumerate(linhas_cenas):
         l = l.split("#")[0].split()
-        if l and len(l) != 4:
-            raise Erro("cenas.txt:%d: esperado 'overlay símbolo endereço tamanho'" % (k + 1))
-        if l and l[0] == nome:
-            cenas.append((l[1], int(l[2], 16), int(l[3], 16)))
-    cenas.sort(key=lambda c: c[1])
+        if not l:
+            continue
+        try:
+            if len(l) != 4:
+                raise ValueError
+            c = (l[1], int(l[2], 16), int(l[3], 16))
+            if c[2] <= 0:
+                raise ValueError
+        except ValueError:
+            raise Erro("cenas.txt:%d: esperado 'overlay símbolo endereço tamanho' "
+                       "(hexadecimal, tamanho > 0)" % (k + 1))
+        if l[0] == nome:
+            cenas.append(c)
+    # o jogo compara os endereços sem os 4 bits de cima (CutsceneAddrToPc)
+    cenas.sort(key=lambda c: c[1] & 0x0FFFFFFF)
     for a, b in zip(cenas, cenas[1:]):
-        if a[1] + a[2] > b[1]:
+        if (a[1] & 0x0FFFFFFF) + a[2] > (b[1] & 0x0FFFFFFF):
             raise Erro("faixas de cena sobrepostas: %s e %s (cenas.txt?)" % (a[0], b[0]))
     for k, (rot, ini, tam) in enumerate(cenas):
         e.append('extern char rc_cena_%d[] __asm__("%s");' % (k, rot))

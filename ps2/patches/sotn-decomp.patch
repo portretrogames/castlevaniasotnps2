@@ -577,7 +577,7 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..5f19a98 100644
+index 582b132..8fecd55 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
 @@ -20,6 +20,10 @@ static const struct SpawnPoint s_SpawnPoints[] = {
@@ -591,7 +591,7 @@ index 582b132..5f19a98 100644
  };
  
  enum SpawnPointStep {
-@@ -33,6 +37,79 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +37,80 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -605,8 +605,8 @@ index 582b132..5f19a98 100644
 +// (DRA) tratar como save carregado. D_8003C730 fica 0: com 1 o jogo
 +// procuraria a sala pelas coordenadas do save.
 +#include <stdio.h>
-+extern int g_Ps2CartaoTeste;
-+int Ps2Cartao_SaveTeste(int n, void* dst, int tam);
++extern int g_Ps2CartaoTeste;                        // ps2/psyz_ps2/ps2_interno.h
++int Ps2Cartao_SaveTeste(int n, void* dst, int tam); // (ps2_cartao.c)
 +s32 ApplySaveData(SaveData* save);
 +STATIC_ASSERT(sizeof(SaveData) == 0x11CC, "SaveData com o layout do PS1");
 +
@@ -616,7 +616,7 @@ index 582b132..5f19a98 100644
 +
 +static void SaveDeTeste_OnFrame(void) {
 +    static SaveData save; // cópia alinhada do bloco do cartão
-+    s32 stage, left, top, ch, n;
++    s32 stage, left, top, ch, n, aplicado = 0;
 +
 +    if (s_SaveTeste == SaveTeste_Pronto || !g_Ps2CartaoTeste) {
 +        return;
@@ -636,7 +636,7 @@ index 582b132..5f19a98 100644
 +    if (g_GameState != Game_NowLoading && g_GameState != Game_Play) {
 +        return;
 +    }
-+    if (g_GameStep >= Play_WaitStagePrg && g_GameState == Game_NowLoading) {
++    if (g_GameState == Game_Play || g_GameStep >= Play_WaitStagePrg) {
 +        printf("teste: save chegou tarde (passo %d)\n", (int)g_GameStep);
 +    }
 +    s_SaveTeste = SaveTeste_Pronto;
@@ -647,6 +647,7 @@ index 582b132..5f19a98 100644
 +    ch = g_PlayableCharacter;
 +    for (n = 0; Ps2Cartao_SaveTeste(n, &save, sizeof(save)); n++) {
 +        if (ApplySaveData(&save) == 0) { // só mexe em algo se aceitar
++            aplicado = 1;
 +            break;
 +        }
 +    }
@@ -654,7 +655,7 @@ index 582b132..5f19a98 100644
 +    g_Tilemap.left = left;
 +    g_Tilemap.top = top;
 +    g_PlayableCharacter = ch;
-+    if (!Ps2Cartao_SaveTeste(n, &save, sizeof(save))) {
++    if (!aplicado) {
 +        printf("teste: SOTN_TESTE.MCR sem save do SOTN utilizavel\n");
 +        return;
 +    }
@@ -671,7 +672,7 @@ index 582b132..5f19a98 100644
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +140,9 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +141,9 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  
@@ -700,10 +701,10 @@ index db19f28..59aec6a 100644
  void func_psp_09237CB8(void) {
      // loads PSP graphics
 diff --git a/src/pc/weapon_pc.c b/src/pc/weapon_pc.c
-index 838f163..52fb772 100644
+index 838f163..fcda7a6 100644
 --- a/src/pc/weapon_pc.c
 +++ b/src/pc/weapon_pc.c
-@@ -55,6 +55,17 @@ void HandleWeaponPrg(unsigned handId, unsigned weaponId) {
+@@ -55,6 +55,21 @@ void HandleWeaponPrg(unsigned handId, unsigned weaponId) {
      }
      snprintf(name, sizeof(name), "w%d_%03d", handId, weaponId);
      if (!LoadWeaponOverlay(name, handId, handId ? &D_8017D000 : &D_8017A000)) {
@@ -712,10 +713,14 @@ index 838f163..52fb772 100644
 +        // CMakeLists, como no PC); as outras não estão no ELF. Em vez de
 +        // abortar com a arma equipada, usa o código da w_000 da mesma mão (o
 +        // desenho continua sendo o da arma, lido do WEAPON%d.BIN).
-+        WARNF("weapon '%s' ainda nao portada: usando w%d_000", name, handId);
-+        snprintf(name, sizeof(name), "w%d_000", handId);
-+        if (LoadWeaponOverlay(name, handId, handId ? &D_8017D000 : &D_8017A000)) {
-+            return;
++        if (weaponId != 0) {
++            char reserva[16];
++            WARNF("weapon '%s' ainda nao portada: usando w%d_000", name, handId);
++            snprintf(reserva, sizeof(reserva), "w%d_000", handId);
++            if (LoadWeaponOverlay(
++                    reserva, handId, handId ? &D_8017D000 : &D_8017A000)) {
++                return;
++            }
 +        }
 +#endif
          ERRORF("weapon '%s' was not loaded", name);

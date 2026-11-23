@@ -165,7 +165,7 @@ void Ps2Cartao_Iniciar(const char* pasta) {
 static int ConferirPorta1(void) {
     int r;
     if (g_Ps2CartaoTeste) {
-        return 1; // o cartão de teste não sai da porta
+        return g_mc_presente; // o cartão de teste não sai (nem entra) na porta
     }
     r = kit_cartao_info(0);
     if (r == -2) {
@@ -280,7 +280,8 @@ void Ps2Cartao_Quadro(void) {
 
 int Ps2Cartao_SaveTeste(int n, void* dst, int tam) {
     int i;
-    if (!g_Ps2CartaoTeste || !g_mc_presente || tam <= 0 || tam > 0x2000) {
+    if (!g_Ps2CartaoTeste || !g_mc_presente || n < 0 || !dst || tam <= 0 ||
+        tam > 0x2000) {
         return 0;
     }
     // diretório: quadro i (0x80 bytes), 0x51 = 1º bloco de um arquivo; o

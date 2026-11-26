@@ -116,13 +116,20 @@ static void Carregar(void) {
 
 // SOTN_TESTE.MCR na pasta do ELF: 1 = válido (já em g_mc_imagem), -1 =
 // existe mas está ruim, 0 = não existe
-static int CartaoTeste(const char* pasta) {
+static int CartaoTeste(const char* pasta, int aceitar) {
     char c[300];
     FILE* f;
     size_t n;
     snprintf(c, sizeof(c), "%s%s", pasta ? pasta : "", TESTE);
     f = fopen(c, "rb");
     if (!f) {
+        return 0;
+    }
+    if (!aceitar) {
+        // build normal: um cartão de teste esquecido na pasta não toma o
+        // lugar do memory card de verdade
+        fclose(f);
+        printf("cartao: %s ignorado (so o build de teste, com SAVE=, usa)\n", c);
         return 0;
     }
     n = fread(g_mc_imagem, 1, MC_TAM, f);
@@ -137,12 +144,12 @@ static int CartaoTeste(const char* pasta) {
     return 1;
 }
 
-void Ps2Cartao_Iniciar(const char* pasta) {
+void Ps2Cartao_Iniciar(const char* pasta, int aceitar_teste) {
     int t;
     g_mc_presente = 0;
     g_Ps2CartaoTeste = 0;
     estado = SEM_CARTAO;
-    t = CartaoTeste(pasta);
+    t = CartaoTeste(pasta, aceitar_teste);
     if (t) {
         // modo de teste: o memory card do PS2 nem é iniciado; com o arquivo
         // ruim o jogo vê a porta vazia (nunca cai no mc0 de verdade)

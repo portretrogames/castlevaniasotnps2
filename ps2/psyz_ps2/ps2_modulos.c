@@ -102,43 +102,75 @@ void Ps2Modulos_Assinar(void) {
     }
 }
 
-// Abre o ELF e confere o cabeçalho; NULL se não abriu ou não é ELF.
-static FILE* AbrirElf(const char* caminho) {
-    unsigned char cab[4];
-    FILE* f = fopen(caminho, "rb");
-    if (f && (fread(cab, 1, sizeof(cab), f) != sizeof(cab) || memcmp(cab, "\177ELF", 4))) {
-        fclose(f);
-        f = NULL;
+// ELF aberto, com os PT_LOAD lidos uma vez só: no pendrive cada leitura é
+// uma ida ao IOP/USB (~10 ms), e reler cabeçalho e segmentos a cada amostra
+// custava ~1,6 s no boot do console.
+#define MAX_SEGS 16
+typedef struct {
+    FILE* f;
+    int n;
+    struct {
+        uint32_t off, vaddr, filesz;
+    } seg[MAX_SEGS];
+} ElfAberto;
+
+// Abre o ELF e lê a tabela de segmentos; 0 = ok (feche com FecharElf).
+static int AbrirElf(const char* caminho, ElfAberto* e) {
+    unsigned char cab[52], ph[32];
+    e->n = 0;
+    e->f = fopen(caminho, "rb");
+    if (!e->f) {
+        return -1;
     }
-    return f;
+    if (fread(cab, 1, sizeof(cab), e->f) == sizeof(cab) && !memcmp(cab, "\177ELF", 4)) {
+        uint32_t phoff = Le32(cab + 0x1C);
+        unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
+        unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
+        // a tabela é contígua: uma leitura por entrada, sem voltar ao início
+        if (phent >= sizeof(ph) && fseek(e->f, (long)phoff, SEEK_SET) == 0) {
+            for (unsigned i = 0; i < phnum; i++) {
+                if ((i > 0 && phent > sizeof(ph) &&
+                     fseek(e->f, (long)(phoff + i * phent), SEEK_SET) != 0) ||
+                    fread(ph, 1, sizeof(ph), e->f) != sizeof(ph)) {
+                    break;
+                }
+                if (Le32(ph) == 1 && e->n < MAX_SEGS) { // PT_LOAD
+                    e->seg[e->n].off = Le32(ph + 4);
+                    e->seg[e->n].vaddr = Le32(ph + 8);
+                    e->seg[e->n].filesz = Le32(ph + 16);
+                    e->n++;
+                }
+            }
+        }
+    }
+    if (e->n == 0) {
+        fclose(e->f);
+        e->f = NULL;
+        return -1;
+    }
+    return 0;
 }
 
-// Lê [end, end+tam) do ELF já aberto em dst (0 = leu tudo): acha o segmento
-// PT_LOAD que contém a faixa e converte para posição no arquivo (p_offset +
-// endereço - p_vaddr).
-static int LerDoElf(FILE* f, uint32_t end, void* dst, uint32_t tam) {
-    unsigned char cab[52], ph[32];
-    if (fseek(f, 0, SEEK_SET) != 0 || fread(cab, 1, sizeof(cab), f) != sizeof(cab)) {
-        return -1;
+static void FecharElf(ElfAberto* e) {
+    if (e->f) {
+        fclose(e->f);
+        e->f = NULL;
     }
-    uint32_t phoff = Le32(cab + 0x1C);
-    unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
-    unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
-    for (unsigned i = 0; i < phnum; i++) {
-        if (fseek(f, (long)(phoff + i * phent), SEEK_SET) != 0 ||
-            fread(ph, 1, sizeof(ph), f) != sizeof(ph)) {
-            return -1;
+}
+
+// Lê [end, end+tam) do ELF aberto em dst (0 = leu tudo): acha o PT_LOAD que
+// contém a faixa e converte para posição no arquivo (p_offset + endereço -
+// p_vaddr).
+static int LerDoElf(ElfAberto* e, uint32_t end, void* dst, uint32_t tam) {
+    for (int i = 0; i < e->n; i++) {
+        uint32_t vaddr = e->seg[i].vaddr, filesz = e->seg[i].filesz;
+        if (end < vaddr || end - vaddr > filesz || tam > filesz - (end - vaddr)) {
+            continue; // não contém a faixa inteira
         }
-        uint32_t tipo = Le32(ph), off = Le32(ph + 4), vaddr = Le32(ph + 8);
-        uint32_t filesz = Le32(ph + 16);
-        if (tipo != 1 || end < vaddr || end - vaddr > filesz || tam > filesz - (end - vaddr)) {
-            continue; // não é PT_LOAD ou não contém a faixa inteira
-        }
-        if (fseek(f, (long)(off + (end - vaddr)), SEEK_SET) == 0 &&
-            fread(dst, 1, tam, f) == tam) {
-            return 0;
-        }
-        return -1;
+        return fseek(e->f, (long)(e->seg[i].off + (end - vaddr)), SEEK_SET) == 0 &&
+                       fread(dst, 1, tam, e->f) == tam
+                   ? 0
+                   : -1;
     }
     return -1;
 }
@@ -161,12 +193,12 @@ static int RelerDoElf(int i, char* ini, uint32_t tam) {
         return -1;
     }
     int ok = -1;
-    FILE* f = AbrirElf(g_Ps2CaminhoElf);
-    if (!f) {
+    ElfAberto e;
+    if (AbrirElf(g_Ps2CaminhoElf, &e) != 0) {
         ERRORF("não abriu o ELF '%s' para reler o overlay", g_Ps2CaminhoElf);
     } else {
-        ok = LerDoElf(f, end, tmp, tam);
-        fclose(f);
+        ok = LerDoElf(&e, end, tmp, tam);
+        FecharElf(&e);
         if (ok != 0) {
             ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
         } else if (!assinaturas) {
@@ -187,7 +219,7 @@ static int RelerDoElf(int i, char* ini, uint32_t tam) {
 }
 
 // -1 = diferente ou não leu; 0 = .data pequeno demais (não conta); n = amostras
-static int ConfereModulo(FILE* f, const Ps2Modulo* m) {
+static int ConfereModulo(ElfAberto* e, const Ps2Modulo* m) {
     unsigned char buf[64];
     uint32_t ini = (uint32_t)(uintptr_t)m->dados_ini;
     uint32_t tam = Tamanho(m->dados_ini, m->dados_fim);
@@ -197,7 +229,7 @@ static int ConfereModulo(FILE* f, const Ps2Modulo* m) {
     // começo, meio e fim, sempre dentro do .data
     uint32_t pos[3] = {0, ((tam - sizeof(buf)) / 2) & ~3u, tam - sizeof(buf)};
     for (int k = 0; k < 3; k++) {
-        if (LerDoElf(f, ini + pos[k], buf, sizeof(buf)) != 0 ||
+        if (LerDoElf(e, ini + pos[k], buf, sizeof(buf)) != 0 ||
             memcmp(buf, (const char*)m->dados_ini + pos[k], sizeof(buf)) != 0) {
             return -1;
         }
@@ -210,24 +242,24 @@ static int ConfereModulo(FILE* f, const Ps2Modulo* m) {
 // arquivo): amostras do .data de ~8 overlays espalhados e do último. A
 // garantia de verdade é a soma conferida em cada releitura (RelerDoElf).
 int Ps2_ElfConfere(const char* caminho) {
-    FILE* f = AbrirElf(caminho);
-    if (!f) {
+    ElfAberto e;
+    if (AbrirElf(caminho, &e) != 0) {
         return 0;
     }
     int amostras = 0, n = 0;
     int qtd = g_Ps2ModulosQtd;
     int passo = qtd > 8 ? qtd / 8 : 1;
     for (int i = 0; i < qtd && n >= 0; i += passo) {
-        if ((n = ConfereModulo(f, &g_Ps2Modulos[i])) > 0) {
+        if ((n = ConfereModulo(&e, &g_Ps2Modulos[i])) > 0) {
             amostras += n;
         }
     }
     if (n >= 0 && qtd > 0 && (qtd - 1) % passo != 0) {
-        if ((n = ConfereModulo(f, &g_Ps2Modulos[qtd - 1])) > 0) {
+        if ((n = ConfereModulo(&e, &g_Ps2Modulos[qtd - 1])) > 0) {
             amostras += n;
         }
     }
-    fclose(f);
+    FecharElf(&e);
     return n >= 0 && amostras > 0;
 }
 

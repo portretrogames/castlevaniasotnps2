@@ -207,7 +207,11 @@ int main(int argc, char* argv[]) {
     printf("ps2: controle: %d porta(s)\n", kit_controle_iniciar(2));
     // memory card: depois do controle (usa o rom0:SIO2MAN que ele carrega)
     g_Ps2Passo = "main: Ps2Cartao_Iniciar";
-    Ps2Cartao_Iniciar(pasta);
+#ifdef PS2_CARTAO_TESTE
+    Ps2Cartao_Iniciar(pasta, 1); // build com SAVE=: aceita o SOTN_TESTE.MCR
+#else
+    Ps2Cartao_Iniciar(pasta, 0);
+#endif
     Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)
@@ -225,6 +229,8 @@ int main(int argc, char* argv[]) {
     // Soma do .data de cada overlay, antes de qualquer um rodar: a releitura
     // só copia o que bater com ela.
     Ps2Modulos_Assinar();
+    printf("ps2: somas dos overlays prontas\n");
+    Ps2_LogAgora();
     // O próprio ELF tem os overlays? O comprimido (ps2-packer) não: os
     // segmentos dele são o stub e os dados comprimidos. O pacote leva ao lado
     // o ELF sem compressão (sotn_dados.elf), só para reler os .data.

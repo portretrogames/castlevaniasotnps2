@@ -94,8 +94,9 @@ void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contag
 // ps2_cartao.c: memory card do PS1 ("bu00:") imitado na RAM e guardado no
 // memory card do PS2 (porta 1). Iniciar depois do controle (rom0:SIO2MAN).
 // pasta = pasta do ELF ("host:", "mass:/APPS/SOTN/"): lá pode haver um
-// cartão de teste (SOTN_TESTE.MCR, ver ps2_cartao.c)
-void Ps2Cartao_Iniciar(const char* pasta);
+// cartão de teste (SOTN_TESTE.MCR, ver ps2_cartao.c), usado só se
+// aceitar_teste (build com SAVE=); no build normal ele é ignorado
+void Ps2Cartao_Iniciar(const char* pasta, int aceitar_teste);
 extern int g_Ps2CartaoTeste; // 1 = modo de teste (SOTN_TESTE.MCR): nada vai para o mc0
 // n-ésimo save do SOTN no cartão de teste (bloco inteiro, SaveData do jogo)
 // copiado em dst; 0 = não há

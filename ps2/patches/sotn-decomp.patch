@@ -628,6 +628,25 @@ index fb0b59c..0c90b3f 100644
 +#ifndef __PS2__ // port PS2: main em ps2/psyz_ps2/ps2_main.c
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
+diff --git a/src/pc/sim_pc.c b/src/pc/sim_pc.c
+index dd93e75..89d7b04 100644
+--- a/src/pc/sim_pc.c
++++ b/src/pc/sim_pc.c
+@@ -242,8 +242,12 @@ void LoadStageTileset(u8* pTilesetData, size_t len, s32 y) {
+     // different behaviour from PSX as F_SEL is 192KB long, not 256KB
+     blockCount = len >> 13;
+     if (blockCount > MaxBlockCount) {
+-        WARNF("tileset too large (%d > %d): it wil not be fully read",
+-              blockCount, MaxBlockCount);
++        // F_GAME.BIN tem 33 blocos: o 33º é a CLUT, que o chamador carrega à
++        // parte (sim->addr + 0x40000). O PS1 sempre carrega só 32: não é erro.
++        if (blockCount > MaxBlockCount + 1) {
++            WARNF("tileset too large (%d > %d): it wil not be fully read",
++                  blockCount, MaxBlockCount);
++        }
+         blockCount = MaxBlockCount;
+     }
+ 
 diff --git a/src/pc/sotn.c b/src/pc/sotn.c
 index 354bbe2..526c2a7 100644
 --- a/src/pc/sotn.c

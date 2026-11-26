@@ -66,7 +66,7 @@ index d1af7e2..b993747 100644
      if (mode & CdlModeStream) {
          if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..b5c17c7 100644
+index f218b34..eed1042 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -114,7 +114,7 @@ index f218b34..b5c17c7 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +361,88 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +361,95 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -195,6 +195,13 @@ index f218b34..b5c17c7 100644
 +    endif()
 +    if(NOT PS2_ESTAGIO STREQUAL "")
 +        list(APPEND _main_defs PS2_ESTAGIO="${PS2_ESTAGIO}")
++    endif()
++    # build com SAVE= (ps2_compilar.sh): aceita o SOTN_TESTE.MCR ao lado do
++    # ELF; o build normal o ignora (um cartão de teste esquecido no pendrive
++    # não toma o lugar do memory card)
++    set(PS2_CARTAO_TESTE OFF CACHE BOOL "aceita o cartão de teste SOTN_TESTE.MCR")
++    if(PS2_CARTAO_TESTE)
++        list(APPEND _main_defs PS2_CARTAO_TESTE=1)
 +    endif()
 +    set_source_files_properties(${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        PROPERTIES COMPILE_DEFINITIONS "${_main_defs}")

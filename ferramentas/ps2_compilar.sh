@@ -110,6 +110,7 @@ cmake -B "$B" -G Ninja \
     -DPS2_LOG="$([ "${LOG:-0}" = 1 ] && echo ON || echo OFF)" \
     -DPS2_FORCAR_IOP="$([ "${FORCAR_IOP:-0}" = 1 ] && echo ON || echo OFF)" \
     -DPS2_VERSAO="$VERSAO" \
+    -DPS2_CARTAO_TESTE="$([ -n "${SAVE:-}" ] && echo ON || echo OFF)" \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 

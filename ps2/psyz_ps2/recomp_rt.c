@@ -34,6 +34,23 @@ u8* rc_traduzir(u32 a, int tam) {
     return (u8*)lixo;
 }
 
+#ifdef PS2_CHECA_ALINHAMENTO
+void rc_desalinhado(u32 a, int tam) {
+    // cada endereço uma vez (até 64): para achar o símbolo com nm no ELF
+    static u32 vistos[64];
+    static int n;
+    for (int i = 0; i < n; i++) {
+        if (vistos[i] == a) {
+            return;
+        }
+    }
+    if (n < 64) {
+        vistos[n++] = a;
+        printf("rc: acesso desalinhado 0x%08X (%d bytes)\n", (unsigned)a, tam);
+    }
+}
+#endif
+
 u8* CutsceneAddrToPcTalvez(u32 psxAddr); // src/pc/cutscene_pc.c (patch PS2)
 
 u32 rc_cena(u32 ps1) {

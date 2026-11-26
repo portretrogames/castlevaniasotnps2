@@ -57,6 +57,15 @@ aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
 [ "${PS2_SOFTWARE:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SOFTWARE"
+# LOG_IMEDIATO=1 (com LOG=1): cada linha do log vai ao pendrive na hora, para
+# achar onde o console trava (bem mais lento; só diagnóstico)
+[ "${LOG_IMEDIATO:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_LOG_IMEDIATO"
+# SUJAR_RAM=1: enche a RAM livre de lixo no boot (o PCSX2 zera, o console não),
+# para achar no emulador bug de memória não inicializada (só diagnóstico)
+[ "${SUJAR_RAM:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SUJAR_RAM"
+# CHECA_ALINHAMENTO=1: avisa acesso desalinhado do código recompilado (no
+# console é Address Error; no PCSX2 passa) (só diagnóstico)
+[ "${CHECA_ALINHAMENTO:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_CHECA_ALINHAMENTO"
 # Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
 # cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
 # Uma pasta de build por variante, para trocar de variante sem recompilar tudo.

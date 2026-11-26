@@ -16,8 +16,8 @@ set -u
 [ $# = 2 ] || { echo "uso: $0 <fase> <save.mcr>"; exit 1; }
 # os mesmos nomes que o jogo aceita (ps2_main.c, NomeOk): erro aqui, não
 # depois de minutos de cópia e fotos
-[[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "fase inválida: $1"; exit 1; }
-S="$(basename "$2")"
+[[ "$1" =~ ^[A-Za-z0-9_-]+$ && ${#1} -lt 32 ]] || { echo "fase inválida: $1"; exit 1; }
+S="${2##*/}"
 [[ "$S" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && ${#S} -lt 64 ]] || { echo "save inválido: $S"; exit 1; }
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 D="$(mktemp -d /tmp/chefe.XXXX)" || exit 1

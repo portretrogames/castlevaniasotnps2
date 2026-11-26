@@ -154,8 +154,26 @@ static void SemBarraFinal(char* p) {
 // used: o pacote lê a linha do ELF mesmo que um dia o printf saia
 static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
 
+#ifdef PS2_SUJAR_RAM
+// Diagnóstico (ps2_compilar.sh SUJAR_RAM=1): o PCSX2 começa com a RAM zerada,
+// o console não (restos do wLaunchELF/OPL). Enche a RAM livre (acima do heap
+// atual, abaixo da pilha do main no topo) com lixo, para um bug de memória
+// não inicializada aparecer também no emulador.
+static void SujarRam(void) {
+    char* ini = (char*)sbrk(0);
+    char* fim = (char*)0x1F00000; // 1 MB de folga para a pilha do main
+    if (ini < fim) {
+        memset(ini, 0xA5, (size_t)(fim - ini));
+    }
+    printf("ps2: SUJAR_RAM: %p..%p com 0xA5\n", (void*)ini, (void*)fim);
+}
+#endif
+
 int main(int argc, char* argv[]) {
     static char pasta[256], caminho[300];
+#ifdef PS2_SUJAR_RAM
+    SujarRam();
+#endif
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
     SifInitRpc(0);
     printf("ps2: Castlevania SOTN port (Retrogames) %s, compilado em %s %s\n",
@@ -248,6 +266,7 @@ int main(int argc, char* argv[]) {
         // vigia: onde cada thread está, a cada ~1 s, em arquivo à parte
         snprintf(caminho, sizeof(caminho), "%ssotn_vigia_%s.txt", pasta, num);
         Ps2Vigia_Iniciar(caminho);
+        Ps2Excecao_Instalar();
     }
 #endif
     // depois do log aberto: no console o que sai antes dele não fica em lugar nenhum

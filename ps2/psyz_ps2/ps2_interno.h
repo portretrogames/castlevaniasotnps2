@@ -85,6 +85,8 @@ void Ps2_LogAgora(void);
 void Ps2Vigia_Iniciar(const char* arquivo);
 extern volatile int g_Ps2VigiaThread;      // -1 = sem vigia (o VBlank acorda)
 extern const char* volatile g_Ps2Passo;    // thread do jogo
+// ps2_excecao.c (sotn_log.elf): exceção do EE vai para o log (causa, EPC...)
+void Ps2Excecao_Instalar(void);
 extern const char* volatile g_Ps2PassoSom; // thread de som
 extern const char* volatile g_Ps2PassoXa;  // thread da música
 extern volatile unsigned g_Ps2SomVoltas;   // voltas da thread de som

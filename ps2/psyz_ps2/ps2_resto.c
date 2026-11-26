@@ -49,7 +49,12 @@ void psyz_log(unsigned int level, const char* file, unsigned int line,
     linha[n++] = '\n';
     linha[n] = '\0';
     fputs(linha, stdout);
-#ifdef PS2_LOG
+#if defined(PS2_LOG) && defined(PS2_LOG_IMEDIATO)
+    // diagnóstico de travamento (ps2_compilar.sh LOG_IMEDIATO=1): toda linha
+    // vai ao pendrive na hora (~50 ms cada; o jogo fica bem mais lento), para
+    // a última linha do log ser de fato a última coisa que o jogo fez
+    kit_log_gravar();
+#elif defined(PS2_LOG)
     // erro grava na hora, mas no máximo a cada ~0,5 s: cada gravação trava
     // ~50 ms, e um erro que se repete todo quadro congelaria o jogo
     // (um erro que ficou só no buffer sai na gravação periódica de ~10 s)

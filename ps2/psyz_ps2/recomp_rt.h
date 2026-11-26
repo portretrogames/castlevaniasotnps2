@@ -78,7 +78,24 @@ typedef struct {
 } RcCandidato;
 u32 rc_apelido(const char* nome, u32 ps1, const RcCandidato* tab, int n);
 
+// Diagnóstico (ps2_compilar.sh CHECA_ALINHAMENTO=1): no PS2 real um lw/sw/lh
+// desalinhado dá Address Error e trava o EE; o PCSX2 executa normal. Avisa
+// cada endereço desalinhado (um dado do PS1 alinhado que no ELF do PS2 ficou
+// num endereço ímpar, por exemplo).
+#ifdef PS2_CHECA_ALINHAMENTO
+void rc_desalinhado(u32 a, int tam);
+#define RC_CHECA(a, tam)                                                       \
+    do {                                                                       \
+        if (__builtin_expect(((a) & ((u32)(tam) - 1)) != 0, 0)) {              \
+            rc_desalinhado((a), (tam));                                        \
+        }                                                                      \
+    } while (0)
+#else
+#define RC_CHECA(a, tam) ((void)0)
+#endif
+
 static inline u8* RC_P(u32 a, int tam) {
+    RC_CHECA(a, tam);
     if (__builtin_expect(a - RC_PISO_RAM < RC_LIMITE_RAM - RC_PISO_RAM, 1)) {
         return (u8*)(uintptr_t)a;
     }
@@ -100,6 +117,7 @@ static inline u8* RC_P(u32 a, int tam) {
 // (leitura dá 0) sem aviso; endereço válido funciona normal.
 u8* rc_traduzir_quieto(u32 a, int tam);
 static inline u8* RC_PQ(u32 a, int tam) {
+    RC_CHECA(a, tam);
     if (__builtin_expect(a - RC_PISO_RAM < RC_LIMITE_RAM - RC_PISO_RAM, 1)) {
         return (u8*)(uintptr_t)a;
     }

@@ -629,24 +629,23 @@ index fb0b59c..0c90b3f 100644
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
 diff --git a/src/pc/sim_pc.c b/src/pc/sim_pc.c
-index dd93e75..89d7b04 100644
+index dd93e75..f1212eb 100644
 --- a/src/pc/sim_pc.c
 +++ b/src/pc/sim_pc.c
-@@ -242,8 +242,12 @@ void LoadStageTileset(u8* pTilesetData, size_t len, s32 y) {
-     // different behaviour from PSX as F_SEL is 192KB long, not 256KB
-     blockCount = len >> 13;
-     if (blockCount > MaxBlockCount) {
--        WARNF("tileset too large (%d > %d): it wil not be fully read",
--              blockCount, MaxBlockCount);
-+        // F_GAME.BIN tem 33 blocos: o 33º é a CLUT, que o chamador carrega à
-+        // parte (sim->addr + 0x40000). O PS1 sempre carrega só 32: não é erro.
-+        if (blockCount > MaxBlockCount + 1) {
-+            WARNF("tileset too large (%d > %d): it wil not be fully read",
-+                  blockCount, MaxBlockCount);
-+        }
-         blockCount = MaxBlockCount;
+@@ -372,7 +372,13 @@ bool LoadFilePc(const struct FileUseContent* file) {
      }
- 
+     switch (sim->kind) { // slowly replacing the original func
+     case SIM_1:
++#ifdef __PS2__
++        // F_GAME.BIN: 32 blocos de tiles + a CLUT em +0x40000 (carregada logo
++        // abaixo); o PS1 carrega só os 32, então a CLUT não é "tile a mais"
++        LoadStageTileset(sim->addr, file->length > 0x40000 ? 0x40000 : file->length, 0x100);
++#else
+         LoadStageTileset(sim->addr, file->length, 0x100);
++#endif
+         LoadImage(&g_Vram.D_800ACD98, D_800A04CC);
+         LoadImage(&g_Vram.D_800ACDA8, (u8*)sim->addr + 0x40000);
+         StoreImage(&g_Vram.D_800ACDA8, g_Clut[1]);
 diff --git a/src/pc/sotn.c b/src/pc/sotn.c
 index 354bbe2..526c2a7 100644
 --- a/src/pc/sotn.c

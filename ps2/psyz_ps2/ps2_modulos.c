@@ -126,21 +126,29 @@ static int AbrirElf(const char* caminho, ElfAberto* e) {
         uint32_t phoff = Le32(cab + 0x1C);
         unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
         unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
-        // a tabela é contígua: uma leitura por entrada, sem voltar ao início
-        if (phent >= sizeof(ph) && fseek(e->f, (long)phoff, SEEK_SET) == 0) {
-            for (unsigned i = 0; i < phnum; i++) {
-                if ((i > 0 && phent > sizeof(ph) &&
-                     fseek(e->f, (long)(phoff + i * phent), SEEK_SET) != 0) ||
-                    fread(ph, 1, sizeof(ph), e->f) != sizeof(ph)) {
-                    break;
-                }
-                if (Le32(ph) == 1 && e->n < MAX_SEGS) { // PT_LOAD
+        // a tabela é contígua: uma leitura por entrada, sem voltar ao início.
+        // Leitura curta no meio ou PT_LOAD demais: falha (tabela pela metade
+        // daria "não leu" mais tarde, longe da causa).
+        int ok = phent >= sizeof(ph) && fseek(e->f, (long)phoff, SEEK_SET) == 0;
+        for (unsigned i = 0; ok && i < phnum; i++) {
+            if ((i > 0 && phent > sizeof(ph) &&
+                 fseek(e->f, (long)(phoff + i * phent), SEEK_SET) != 0) ||
+                fread(ph, 1, sizeof(ph), e->f) != sizeof(ph)) {
+                ok = 0;
+            } else if (Le32(ph) == 1) { // PT_LOAD
+                if (e->n == MAX_SEGS) {
+                    ERRORF("'%s': mais de %d PT_LOAD", caminho, MAX_SEGS);
+                    ok = 0;
+                } else {
                     e->seg[e->n].off = Le32(ph + 4);
                     e->seg[e->n].vaddr = Le32(ph + 8);
                     e->seg[e->n].filesz = Le32(ph + 16);
                     e->n++;
                 }
             }
+        }
+        if (!ok) {
+            e->n = 0;
         }
     }
     if (e->n == 0) {

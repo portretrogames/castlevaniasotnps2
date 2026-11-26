@@ -222,6 +222,22 @@ int main(int argc, char* argv[]) {
         const char* barra = strrchr(elf, '/');
         guardar = barra ? barra + 1 : elf;
     }
+    // ELF comprimido (ps2-packer): os segmentos dele são o stub e os dados
+    // comprimidos, não os overlays. O pacote leva ao lado o ELF sem
+    // compressão (sotn_dados.elf), só para reler os .data dos overlays.
+    if (mudou) {
+        FILE* d = fopen(PS2_ELF_DADOS, "rb");
+        if (d) {
+            fclose(d);
+            // de outro build, reler dele estragaria os overlays: confere
+            if (Ps2_ElfConfere(PS2_ELF_DADOS)) {
+                guardar = PS2_ELF_DADOS;
+                printf("ps2: overlays relidos de %s\n", PS2_ELF_DADOS);
+            } else {
+                printf("ps2: %s é de outro build, ignorado\n", PS2_ELF_DADOS);
+            }
+        }
+    }
     if (strlen(guardar) >= sizeof(g_Ps2CaminhoElf)) {
         printf("ps2: caminho do ELF longo demais, overlays não serão relidos\n");
     } else {

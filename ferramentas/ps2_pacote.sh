@@ -38,13 +38,20 @@ if [ "$COMPILAR" = 1 ]; then
 fi
 
 mkdir -p "$PACOTE"
-cp "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
-# versão gravada no ELF pelo ps2_main.c ("SOTN-PS2 V19 (abc1234)")
+# sotn.elf vai comprimido (boot mais rápido do pendrive) e, ao lado, o mesmo
+# ELF sem compressão como sotn_dados.elf, de onde o jogo relê o .data dos
+# overlays. O sotn_log.elf (teste) vai sem compressão e relê de si mesmo.
+bash "$AQUI/ferramentas/ps2_comprimir.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
+"${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip" \
+    -o "$PACOTE/sotn_dados.elf" "$AQUI/ps2/teste/sotn.elf"
+cp "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
+# versão gravada no ELF pelo ps2_main.c ("SOTN-PS2 V19 (abc1234)"); no
+# comprimido o texto não aparece, então vale a do sotn_dados.elf
 versao_de() {
     { LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$1" || true; } |
         sed 's/^SOTN-PS2 //' | sort -u | head -1
 }
-VERSAO=$(versao_de "$PACOTE/sotn.elf")
+VERSAO=$(versao_de "$PACOTE/sotn_dados.elf")
 VERSAO_LOG=$(versao_de "$PACOTE/sotn_log.elf")
 if [ "$VERSAO" != "$VERSAO_LOG" ]; then
     echo "ERRO: sotn.elf (${VERSAO:-sem versão}) e sotn_log.elf (${VERSAO_LOG:-sem versão}) de versões diferentes"
@@ -69,7 +76,8 @@ nome do OPL e no nome do log (sotn_log_V21.txt, por exemplo).
 
 ```
 APPS/SOTN/
-  sotn.elf           o jogo (abre pelo OPL, aba Aplicativos)
+  sotn.elf           o jogo, comprimido (abre pelo OPL, aba Aplicativos)
+  sotn_dados.elf     o mesmo jogo sem compressão: o sotn.elf lê dados dele (não abrir)
   sotn_log.elf       o mesmo com log: grava sotn_log_<versão>.txt nesta pasta (abrir pelo wLaunchELF)
   title.cfg          nome no OPL (com a versão)
   VERSAO.txt         versão desta cópia
@@ -83,7 +91,7 @@ têm de ser disk1.bin e disk1_2.bin). Sem disk1.cue o port usa qualquer .cue que
 estiver na pasta. A pasta disks/ das versões antigas não é mais necessária.
 FIM
 echo "versão: $VERSAO"
-md5sum "$PACOTE/sotn.elf" "$PACOTE/sotn_log.elf" | sed "s|$PACOTE/||"
+md5sum "$PACOTE/sotn.elf" "$PACOTE/sotn_dados.elf" "$PACOTE/sotn_log.elf" | sed "s|$PACOTE/||"
 
 # pendrive: a raiz dada ou o 1º /media/$USER/*/APPS (pasta de aplicativos do OPL)
 DEST=
@@ -128,10 +136,12 @@ done
 # cópia interrompida não deixa ELF novo apontando para faixa que não chegou)
 bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$DEST/disk1.cue.novo" &&
     mv -f "$DEST/disk1.cue.novo" "$DEST/disk1.cue" || { echo "ERRO no disk1.cue"; exit 1; }
-for f in sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
+# sotn_dados.elf antes do sotn.elf: o par fica do mesmo build (de outro build
+# o jogo ignora o sotn_dados.elf, mas aí os overlays não são relidos)
+for f in sotn_dados.elf sotn.elf sotn_log.elf title.cfg VERSAO.txt LEIA-ME.md; do
     copiar "$PACOTE/$f" "$DEST/$f"
 done
 [ -d "$DEST/disks" ] && echo "AVISO: a pasta antiga $DEST/disks não é mais usada (pode apagar; ~1,1 GB)"
 sync
 echo "pendrive: $DEST atualizado para $VERSAO ($copiou arquivo(s) do disco copiados)"
-md5sum "$DEST/sotn.elf" "$DEST/sotn_log.elf" | sed "s|$DEST/||"
+md5sum "$DEST/sotn.elf" "$DEST/sotn_dados.elf" "$DEST/sotn_log.elf" | sed "s|$DEST/||"

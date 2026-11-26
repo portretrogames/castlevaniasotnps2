@@ -69,29 +69,14 @@ static uint32_t Le32(const unsigned char* p) {
     return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// Relê [ini, ini+tam) do arquivo ELF: acha o segmento PT_LOAD que contém o
-// endereço e converte para posição no arquivo (p_offset + endereço - p_vaddr).
-// Lê num buffer à parte e só copia se leu tudo: falha não deixa meio .data.
-static int RelerDoElf(char* ini, uint32_t tam) {
+// Lê [end, end+tam) do ELF em dst (0 = leu tudo): acha o segmento PT_LOAD que
+// contém o endereço e converte para posição no arquivo (p_offset + endereço -
+// p_vaddr).
+static int LerDoElf(const char* caminho, uint32_t end, void* dst, uint32_t tam) {
     unsigned char cab[52], ph[32];
-    uint32_t end = (uint32_t)(uintptr_t)ini;
     int ok = -1;
-    if (tam == 0) {
-        return 0;
-    }
-    if (!g_Ps2CaminhoElf[0]) {
-        ERRORF("caminho do ELF desconhecido: não dá para reler o overlay");
-        return -1;
-    }
-    unsigned char* tmp = malloc(tam);
-    if (!tmp) {
-        ERRORF("sem memória para reler %u bytes do overlay", (unsigned)tam);
-        return -1;
-    }
-    FILE* f = fopen(g_Ps2CaminhoElf, "rb");
+    FILE* f = fopen(caminho, "rb");
     if (!f) {
-        ERRORF("não abriu o ELF '%s' para reler o overlay", g_Ps2CaminhoElf);
-        free(tmp);
         return -1;
     }
     if (fread(cab, 1, sizeof(cab), f) == sizeof(cab) && !memcmp(cab, "\177ELF", 4)) {
@@ -109,19 +94,83 @@ static int RelerDoElf(char* ini, uint32_t tam) {
                 continue; // não é PT_LOAD ou não contém a faixa inteira
             }
             if (fseek(f, (long)(off + (end - vaddr)), SEEK_SET) == 0 &&
-                fread(tmp, 1, tam, f) == tam) {
-                memcpy(ini, tmp, tam);
+                fread(dst, 1, tam, f) == tam) {
                 ok = 0;
             }
             break;
         }
     }
     fclose(f);
+    return ok;
+}
+
+// Lê num buffer à parte e só copia se leu tudo: falha não deixa meio .data.
+static int RelerDoElf(char* ini, uint32_t tam) {
+    uint32_t end = (uint32_t)(uintptr_t)ini;
+    if (tam == 0) {
+        return 0;
+    }
+    if (!g_Ps2CaminhoElf[0]) {
+        ERRORF("caminho do ELF desconhecido: não dá para reler o overlay");
+        return -1;
+    }
+    unsigned char* tmp = malloc(tam);
+    if (!tmp) {
+        ERRORF("sem memória para reler %u bytes do overlay", (unsigned)tam);
+        return -1;
+    }
+    int ok = LerDoElf(g_Ps2CaminhoElf, end, tmp, tam);
+    if (ok == 0) {
+        memcpy(ini, tmp, tam);
+    }
     free(tmp);
     if (ok != 0) {
         ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
     }
     return ok;
+}
+
+// O ELF em `caminho` é deste build? Só vale antes de abrir qualquer overlay
+// (os .data na memória ainda são os do arquivo): compara 64 bytes do começo,
+// do meio e do fim do .data de cada overlay com o que está na memória. Um
+// sotn_dados.elf de outro build muda endereços e conteúdo, e falha aqui.
+// -1 = diferente ou não leu; 0 = .data pequeno demais (não conta); n = amostras
+static int ConfereModulo(const char* caminho, const Ps2Modulo* m) {
+    unsigned char buf[64];
+    uint32_t ini = (uint32_t)(uintptr_t)m->dados_ini;
+    uint32_t tam = Tamanho(m->dados_ini, m->dados_fim);
+    if (tam < sizeof(buf)) {
+        return 0;
+    }
+    uint32_t pos[3] = {0, (tam / 2) & ~3u, tam - sizeof(buf)};
+    for (int k = 0; k < 3; k++) {
+        if (LerDoElf(caminho, ini + pos[k], buf, sizeof(buf)) != 0 ||
+            memcmp(buf, (const char*)m->dados_ini + pos[k], sizeof(buf)) != 0) {
+            return -1;
+        }
+    }
+    return 3;
+}
+
+int Ps2_ElfConfere(const char* caminho) {
+    int amostras = 0, n;
+    // ~8 overlays espalhados pela lista, mais o último (cada leitura abre o
+    // arquivo: no pendrive, centenas de aberturas atrasariam o boot)
+    int qtd = g_Ps2ModulosQtd;
+    int passo = qtd > 8 ? qtd / 8 : 1;
+    for (int i = 0; i < qtd; i += passo) {
+        if ((n = ConfereModulo(caminho, &g_Ps2Modulos[i])) < 0) {
+            return 0;
+        }
+        amostras += n;
+    }
+    if (qtd > 0 && (qtd - 1) % passo != 0) {
+        if ((n = ConfereModulo(caminho, &g_Ps2Modulos[qtd - 1])) < 0) {
+            return 0;
+        }
+        amostras += n;
+    }
+    return amostras > 0;
 }
 
 PsyzModule Psyz_ModuleOpen(const char* name, void* param) {

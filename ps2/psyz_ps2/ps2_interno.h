@@ -132,5 +132,11 @@ unsigned Ps2Iso_Leituras(void); // idas ao pendrive (só cresce)
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];
+// ELF sem compressão que vai ao lado do sotn.elf comprimido (ps2-packer):
+// os segmentos do comprimido não têm os overlays para reler
+#define PS2_ELF_DADOS "sotn_dados.elf"
+// 1 = o ELF em `caminho` é deste build (compara amostras dos .data dos
+// overlays com a memória; só vale antes de abrir qualquer overlay)
+int Ps2_ElfConfere(const char* caminho);
 
 #endif

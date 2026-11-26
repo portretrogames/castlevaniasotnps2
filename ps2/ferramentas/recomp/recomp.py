@@ -813,10 +813,10 @@ def main():
         for n, t, tam, ext in (("LW", "u32", 4, "u32"), ("LH", "s16", 2, "(u32)(s32)"),
                                ("LHU", "u16", 2, "(u32)"), ("LB", "s8", 1, "(u32)(s32)"),
                                ("LBU", "u8", 1, "(u32)")):
-            o.append("static __attribute__((noinline)) u32 RCF_%s%s(u32 a) { return %s*(%s*)%s(a, %d); }" % (
+            o.append("static __attribute__((noinline, unused)) u32 RCF_%s%s(u32 a) { return %s*(%s*)%s(a, %d); }" % (
                 n, suf, "" if n == "LW" else ext + " ", t, q, tam))
         for n, t, tam in (("SW", "u32", 4), ("SH", "u16", 2), ("SB", "u8", 1)):
-            o.append("static __attribute__((noinline)) void RCF_%s%s(u32 a, u32 v) { *(%s*)%s(a, %d) = (%s)v; }" % (
+            o.append("static __attribute__((noinline, unused)) void RCF_%s%s(u32 a, u32 v) { *(%s*)%s(a, %d) = (%s)v; }" % (
                 n, suf, t, q, tam, t))
         for n in ("LW", "LH", "LHU", "LB", "LBU"):
             o.append("#undef RC_%s%s\n#define RC_%s%s(a) RCF_%s%s(a)" % (n, suf, n, suf, n, suf))
@@ -860,7 +860,7 @@ def main():
         # checagem e a resolução em cada uso); a resolução roda até achar o
         # símbolo, como antes
         acessos.append(
-            "static __attribute__((noinline)) u32 S_%s(void) {\n"
+            "static __attribute__((noinline, unused)) u32 S_%s(void) {\n"
             "    static u32 e;\n"
             "    if (!e) e = RC_RESOLVE(RCS_%s, \"%s\", 0x%08Xu);\n"
             "    return e;\n"
@@ -888,7 +888,7 @@ def main():
     o.append("};")
     o.append("#define RC_TABELA_N %d" % len(tabela))
     o.append("")
-    o.append("static __attribute__((noinline)) u32 rc_resolver(const void* s, const char* n, u32 ps1) {")
+    o.append("static __attribute__((noinline, unused)) u32 rc_resolver(const void* s, const char* n, u32 ps1) {")
     o.append("    return s ? RC_END(s) : rc_apelido(n, ps1, rc_tabela, RC_TABELA_N);")
     o.append("}")
     o.append("#define RC_RESOLVE(s, n, ps1) rc_resolver((s), (n), (ps1))")
@@ -911,7 +911,9 @@ def main():
         linhas = list(linhas)
         for k in range(len(linhas) - 1):
             m = re.match(r"^(\w+) = RC_HI\((.*S_.*)\);$", linhas[k])
-            if not m or m.group(2).count("S_") != 1:
+            # uma chamada S_xxx() só na expressão (nomes com "S_" no meio,
+            # como S_g_POS_X, não contam como segunda)
+            if not m or len(re.findall(r"\bS_\w+\(\)", m.group(2))) != 1:
                 continue
             lo = "RC_LO(%s)" % m.group(2)
             if lo in linhas[k + 1]:

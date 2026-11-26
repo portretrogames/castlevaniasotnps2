@@ -52,7 +52,11 @@ def main():
               for a, k in re.findall(r"\{(0x[0-9A-F]+)u, (\w+)\}", m.group(1))]
     tabela.sort(reverse=True)
     ruins = 0
-    for nome, end in re.findall(r'rc_apelido\("(\w+)", (0x[0-9A-F]+)u', texto):
+    # resoluções por apelido: rc_apelido(...) direto ou RC_RESOLVE(RCS_x, ...)
+    # (o recomp.py gera a segunda; as duas passam pela mesma checagem)
+    achados = re.findall(r'rc_apelido\("(\w+)", (0x[0-9A-F]+)u', texto)
+    achados += re.findall(r'RC_RESOLVE\(RCS_\w+, "(\w+)", (0x[0-9A-F]+)u', texto)
+    for nome, end in achados:
         end = int(end, 16)
         if nome in simbs:
             continue  # existe com o nome do PS1

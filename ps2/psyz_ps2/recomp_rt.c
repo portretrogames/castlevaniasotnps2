@@ -37,11 +37,15 @@ u8* rc_traduzir(u32 a, int tam) {
 u8* CutsceneAddrToPcTalvez(u32 psxAddr); // src/pc/cutscene_pc.c (patch PS2)
 
 u32 rc_cena(u32 ps1) {
-    u8* p = CutsceneAddrToPcTalvez(ps1);
+    // CS_PTR soma 0x100000 à palavra do roteiro (0x0000..0xFFFFF)
+    u8* p = ps1 - 0x00100000u < 0x00100000u ? CutsceneAddrToPcTalvez(ps1) : NULL;
     if (!p) {
+        // fora das faixas: endereço que não é da RAM do PS2 (o acesso cai
+        // no rc_traduzir, avisa e lê lixo) em vez de ler o próprio programa
         AVISO("rc: endereço de cena 0x%08X fora das faixas do overlay "
-              "(recomp/cenas.txt?)\n", (unsigned)ps1);
-        return ps1;
+              "(recomp/cenas.txt?) em %p\n",
+              (unsigned)ps1, __builtin_return_address(0));
+        return RC_SEM_SIMBOLO;
     }
     return (u32)(uintptr_t)p;
 }

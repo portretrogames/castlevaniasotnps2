@@ -217,35 +217,74 @@ class Tradutor:
         self.cenas = self.achar_cenas()
 
     def achar_cenas(self):
-        """vram dos addu que montam um endereço de roteiro de cena: palavra
-        do roteiro em nibbles (script_word: >= 2 'sll x, x, 4' + 'or') mais
-        'lui r, 0x10'. É o CS_PTR do C (CutsceneAddrToPc(x + 0x100000)): o
-        valor é endereço do PS1 sem os 4 bits de cima, que no PS2 cairia na
-        RAM do próprio programa. O C gerado traduz com rc_cena()."""
-        achados = set()
+        """vram dos addu que montam um endereço de roteiro de cena: a palavra
+        do roteiro em nibbles (script_word: x = (x << 4) | b, pelo menos 3
+        vezes) mais 'lui r, 0x10'. É o CS_PTR do C (CutsceneAddrToPc(x +
+        0x100000)): o valor é endereço do PS1 sem os 4 bits de cima, que no
+        PS2 cairia na RAM do próprio programa; o C gerado traduz com rc_cena().
+        Só dentro do mesmo bloco (para em rótulo, desvio e chamada) e seguindo
+        quem escreveu por último cada registrador."""
         ins = self.f.ins
+        achados = set()
+
+        def escreve(k):
+            """registrador que a instrução k escreve (None se nenhum)"""
+            _, mn, ops, _ = ins[k]
+            if not ops or mn in DESVIOS or mn in ("sw", "sh", "sb", "swl", "swr",
+                                                  "mtc2", "ctc2", "swc2", "mthi",
+                                                  "mtlo", "nop", "break", "sync"):
+                return None
+            # só registradores com nome ($t0...): os números são da GTE
+            return reg(ops[0]) if re.match(r"^\$[a-z]", ops[0]) else None
+
+        def ultimo_escritor(r, k):
+            """índice da última instrução antes de k (no mesmo bloco) que
+            escreve r; None se o bloco começa antes"""
+            while k > 0:
+                k -= 1
+                rots, mn, _, _ = ins[k]
+                if mn in DESVIOS or (k + 1 < len(ins) and ins[k + 1][0]):
+                    # desvio (o delay slot ainda é do bloco anterior) ou
+                    # rótulo na instrução seguinte: o bloco começou ali
+                    if mn not in DESVIOS and escreve(k) == r:
+                        return k
+                    return None
+                if escreve(k) == r:
+                    return k
+            return None
+
+        def imediato(t):
+            return not t.startswith("%")
+
         for i, (_, mn, ops, vram) in enumerate(ins):
             if mn != "addu" or len(ops) != 3:
                 continue
             a, b = reg(ops[1]), reg(ops[2])
-            lui = outro = None
-            for j in range(i - 1, max(-1, i - 4), -1):
-                _, mj, oj, _ = ins[j]
-                if mj == "lui" and len(oj) == 2 and reg(oj[0]) in (a, b) and \
-                        not oj[1].startswith("%") and num(oj[1]) == 0x10:
-                    lui = reg(oj[0])
-                    break
-            if lui is None:
+            if a == b:
                 continue
-            outro = b if lui == a else a
-            n = 0
-            for j in range(i - 1, max(-1, i - 16), -1):
-                _, mj, oj, _ = ins[j]
-                if mj == "sll" and len(oj) == 3 and reg(oj[0]) == outro and \
-                        reg(oj[1]) == outro and not oj[2].startswith("%") and num(oj[2]) == 4:
-                    n += 1
-            if n >= 2:
-                achados.add(vram)
+            for lui, outro in ((a, b), (b, a)):
+                k = ultimo_escritor(lui, i)
+                if k is None:
+                    continue
+                _, mk, ok, _ = ins[k]
+                if mk != "lui" or len(ok) != 2 or not imediato(ok[1]) or num(ok[1]) != 0x10:
+                    continue
+                # cadeia de quem escreveu 'outro': or / sll x, x, 4 alternados
+                n_sll = n_or = 0
+                k = ultimo_escritor(outro, i)
+                while k is not None:
+                    _, mk, ok, _ = ins[k]
+                    if mk == "or" and len(ok) == 3 and outro in (reg(ok[1]), reg(ok[2])):
+                        n_or += 1
+                    elif mk == "sll" and len(ok) == 3 and reg(ok[1]) == outro and \
+                            imediato(ok[2]) and num(ok[2]) == 4:
+                        n_sll += 1
+                    else:
+                        break
+                    k = ultimo_escritor(outro, k)
+                if n_sll >= 3 and n_or >= 3:
+                    achados.add(vram)
+                    break
         return achados
 
     def R(self, s):

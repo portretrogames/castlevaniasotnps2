@@ -15,7 +15,7 @@ S=../saves_teste
     printf 'FORTE\n1900 -\n'
     for c in $(seq 1 40); do
         printf '40 D\n8 Q\n12 -\n8 Q\n12 -\n10 DX\n20 D\n8 Q\n12 -\n'
-        [ $((c % 4)) = 0 ] && printf '40 E\n8 Q\n12 -\n'
+        if [ $((c % 4)) -eq 0 ]; then printf '40 E\n8 Q\n12 -\n'; fi
     done
 } > ps2/teste/roteiro.txt
 trap 'rm -f ps2/teste/roteiro.txt' EXIT

@@ -102,7 +102,7 @@ void MyPadInit(int mode) { (void)mode; }
 // botões = letras C B E D (cima, baixo, esquerda, direita), S (start),
 // X O T Q (xis, círculo, triângulo, quadrado), "-" = nada. '#' comenta.
 // Ex.: "600 -" espera 10 s; "90 E" anda para a esquerda 1,5 s.
-#define ROTEIRO_MAX 256
+#define ROTEIRO_MAX 1024
 static struct { unsigned quadros; uint16_t botoes; } roteiro[ROTEIRO_MAX];
 static int roteiro_n = -1; // -1 = ainda não lido; 0 = sem roteiro
 // linha "FORTE" no roteiro: Alucard com HP 9999 e força 999 (teste dos chefes:

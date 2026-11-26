@@ -20,6 +20,13 @@ PS2CLIENT_WLE="${PS2CLIENT_WLE:-$HOME/ps2dev/ps2client_wle/bin/ps2client}"
 
 P() { ps2ctl press "$1" >/dev/null; sleep "${2:-0.3}"; }
 
+# ps2tela da pasta da automação (captura aberta em segundo plano, espera um
+# quadro bom; ver AUTOMACAO_PS2/LEIAME.md, "captura preta"), se existir
+ps2tela() {
+    local t="$HOME/PROJETOS/AUTOMACAO_PS2/pc/ps2tela"
+    if [ -x "$t" ]; then "$t" "$@" 9>&-; else command ps2tela "$@" 9>&-; fi
+}
+
 # compila (uma vez) o ps2client oficial com o teste do listen desligado (só
 # para o caminho padrão; com PS2CLIENT_WLE próprio, ele já tem que existir)
 ps2client_wle_preparar() {

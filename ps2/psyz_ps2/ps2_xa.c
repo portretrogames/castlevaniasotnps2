@@ -356,12 +356,14 @@ int Ps2Xa_Thread(void) { return tid; }
 
 void Ps2Xa_Comecar(const char* caminho, long setor_arq, int setor_abs, int filtro,
                    int arq, int canal, int filme) {
+#ifdef PS2_LOG
     static int pedidos;
     if (pedidos < 40) { // no log: qual trecho do disco o jogo pediu
         pedidos++;
         printf("ps2: xa: pedido setor %d (arquivo %ld) filtro %d arq %d canal %d filme %d\n",
                setor_abs, setor_arq, filtro, arq, canal, filme);
     }
+#endif
 #ifdef PS2_SEM_XA
     // diagnóstico (ps2_compilar.sh SEM_XA=1): nenhuma leitura de música/vídeo
     return;

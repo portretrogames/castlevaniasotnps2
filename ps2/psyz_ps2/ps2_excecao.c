@@ -30,11 +30,15 @@ void Ps2Excecao_Texto(char* s, unsigned n) {
 }
 
 static void PosExcecao(void) {
-    ex_thread = GetThreadId();
+    int th = GetThreadId();
+    // a thread acompanha os registradores da primeira exceção (o Tratador só
+    // guarda a primeira); uma segunda, em outra thread, não a troca
+    if (ex_thread < 0)
+        ex_thread = th;
     printf("ps2: EXCECAO excode=%u cause=%08X epc=%08X badvaddr=%08X ra=%08X "
            "sp=%08X thread=%d passo=%s\n",
            (unsigned)((ex_cause >> 2) & 0x1F), (unsigned)ex_cause, (unsigned)ex_epc,
-           (unsigned)ex_bad, (unsigned)ex_ra, (unsigned)ex_sp, GetThreadId(), g_Ps2Passo);
+           (unsigned)ex_bad, (unsigned)ex_ra, (unsigned)ex_sp, th, g_Ps2Passo);
     kit_log_gravar();
     for (;;) {
         SleepThread();

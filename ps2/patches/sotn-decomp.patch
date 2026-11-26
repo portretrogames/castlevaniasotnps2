@@ -747,10 +747,10 @@ index fb0b59c..0c90b3f 100644
 +#endif
 diff --git a/src/pc/ps2_trapacas.c b/src/pc/ps2_trapacas.c
 new file mode 100644
-index 0000000..9893893
+index 0000000..bb2cc52
 --- /dev/null
 +++ b/src/pc/ps2_trapacas.c
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,380 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// Port PS2 (Retrogames): menu de trapaças da edição de teste (ps2_compilar.sh
 +// TRAPACAS=1). SELECT + L3 abre e fecha; cima/baixo escolhe, esquerda/direita
@@ -872,31 +872,40 @@ index 0000000..9893893
 +static u32 s_QuadroTxt; // g_Timer do último texto (1 vez por quadro do jogo)
 +static const char* s_Aviso = "";
 +static int s_Warp = -1; // fase pedida pelo menu (Ps2Trapaca_Fase)
++static int s_WarpPasso; // 1 = pedida, 2 = o jogo saiu de Play_Default (carregando)
++static int s_Soltar;    // fechou: o jogo só volta a ver os botões quando soltar
 +
 +// gancho do func_800F16D0 (5087C.c): -1 = sem ida pelo menu
 +int Ps2Trapaca_Fase(void) { return s_Warp; }
 +
-+// entrada da tabela de portas que chega na fase (a do castelo normal ou a do
-+// invertido: o jogo usa a mesma tabela, com a fase de origem dizendo qual)
++#define N_PORTAS 131 // entradas da D_800A245C no US (5087C.c)
++
++// entrada da tabela de portas que chega na fase. Ordem de preferência:
++// 1) a que leva exatamente a ela, partindo do mesmo castelo (normal ou
++//    invertido: unk6 é a fase de origem); 2) a que leva exatamente a ela;
++// 3) a da fase correspondente do outro castelo (o jogo inverte pela origem:
++//    as fases de chefe invertidas só aparecem assim na tabela).
 +static int AcharPorta(s32 fase) {
-+    s32 normal = fase & ~STAGE_INVERTEDCASTLE_FLAG;
 +    s32 inv = fase & STAGE_INVERTEDCASTLE_FLAG;
-+    s32 i, outra = -1;
++    s32 i, nota, melhor = -1, melhor_nota = 0;
 +    RoomTeleport* t;
 +
-+    for (i = 0; i < 131; i++) {
++    for (i = 0; i < N_PORTAS; i++) {
 +        t = ROOM_TELEPORT(i);
-+        if ((t->stageId & ~STAGE_INVERTEDCASTLE_FLAG) != normal) {
++        if (t->stageId == fase) {
++            nota = (t->unk6 & STAGE_INVERTEDCASTLE_FLAG) == inv ? 3 : 2;
++        } else if ((t->stageId ^ STAGE_INVERTEDCASTLE_FLAG) == fase &&
++                   (t->unk6 & STAGE_INVERTEDCASTLE_FLAG) == inv) {
++            nota = 1;
++        } else {
 +            continue;
 +        }
-+        if ((t->unk6 & STAGE_INVERTEDCASTLE_FLAG) == inv) {
-+            return i;
-+        }
-+        if (outra < 0) {
-+            outra = i;
++        if (nota > melhor_nota) {
++            melhor_nota = nota;
++            melhor = i;
 +        }
 +    }
-+    return outra;
++    return melhor;
 +}
 +
 +static int PodeIr(void) {
@@ -915,12 +924,13 @@ index 0000000..9893893
 +        return;
 +    }
 +    s_Warp = fase;
++    s_WarpPasso = 1;
 +    D_8006C374 = porta;
 +    D_8003C730 = 0;
 +    HideMap();
 +    g_GameStep = Play_PrepareNextStage;
 +    s_Aberto = 0;
-+    g_Ps2PadBloqueado = 0;
++    s_Soltar = 1;
 +}
 +
 +static void SubirNivel(s32 n) {
@@ -999,7 +1009,7 @@ index 0000000..9893893
 +        IrPara(s_Fases[s_FaseSel].fase);
 +        break;
 +    case L_FECHAR:
-+        s_Aberto = 0;
++        s_Aberto = 0; // s_Soltar: Trapacas_OnFrame
 +        break;
 +    }
 +}
@@ -1026,13 +1036,13 @@ index 0000000..9893893
 +        FntPrint("\n");
 +    }
 +    if (s_Linha == L_CHEFE) {
-+        FntPrint("  (%s) ESQ/DIR\n", s_Chefes[s_Chefe].nome);
++        FntPrint("  (%s)\n", s_Chefes[s_Chefe].nome);
 +    } else if (s_Linha == L_FASE) {
-+        FntPrint("  (%s) ESQ/DIR\n", s_Fases[s_FaseSel].nome);
++        FntPrint("  (%s)\n", s_Fases[s_FaseSel].nome);
 +    } else {
 +        FntPrint("\n");
 +    }
-+    FntPrint("X: FAZ  TRIANGULO: SAI\n%s\n", s_Aviso);
++    FntPrint("X FAZ  ESQ/DIR TROCA  TRI SAI\n%s\n", s_Aviso);
 +    // o DRA do US não chama FntFlush no laço (só as versões antes da JP 1.0):
 +    // o texto vai para a tela aqui
 +    FntFlush(-1);
@@ -1045,15 +1055,26 @@ index 0000000..9893893
 +    s32 n;
 +    s_Antes = b;
 +
-+    // ida pelo menu: o gancho vale até a fase nova estar rodando
-+    if (s_Warp >= 0 && g_GameState == Game_Play &&
-+        g_GameEngineStep == Engine_Normal && g_StageId == s_Warp) {
-+        s_Warp = -1;
++    // ida pelo menu: o gancho vale do pedido até a fase nova estar rodando
++    // (o jogo sai de Play_Default para carregar e volta a ele; o
++    // func_800F16D0 é lido no caminho e de novo no Engine_Init). Se o jogo
++    // sair do modo de jogo (morte, título), o gancho cai: nunca fica preso
++    // desviando as portas normais.
++    if (s_Warp >= 0) {
++        if (g_GameState != Game_Play) {
++            s_Warp = -1;
++        } else if (s_WarpPasso == 1 && g_GameStep != Play_Default) {
++            s_WarpPasso = 2;
++        } else if (s_WarpPasso == 2 && g_GameStep == Play_Default &&
++                   g_GameEngineStep == Engine_Normal) {
++            s_Warp = -1;
++        }
 +    }
 +    if ((b & (B_SELECT | B_L3)) == (B_SELECT | B_L3) &&
 +        (novo & (B_SELECT | B_L3))) {
 +        if (s_Aberto) {
 +            s_Aberto = 0;
++            s_Soltar = 1;
 +        } else if (g_GameState == Game_Play &&
 +                   g_GameEngineStep == Engine_Normal) {
 +            s_Aberto = 1;
@@ -1065,8 +1086,13 @@ index 0000000..9893893
 +                     g_GameEngineStep != Engine_Normal)) {
 +        s_Aberto = 0; // o jogo saiu do modo normal (morte, menu, carga)
 +    }
-+    g_Ps2PadBloqueado = s_Aberto;
 +    if (!s_Aberto) {
++        // o botão que fechou o menu não pode virar pulo/ataque no jogo
++        if (s_Soltar && !(b & (B_TRIANGULO | B_X | B_CIRCULO | B_SELECT |
++                               B_L3))) {
++            s_Soltar = 0;
++        }
++        g_Ps2PadBloqueado = s_Soltar;
 +        return;
 +    }
 +    // aberto: o jogo segue rodando, o Alucard não leva dano
@@ -1096,7 +1122,10 @@ index 0000000..9893893
 +        PlaySfx(SFX_UI_CONFIRM);
 +        Executar();
 +    }
-+    g_Ps2PadBloqueado = s_Aberto;
++    if (!s_Aberto) {
++        s_Soltar = 1;
++    }
++    g_Ps2PadBloqueado = s_Aberto || s_Soltar;
 +    if (s_Aberto) {
 +        Desenhar();
 +    }

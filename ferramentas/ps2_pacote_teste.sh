@@ -34,11 +34,17 @@ LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0 SUJAR_RAM=0
        CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 ESTAGIO= SAVE= TRAPACAS=1)
 for log in 0 1; do
     if ! "${LIMPO[@]}" LOG=$log bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/b$log.log" 2>&1; then
-        grep -E " error|ERRO|FAILED" "$TMPD/b$log.log" | head -20
+        grep -E " error|ERRO|FAILED" "$TMPD/b$log.log" | head -20 || true
+        tail -20 "$TMPD/b$log.log"
+        echo "ERRO: build da edição de teste (LOG=$log) falhou"
         exit 1
     fi
 done
 
+# monta numa pasta nova ao lado e só troca no fim: uma falha no meio (save
+# faltando, compressão) não apaga o pacote anterior
+FINAL="$PACOTE"
+PACOTE="$FINAL.novo"
 rm -rf "$PACOTE"
 mkdir -p "$PACOTE"
 bash "$AQUI/ferramentas/ps2_comprimir.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
@@ -57,6 +63,7 @@ versao_de() {
         sed 's/^SOTN-PS2 //' | sort -u | head -1
 }
 VERSAO=$(versao_de "$PACOTE/sotn_dados.elf")
+[ -n "$VERSAO" ] || { echo "ERRO: sotn_dados.elf sem versão"; exit 1; }
 [ "$VERSAO" = "$(versao_de "$PACOTE/sotn_log.elf")" ] ||
     { echo "ERRO: sotn.elf e sotn_log.elf de versões diferentes"; exit 1; }
 TITULO="Castlevania SOTN ${VERSAO%% *}"
@@ -105,5 +112,9 @@ SE ALGO DER ERRADO
   Rode o sotn_log.elf: ele grava sotn_log_<versao>.txt e
   sotn_vigia_<versao>.txt nesta pasta. Traga o pendrive.
 FIM
+rm -rf "$FINAL.velho"
+[ -d "$FINAL" ] && mv "$FINAL" "$FINAL.velho"
+mv "$PACOTE" "$FINAL"
+rm -rf "$FINAL.velho"
 echo "edição de teste: $VERSAO"
-ls -la "$PACOTE"
+ls -la "$FINAL"

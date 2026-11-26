@@ -37,6 +37,14 @@ if [ "$COMPILAR" = 1 ]; then
         { grep -E " error|ERRO|FAILED" "$TMPD/log.log" | head -20; tail -20 "$TMPD/log.log"; exit 1; }
 fi
 
+# o ps2_pacote_teste.sh compila no mesmo lugar: com --sem-compilar, um ELF da
+# edição de teste (menu de trapaças, cartão SOTNTST) não pode virar o pacote
+for e in "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
+    if LC_ALL=C grep -q -a "== TRAPACAS ==" "$e"; then
+        echo "ERRO: $(basename "$e") é da edição de teste (TRAPACAS): rode sem --sem-compilar"
+        exit 1
+    fi
+done
 mkdir -p "$PACOTE"
 # sotn.elf vai comprimido (boot mais rápido do pendrive) e, ao lado, o mesmo
 # ELF sem compressão como sotn_dados.elf, de onde o jogo relê o .data dos

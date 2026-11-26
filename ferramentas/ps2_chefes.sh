@@ -8,7 +8,16 @@
 cd "/home/guilherme/PROJETOS/Castlevania SOTN port ps2/Codigo"
 L="../ELF OU ISO TESTE/resultados_logs/pcsx2"
 S=../saves_teste
-printf 'FORTE\n1900 -\n60 E\n5000 -\n' > ps2/teste/roteiro.txt
+# roteiro: HP 9999 e força 999; espera a fase (~32 s), depois avança para a
+# direita (a entrada das arenas é à esquerda) atacando (□) e pulando (X), e
+# recua de vez em quando (chefes que passam por cima)
+{
+    printf 'FORTE\n1900 -\n'
+    for c in $(seq 1 40); do
+        printf '40 D\n8 Q\n12 -\n8 Q\n12 -\n10 DX\n20 D\n8 Q\n12 -\n'
+        [ $((c % 4)) = 0 ] && printf '40 E\n8 Q\n12 -\n'
+    done
+} > ps2/teste/roteiro.txt
 trap 'rm -f ps2/teste/roteiro.txt' EXIT
 for par in "$@"; do
   e=${par%%:*}; s=${par#*:}

@@ -503,6 +503,31 @@ index 1fef023..81df4eb 100644
          prim->r0 = prim->r1 = prim->r2 = prim->r3 =
              primData[0] * self->ext.playerOutline.brightness / 256;
          prim->g0 = prim->g1 = prim->g2 = prim->g3 =
+diff --git a/src/pc/cutscene_pc.c b/src/pc/cutscene_pc.c
+index 1bafe21..fbf1d71 100644
+--- a/src/pc/cutscene_pc.c
++++ b/src/pc/cutscene_pc.c
+@@ -31,6 +31,20 @@ void CutscenePcAlloc(const CutsceneSymbolRange* symbols, int count) {
+     }
+ }
+ 
++#ifdef __PS2__
++// port PS2 (recomp_rt.c, rc_cena): o mesmo, sem erro quando não acha (NULL)
++u8* CutsceneAddrToPcTalvez(u32 psxAddr) {
++    u32 addr = NORMALIZE_PSX_ADDR(psxAddr);
++    for (int i = 0; i < _symbolCount; i++) {
++        u32 base = NORMALIZE_PSX_ADDR(_symbols[i].psxAddr);
++        if (addr >= base && addr < base + _symbols[i].size) {
++            return (u8*)_symbols[i].pcAddr + (addr - base);
++        }
++    }
++    return NULL;
++}
++#endif
++
+ u8* CutsceneAddrToPc(u32 psxAddr) {
+     u32 addr = NORMALIZE_PSX_ADDR(psxAddr);
+     for (int i = 0; i < _symbolCount; i++) {
 diff --git a/src/pc/io.c b/src/pc/io.c
 index 923b522..6d5040c 100644
 --- a/src/pc/io.c
@@ -577,10 +602,10 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..8fecd55 100644
+index 582b132..878034f 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
-@@ -20,6 +20,10 @@ static const struct SpawnPoint s_SpawnPoints[] = {
+@@ -20,6 +20,20 @@ static const struct SpawnPoint s_SpawnPoints[] = {
      {STAGE_NO4, 5, 176, 396, "caverns-soul"},
      {STAGE_RNO0, 0, 64, 132, "reverse-marble-soul"},
      {STAGE_RNO4, 5, 208, 132, "reverse-caverns-soul"},
@@ -588,10 +613,20 @@ index 582b132..8fecd55 100644
 +    // entrada; andando para a esquerda entra nela (nascer dentro dela conta
 +    // como "acabou de carregar" e o caixão não arma)
 +    {STAGE_NP3, 4, 48, 400, "np3-save"},
++    // port PS2 (teste dos chefes, ferramentas/ps2_chefes.sh): dentro da
++    // arena (sala 0 das fases de chefe; as outras são as portas de 1x1), do
++    // lado da porta de entrada, no meio da altura (o Alucard cai até o chão)
++    {STAGE_BO0, 0, 48, 128, "bo0-arena"},
++    {STAGE_BO2, 0, 48, 128, "bo2-arena"},
++    {STAGE_BO4, 0, 48, 128, "bo4-arena"},
++    {STAGE_BO7, 0, 48, 128, "bo7-arena"},
++    {STAGE_RBO1, 0, 48, 128, "rbo1-arena"},
++    {STAGE_RBO2, 0, 48, 128, "rbo2-arena"},
++    {STAGE_RBO8, 0, 48, 384, "rbo8-arena"},
  };
  
  enum SpawnPointStep {
-@@ -33,6 +37,80 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +47,80 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -672,7 +707,7 @@ index 582b132..8fecd55 100644
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +141,9 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +151,9 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  

@@ -214,6 +214,39 @@ class Tradutor:
         self.f = func
         self.gte = False
         self.palavra = None
+        self.cenas = self.achar_cenas()
+
+    def achar_cenas(self):
+        """vram dos addu que montam um endereço de roteiro de cena: palavra
+        do roteiro em nibbles (script_word: >= 2 'sll x, x, 4' + 'or') mais
+        'lui r, 0x10'. É o CS_PTR do C (CutsceneAddrToPc(x + 0x100000)): o
+        valor é endereço do PS1 sem os 4 bits de cima, que no PS2 cairia na
+        RAM do próprio programa. O C gerado traduz com rc_cena()."""
+        achados = set()
+        ins = self.f.ins
+        for i, (_, mn, ops, vram) in enumerate(ins):
+            if mn != "addu" or len(ops) != 3:
+                continue
+            a, b = reg(ops[1]), reg(ops[2])
+            lui = outro = None
+            for j in range(i - 1, max(-1, i - 4), -1):
+                _, mj, oj, _ = ins[j]
+                if mj == "lui" and len(oj) == 2 and reg(oj[0]) in (a, b) and \
+                        not oj[1].startswith("%") and num(oj[1]) == 0x10:
+                    lui = reg(oj[0])
+                    break
+            if lui is None:
+                continue
+            outro = b if lui == a else a
+            n = 0
+            for j in range(i - 1, max(-1, i - 16), -1):
+                _, mj, oj, _ = ins[j]
+                if mj == "sll" and len(oj) == 3 and reg(oj[0]) == outro and \
+                        reg(oj[1]) == outro and not oj[2].startswith("%") and num(oj[2]) == 4:
+                    n += 1
+            if n >= 2:
+                achados.add(vram)
+        return achados
 
     def R(self, s):
         r = reg(s)
@@ -314,6 +347,8 @@ class Tradutor:
             if d is None:
                 return []
             a, b = self.R(ops[1]), self.R(ops[2])
+            if mn == "addu" and self.vram in self.cenas:
+                return ["%s = rc_cena(%s + %s);" % (d, a, b)]
             e = {"addu": "%s + %s", "add": "%s + %s", "subu": "%s - %s", "sub": "%s - %s",
                  "and": "%s & %s", "or": "%s | %s", "xor": "%s ^ %s", "nor": "~(%s | %s)",
                  "slt": "(u32)((s32)%s < (s32)%s)", "sltu": "(u32)(%s < %s)",
@@ -460,6 +495,7 @@ class Tradutor:
                 if mn_d in DESVIOS:
                     raise Erro("%s: desvio no delay slot" % f.nome)
                 self.palavra = f.palavras.get(ins[i + 1][3])
+                self.vram = ins[i + 1][3]
                 atraso = self.simples(mn_d, ops_d)
                 self.vram = vram
                 bloco = self.desvio(mn, ops, atraso)
@@ -654,10 +690,12 @@ def main():
 
     corpos = []
     gte = False
+    ncenas = 0
     for f in funcoes:
         t = Tradutor(simb, f)
         linhas = t.traduzir()
         gte |= t.gte
+        ncenas += len(t.cenas)
         corpos.append((f, linhas))
 
     # --- C gerado ---
@@ -909,9 +947,10 @@ def main():
                 continue
             if re.search(r"^\s*static\b[^;(=]*\b%s\b" % re.escape(n), t, re.M):
                 estaticos.append("%s (%s)" % (n, os.path.relpath(c, raiz)))
-    print("%s: %d funções, %d instruções, %d símbolos, %d nativas%s" % (
+    print("%s: %d funções, %d instruções, %d símbolos, %d nativas%s%s" % (
         nome, len(funcoes), sum(len(f.ins) for f in funcoes), len(simb.usados),
-        len(simb.nativas), ", GTE" if gte else ""))
+        len(simb.nativas), ", GTE" if gte else "",
+        ", %d endereços de cena" % ncenas if ncenas else ""))
     if estaticos:
         print("AVISO: static em C usado pelo assembly: " + ", ".join(estaticos))
 

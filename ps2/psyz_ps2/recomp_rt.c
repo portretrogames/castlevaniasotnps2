@@ -28,8 +28,22 @@ u8* rc_traduzir(u32 a, int tam) {
     if (a - SCRATCH_PS1 < SCRATCH_TAM && a - SCRATCH_PS1 + tam <= SCRATCH_TAM) {
         return g_Scratchpad + (a - SCRATCH_PS1);
     }
-    AVISO("rc: acesso a endereço inválido 0x%08X (%d bytes)\n", (unsigned)a, tam);
+    // quem acessou (endereço no ELF: addr2line -f -e sotn.elf <endereço>)
+    AVISO("rc: acesso a endereço inválido 0x%08X (%d bytes) em %p\n",
+          (unsigned)a, tam, __builtin_return_address(0));
     return (u8*)lixo;
+}
+
+u8* CutsceneAddrToPcTalvez(u32 psxAddr); // src/pc/cutscene_pc.c (patch PS2)
+
+u32 rc_cena(u32 ps1) {
+    u8* p = CutsceneAddrToPcTalvez(ps1);
+    if (!p) {
+        AVISO("rc: endereço de cena 0x%08X fora das faixas do overlay "
+              "(recomp/cenas.txt?)\n", (unsigned)ps1);
+        return ps1;
+    }
+    return (u32)(uintptr_t)p;
 }
 
 typedef u32 (*Nativa8)(u32, u32, u32, u32, u32, u32, u32, u32);

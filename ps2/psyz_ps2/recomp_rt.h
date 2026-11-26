@@ -55,6 +55,9 @@ typedef void (*RcFunc)(void);
 #define RC_SEM_SIMBOLO 0xDEAD0000u
 
 u8* rc_traduzir(u32 a, int tam);  // endereço do PS1 (scratchpad) -> do PS2
+// endereço de roteiro de cena montado pelo código (CS_PTR do C, recomp.py
+// achar_cenas) -> ponteiro do PS2 pelas faixas do overlay (CutsceneAddrToPc)
+u32 rc_cena(u32 ps1);
 u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp);
 u32 rc_nativa_ind(u32 f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp,
                   const char* func, u32 ps1); // jalr

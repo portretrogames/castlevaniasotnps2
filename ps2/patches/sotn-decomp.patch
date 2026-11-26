@@ -933,17 +933,18 @@ index c97583f..4e437eb 100644
                  self->animCurFrame = 1;
                  SetSubStep(2);
 diff --git a/src/st/sel/credits.c b/src/st/sel/credits.c
-index e87c7fe..bca2dfb 100644
+index e87c7fe..4793333 100644
 --- a/src/st/sel/credits.c
 +++ b/src/st/sel/credits.c
-@@ -115,6 +115,37 @@ u16* func_801B78BC(char ch) {
-             ++jCh;
+@@ -116,7 +116,37 @@ u16* func_801B78BC(char ch) {
          }
      }
-+#elif defined(__PS2__)
+ #else
+-    jCh = 'A';
 +    // Mesmos códigos do original, em número: no PS1 os literais acima são
 +    // Shift-JIS de dois bytes; num fonte UTF-8 eles não dão esses valores (o
-+    // 'A' provisório não existe na fonte kanji e virava ★ nos créditos).
++    // 'A' provisório que havia aqui não existe na fonte kanji e virava ★ nos
++    // créditos).
 +    if (ch >= 'a') {
 +        jCh = 0x8281 + (ch - 'a'); // ａ
 +    } else if (ch >= 'A') {
@@ -971,9 +972,9 @@ index e87c7fe..bca2dfb 100644
 +    } else {
 +        jCh = 0x8260 + (ch - 'A'); // como o original (dígitos etc.)
 +    }
- #else
-     jCh = 'A';
  #endif
+ 
+     return g_api.func_80106A28(jCh, 0);
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
 index be118a1..31fa406 100644
 --- a/src/st/sel/stream.c

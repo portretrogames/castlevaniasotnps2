@@ -69,49 +69,90 @@ static uint32_t Le32(const unsigned char* p) {
     return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// Lê [end, end+tam) do ELF em dst (0 = leu tudo): acha o segmento PT_LOAD que
-// contém o endereço e converte para posição no arquivo (p_offset + endereço -
-// p_vaddr).
-static int LerDoElf(const char* caminho, uint32_t end, void* dst, uint32_t tam) {
-    unsigned char cab[52], ph[32];
-    int ok = -1;
-    FILE* f = fopen(caminho, "rb");
-    if (!f) {
-        return -1;
+// Soma de conferência (FNV-1a por palavra + bytes do fim) de um .data.
+static uint32_t Soma(const unsigned char* p, uint32_t tam) {
+    uint32_t h = 2166136261u;
+    uint32_t i = 0;
+    for (; i + 4 <= tam; i += 4) {
+        h = (h ^ Le32(p + i)) * 16777619u;
     }
-    if (fread(cab, 1, sizeof(cab), f) == sizeof(cab) && !memcmp(cab, "\177ELF", 4)) {
-        uint32_t phoff = Le32(cab + 0x1C);
-        unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
-        unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
-        for (unsigned i = 0; i < phnum; i++) {
-            if (fseek(f, (long)(phoff + i * phent), SEEK_SET) != 0 ||
-                fread(ph, 1, sizeof(ph), f) != sizeof(ph)) {
-                break;
-            }
-            uint32_t tipo = Le32(ph), off = Le32(ph + 4), vaddr = Le32(ph + 8);
-            uint32_t filesz = Le32(ph + 16);
-            if (tipo != 1 || end < vaddr || end + tam > vaddr + filesz) {
-                continue; // não é PT_LOAD ou não contém a faixa inteira
-            }
-            if (fseek(f, (long)(off + (end - vaddr)), SEEK_SET) == 0 &&
-                fread(dst, 1, tam, f) == tam) {
-                ok = 0;
-            }
-            break;
-        }
+    for (; i < tam; i++) {
+        h = (h ^ p[i]) * 16777619u;
     }
-    fclose(f);
-    return ok;
+    return h;
 }
 
-// Lê num buffer à parte e só copia se leu tudo: falha não deixa meio .data.
-static int RelerDoElf(char* ini, uint32_t tam) {
+// Soma do .data de cada overlay como está no ELF (calculada no boot, antes de
+// qualquer overlay rodar): a releitura só copia o que bater com ela.
+static uint32_t* assinaturas;
+
+void Ps2Modulos_Assinar(void) {
+    if (assinaturas || g_Ps2ModulosQtd <= 0) {
+        return;
+    }
+    assinaturas = malloc(g_Ps2ModulosQtd * sizeof(*assinaturas));
+    if (!assinaturas) {
+        ERRORF("sem memória para as somas dos overlays: releitura sem conferência");
+        return;
+    }
+    for (int i = 0; i < g_Ps2ModulosQtd; i++) {
+        const Ps2Modulo* m = &g_Ps2Modulos[i];
+        assinaturas[i] = Soma((const unsigned char*)m->dados_ini,
+                              Tamanho(m->dados_ini, m->dados_fim));
+    }
+}
+
+// Abre o ELF e confere o cabeçalho; NULL se não abriu ou não é ELF.
+static FILE* AbrirElf(const char* caminho) {
+    unsigned char cab[4];
+    FILE* f = fopen(caminho, "rb");
+    if (f && (fread(cab, 1, sizeof(cab), f) != sizeof(cab) || memcmp(cab, "\177ELF", 4))) {
+        fclose(f);
+        f = NULL;
+    }
+    return f;
+}
+
+// Lê [end, end+tam) do ELF já aberto em dst (0 = leu tudo): acha o segmento
+// PT_LOAD que contém a faixa e converte para posição no arquivo (p_offset +
+// endereço - p_vaddr).
+static int LerDoElf(FILE* f, uint32_t end, void* dst, uint32_t tam) {
+    unsigned char cab[52], ph[32];
+    if (fseek(f, 0, SEEK_SET) != 0 || fread(cab, 1, sizeof(cab), f) != sizeof(cab)) {
+        return -1;
+    }
+    uint32_t phoff = Le32(cab + 0x1C);
+    unsigned phent = cab[0x2A] | (cab[0x2B] << 8);
+    unsigned phnum = cab[0x2C] | (cab[0x2D] << 8);
+    for (unsigned i = 0; i < phnum; i++) {
+        if (fseek(f, (long)(phoff + i * phent), SEEK_SET) != 0 ||
+            fread(ph, 1, sizeof(ph), f) != sizeof(ph)) {
+            return -1;
+        }
+        uint32_t tipo = Le32(ph), off = Le32(ph + 4), vaddr = Le32(ph + 8);
+        uint32_t filesz = Le32(ph + 16);
+        if (tipo != 1 || end < vaddr || end - vaddr > filesz || tam > filesz - (end - vaddr)) {
+            continue; // não é PT_LOAD ou não contém a faixa inteira
+        }
+        if (fseek(f, (long)(off + (end - vaddr)), SEEK_SET) == 0 &&
+            fread(dst, 1, tam, f) == tam) {
+            return 0;
+        }
+        return -1;
+    }
+    return -1;
+}
+
+// Relê o .data do overlay i do ELF num buffer à parte e só copia se leu tudo
+// e a soma bate com a do boot: falha não deixa meio .data nem dado de outro
+// build.
+static int RelerDoElf(int i, char* ini, uint32_t tam) {
     uint32_t end = (uint32_t)(uintptr_t)ini;
     if (tam == 0) {
         return 0;
     }
     if (!g_Ps2CaminhoElf[0]) {
-        ERRORF("caminho do ELF desconhecido: não dá para reler o overlay");
+        ERRORF("nenhum ELF com os overlays (ver o boot): não dá para reler");
         return -1;
     }
     unsigned char* tmp = malloc(tam);
@@ -119,32 +160,40 @@ static int RelerDoElf(char* ini, uint32_t tam) {
         ERRORF("sem memória para reler %u bytes do overlay", (unsigned)tam);
         return -1;
     }
-    int ok = LerDoElf(g_Ps2CaminhoElf, end, tmp, tam);
+    int ok = -1;
+    FILE* f = AbrirElf(g_Ps2CaminhoElf);
+    if (!f) {
+        ERRORF("não abriu o ELF '%s' para reler o overlay", g_Ps2CaminhoElf);
+    } else {
+        ok = LerDoElf(f, end, tmp, tam);
+        fclose(f);
+        if (ok != 0) {
+            ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
+        } else if (assinaturas && Soma(tmp, tam) != assinaturas[i]) {
+            ERRORF("o .data relido de '%s' não bate com o do boot (ELF de outro "
+                   "build?): não copiado", g_Ps2CaminhoElf);
+            ok = -1;
+        }
+    }
     if (ok == 0) {
         memcpy(ini, tmp, tam);
     }
     free(tmp);
-    if (ok != 0) {
-        ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
-    }
     return ok;
 }
 
-// O ELF em `caminho` é deste build? Só vale antes de abrir qualquer overlay
-// (os .data na memória ainda são os do arquivo): compara 64 bytes do começo,
-// do meio e do fim do .data de cada overlay com o que está na memória. Um
-// sotn_dados.elf de outro build muda endereços e conteúdo, e falha aqui.
 // -1 = diferente ou não leu; 0 = .data pequeno demais (não conta); n = amostras
-static int ConfereModulo(const char* caminho, const Ps2Modulo* m) {
+static int ConfereModulo(FILE* f, const Ps2Modulo* m) {
     unsigned char buf[64];
     uint32_t ini = (uint32_t)(uintptr_t)m->dados_ini;
     uint32_t tam = Tamanho(m->dados_ini, m->dados_fim);
     if (tam < sizeof(buf)) {
         return 0;
     }
-    uint32_t pos[3] = {0, (tam / 2) & ~3u, tam - sizeof(buf)};
+    // começo, meio e fim, sempre dentro do .data
+    uint32_t pos[3] = {0, ((tam - sizeof(buf)) / 2) & ~3u, tam - sizeof(buf)};
     for (int k = 0; k < 3; k++) {
-        if (LerDoElf(caminho, ini + pos[k], buf, sizeof(buf)) != 0 ||
+        if (LerDoElf(f, ini + pos[k], buf, sizeof(buf)) != 0 ||
             memcmp(buf, (const char*)m->dados_ini + pos[k], sizeof(buf)) != 0) {
             return -1;
         }
@@ -152,25 +201,30 @@ static int ConfereModulo(const char* caminho, const Ps2Modulo* m) {
     return 3;
 }
 
+// O ELF em `caminho` é deste build? Escolha rápida do arquivo no boot (antes
+// de abrir qualquer overlay, quando os .data na memória ainda são os do
+// arquivo): amostras do .data de ~8 overlays espalhados e do último. A
+// garantia de verdade é a soma conferida em cada releitura (RelerDoElf).
 int Ps2_ElfConfere(const char* caminho) {
-    int amostras = 0, n;
-    // ~8 overlays espalhados pela lista, mais o último (cada leitura abre o
-    // arquivo: no pendrive, centenas de aberturas atrasariam o boot)
+    FILE* f = AbrirElf(caminho);
+    if (!f) {
+        return 0;
+    }
+    int amostras = 0, n = 0;
     int qtd = g_Ps2ModulosQtd;
     int passo = qtd > 8 ? qtd / 8 : 1;
-    for (int i = 0; i < qtd; i += passo) {
-        if ((n = ConfereModulo(caminho, &g_Ps2Modulos[i])) < 0) {
-            return 0;
+    for (int i = 0; i < qtd && n >= 0; i += passo) {
+        if ((n = ConfereModulo(f, &g_Ps2Modulos[i])) > 0) {
+            amostras += n;
         }
-        amostras += n;
     }
-    if (qtd > 0 && (qtd - 1) % passo != 0) {
-        if ((n = ConfereModulo(caminho, &g_Ps2Modulos[qtd - 1])) < 0) {
-            return 0;
+    if (n >= 0 && qtd > 0 && (qtd - 1) % passo != 0) {
+        if ((n = ConfereModulo(f, &g_Ps2Modulos[qtd - 1])) > 0) {
+            amostras += n;
         }
-        amostras += n;
     }
-    return amostras > 0;
+    fclose(f);
+    return n >= 0 && amostras > 0;
 }
 
 PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
@@ -204,7 +258,7 @@ PsyzModule Psyz_ModuleOpen(const char* name, void* param) {
         uint32_t dados = Tamanho(m->dados_ini, m->dados_fim);
         uint32_t bss = Tamanho(m->bss_ini, m->bss_fim);
         if (ja_aberto && ja_aberto[i]) {
-            if (RelerDoElf(m->dados_ini, dados) != 0) {
+            if (RelerDoElf(i, m->dados_ini, dados) != 0) {
                 ERRORF("overlay '%s' reaberto SEM reiniciar o .data (ficam os "
                        "valores da visita anterior)", m->nome);
             }

@@ -222,20 +222,20 @@ int main(int argc, char* argv[]) {
         const char* barra = strrchr(elf, '/');
         guardar = barra ? barra + 1 : elf;
     }
-    // ELF comprimido (ps2-packer): os segmentos dele são o stub e os dados
-    // comprimidos, não os overlays. O pacote leva ao lado o ELF sem
-    // compressão (sotn_dados.elf), só para reler os .data dos overlays.
-    if (mudou) {
-        FILE* d = fopen(PS2_ELF_DADOS, "rb");
-        if (d) {
-            fclose(d);
-            // de outro build, reler dele estragaria os overlays: confere
-            if (Ps2_ElfConfere(PS2_ELF_DADOS)) {
-                guardar = PS2_ELF_DADOS;
-                printf("ps2: overlays relidos de %s\n", PS2_ELF_DADOS);
-            } else {
-                printf("ps2: %s é de outro build, ignorado\n", PS2_ELF_DADOS);
-            }
+    // Soma do .data de cada overlay, antes de qualquer um rodar: a releitura
+    // só copia o que bater com ela.
+    Ps2Modulos_Assinar();
+    // O próprio ELF tem os overlays? O comprimido (ps2-packer) não: os
+    // segmentos dele são o stub e os dados comprimidos. O pacote leva ao lado
+    // o ELF sem compressão (sotn_dados.elf), só para reler os .data.
+    if (!Ps2_ElfConfere(guardar)) {
+        if (mudou && Ps2_ElfConfere(PS2_ELF_DADOS)) {
+            guardar = PS2_ELF_DADOS;
+            printf("ps2: overlays relidos de %s\n", PS2_ELF_DADOS);
+        } else {
+            printf("ps2: AVISO: nem o ELF nem um %s deste build têm os overlays: "
+                   "reabrir uma fase não reinicia o .data dela\n", PS2_ELF_DADOS);
+            guardar = "";
         }
     }
     if (strlen(guardar) >= sizeof(g_Ps2CaminhoElf)) {

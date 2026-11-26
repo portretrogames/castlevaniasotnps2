@@ -138,5 +138,8 @@ extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];
 // 1 = o ELF em `caminho` é deste build (compara amostras dos .data dos
 // overlays com a memória; só vale antes de abrir qualquer overlay)
 int Ps2_ElfConfere(const char* caminho);
+// soma do .data de cada overlay, conferida em cada releitura (chamar no boot,
+// antes de abrir qualquer overlay)
+void Ps2Modulos_Assinar(void);
 
 #endif

@@ -38,8 +38,10 @@
 #define TESTE "SOTN_TESTE.MCR"
 // nome do cartão de teste (o estagio.txt dos builds de teste pode trocar, para
 // vários saves ficarem na pasta; ps2_main.c)
-static const char* nome_teste = TESTE;
-void Ps2Cartao_NomeTeste(const char* nome) { nome_teste = nome; }
+static char nome_teste[64] = TESTE;
+void Ps2Cartao_NomeTeste(const char* nome) {
+    snprintf(nome_teste, sizeof(nome_teste), "%s", nome && nome[0] ? nome : TESTE);
+}
 #define QUIETO_QUADROS 60u   // ~1 s sem o jogo gravar
 #define TENTATIVAS 3         // seguidas; depois espera PAUSA_QUADROS
 #define PAUSA_QUADROS 1800u  // ~30 s

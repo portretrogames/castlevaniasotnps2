@@ -681,7 +681,7 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..a780bac 100644
+index 582b132..b32bf02 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
 @@ -20,6 +20,20 @@ static const struct SpawnPoint s_SpawnPoints[] = {
@@ -705,7 +705,7 @@ index 582b132..a780bac 100644
  };
  
  enum SpawnPointStep {
-@@ -33,6 +47,103 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +47,105 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -782,6 +782,7 @@ index 582b132..a780bac 100644
 +           (int)g_GameStep);
 +}
 +
++#ifdef PS2_AUTO_START
 +// Modo deus (só teste: linha "DEUS" no roteiro.txt, ps2_resto.c). O mesmo
 +// temporizador das poções de invencibilidade: com ele ligado o DRA pula o
 +// tratamento de dano (sem recuo, agarrão nem petrificação; 692E8.c). O HP
@@ -804,18 +805,21 @@ index 582b132..a780bac 100644
 +        g_Status.hp = g_Status.hpMax;
 +    }
 +}
++#endif // PS2_AUTO_START
 +#endif
 +
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +174,10 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +176,12 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  
 +#ifdef __PS2__
 +    SaveDeTeste_OnFrame();
++#ifdef PS2_AUTO_START
 +    Deus_OnFrame();
++#endif
 +#endif
      if (s_Step == SpawnPoint_ClearLoadState) {
          if (g_GameEngineStep == Engine_Normal) {

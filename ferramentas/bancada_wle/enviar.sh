@@ -20,6 +20,13 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 source "$AQUI/comum.sh"
 ARQ="$(readlink -f "$1")"
 [ -f "$ARQ" ] || { echo "falta $1"; exit 1; }
+# ELF a rodar conferido antes da cópia (não depois de minutos de USB)
+if [ "${2:-}" = "RODAR=1" ]; then
+    case "${RODAR_ELF:-$(basename "$ARQ")}" in
+        sotn.elf | sotn_log.elf) ;;
+        *) echo "só sotn.elf/sotn_log.elf rodam"; exit 1 ;;
+    esac
+fi
 # trava da bancada (a mesma do ps2_console_rede.sh); >> não apaga o arquivo
 exec 9>>/tmp/ps2_bancada.lock
 flock -n 9 || { echo "a bancada está em uso"; exit 1; }
@@ -45,7 +52,10 @@ echo "copiado? confira /tmp/bancada_envio_2.jpg (lista da pasta, sem a janela de
 if [ "${2:-}" = "RODAR=1" ]; then
     NOME="${RODAR_ELF:-$(basename "$ARQ")}"
     case "$NOME" in
-        sotn.elf) N=4 ;; sotn_log.elf) N=6 ;;   # 5 = sotn_dados.elf (V55+) *) echo "só sotn.elf/sotn_log.elf rodam"; exit 0 ;;
+        # ELFs antes dos outros arquivos: 4 sotn.elf, 5 sotn_dados.elf, 6 sotn_log.elf
+        sotn.elf) N=4 ;;
+        sotn_log.elf) N=6 ;;
+        *) echo "só sotn.elf/sotn_log.elf rodam"; exit 1 ;;
     esac
     listen_parar
     P TRIANGLE 1; P CIRCLE 2                         # recarrega a pasta (cursor no topo)

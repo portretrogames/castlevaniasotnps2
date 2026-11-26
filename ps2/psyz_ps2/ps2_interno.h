@@ -99,6 +99,10 @@ void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contag
 void Ps2Cartao_Iniciar(const char* pasta, int aceitar_teste);
 // outro nome para o cartão de teste (antes do Ps2Cartao_Iniciar)
 void Ps2Cartao_NomeTeste(const char* nome);
+#ifdef PS2_AUTO_START
+// modo deus dos testes (linha DEUS do roteiro.txt; src/pc/spawn_point.c)
+extern int g_Ps2Deus;
+#endif
 extern int g_Ps2CartaoTeste; // 1 = modo de teste (SOTN_TESTE.MCR): nada vai para o mc0
 // n-ésimo save do SOTN no cartão de teste (bloco inteiro, SaveData do jogo)
 // copiado em dst; 0 = não há

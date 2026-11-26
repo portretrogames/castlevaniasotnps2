@@ -14,8 +14,13 @@
 # O build normal (pacote) ignora estagio.txt, roteiro.txt e os .mcr.
 set -u
 [ $# = 2 ] || { echo "uso: $0 <fase> <save.mcr>"; exit 1; }
+# os mesmos nomes que o jogo aceita (ps2_main.c, NomeOk): erro aqui, não
+# depois de minutos de cópia e fotos
+[[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "fase inválida: $1"; exit 1; }
+S="$(basename "$2")"
+[[ "$S" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && ${#S} -lt 64 ]] || { echo "save inválido: $S"; exit 1; }
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 D="$(mktemp -d /tmp/chefe.XXXX)" || exit 1
 trap 'rm -rf "$D"' EXIT
-printf '# escrito por chefe.sh\n%s\nSAVE %s\n' "$1" "$(basename "$2")" > "$D/estagio.txt"
+printf '# escrito por chefe.sh\n%s\nSAVE %s\n' "$1" "$S" > "$D/estagio.txt" || exit 1
 FOTOS="${FOTOS:-50}" RODAR_ELF=sotn.elf bash "$AQUI/enviar.sh" "$D/estagio.txt" RODAR=1

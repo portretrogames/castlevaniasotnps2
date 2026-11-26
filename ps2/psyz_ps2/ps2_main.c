@@ -79,8 +79,6 @@ static void AcharCue(const char* pasta, char* saida, size_t tam) {
     snprintf(saida, tam, "%s", DISCO_ANTIGO);
 }
 
-// pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
-// "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
 #ifdef PS2_AUTO_START
 // estagio.txt (só builds de teste): 1ª linha útil = a fase ou o ponto, como o
 // ESTAGIO= (bo6, rbo2-arena...); "SAVE <arquivo>" = o cartão de teste (um .mcr
@@ -100,19 +98,29 @@ static int NomeOk(const char* s, int ponto) {
 }
 
 static void LerEstagio(const char* pasta) {
-    char c[PS2_CAMINHO_MAX + 16], lin[96], a[64], b[64];
+    char c[PS2_CAMINHO_MAX + 16], lin[96], a[96], b[96];
     snprintf(c, sizeof(c), "%sestagio.txt", pasta);
     FILE* f = fopen(c, "r");
     if (!f) {
         return;
     }
     while (fgets(lin, sizeof(lin), f)) {
-        int k = sscanf(lin, "%63s %63s", a, b);
+        if (!strchr(lin, '\n') && !feof(f)) {
+            // linha longa demais: descarta o resto e a linha inteira
+            int ch;
+            while ((ch = fgetc(f)) != '\n' && ch != EOF) {
+            }
+            printf("ps2: estagio.txt: linha longa ignorada\n");
+            continue;
+        }
+        lin[strcspn(lin, "\r\n")] = 0;
+        int k = sscanf(lin, "%95s %95s", a, b);
         if (k < 1 || a[0] == '#') {
             continue;
         }
         if (!strcmp(a, "SAVE")) {
-            if (k == 2 && NomeOk(b, 1)) {
+            if (k == 2 && strlen(b) < sizeof(est_save) && NomeOk(b, 1) &&
+                strcmp(b, ".") && strcmp(b, "..")) {
                 snprintf(est_save, sizeof(est_save), "%s", b);
             } else {
                 printf("ps2: estagio.txt: SAVE ignorado\n");
@@ -120,7 +128,7 @@ static void LerEstagio(const char* pasta) {
         } else if (!est_fase[0] && strlen(a) < sizeof(est_fase) && NomeOk(a, 0)) {
             snprintf(est_fase, sizeof(est_fase), "%s", a);
         } else {
-            printf("ps2: estagio.txt: linha ignorada: %s", lin);
+            printf("ps2: estagio.txt: linha ignorada: %s\n", lin);
         }
     }
     fclose(f);
@@ -128,6 +136,8 @@ static void LerEstagio(const char* pasta) {
 }
 #endif
 
+// pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
+// "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
 static void SemBarraFinal(char* p) {
     size_t n = strlen(p);
     if (n > 1 && p[n - 1] == '/' && p[n - 2] != ':') {

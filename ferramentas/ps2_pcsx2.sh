@@ -17,7 +17,7 @@ fi
 ROT="${2:-}"
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"            # Codigo/
 RAIZ="$(cd "$AQUI/.." && pwd)"
-ELF="$AQUI/ps2/teste/sotn.elf"
+ELF="${ELF:-$AQUI/ps2/teste/sotn.elf}"   # ELF=... roda outro (ex.: o comprimido)
 PCSX2_DIR="${PCSX2_DIR:-$HOME/work/squashfs-root}"
 SAIDA="$RAIZ/ELF OU ISO TESTE/resultados_logs/pcsx2"
 mkdir -p "$SAIDA"

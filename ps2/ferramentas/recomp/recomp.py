@@ -806,6 +806,22 @@ def main():
     o.append("#pragma GCC diagnostic ignored \"-Wstringop-overflow\"")
     o.append("#pragma GCC diagnostic ignored \"-Warray-bounds\"")
     o.append("#define RC_RET { rc.v0 = v0; rc.v1 = v1; return; }")
+    # Acessos à memória em funções (uma chamada no lugar da checagem de faixa
+    # do RC_P repetida em cada acesso): mesma conta, o código fica bem menor.
+    # Os RC_* do recomp_rt.h seguem os mesmos para quem não é código gerado.
+    for q, suf in (("RC_P", ""), ("RC_PQ", "_NULO")):
+        for n, t, tam, ext in (("LW", "u32", 4, "u32"), ("LH", "s16", 2, "(u32)(s32)"),
+                               ("LHU", "u16", 2, "(u32)"), ("LB", "s8", 1, "(u32)(s32)"),
+                               ("LBU", "u8", 1, "(u32)")):
+            o.append("static __attribute__((noinline)) u32 RCF_%s%s(u32 a) { return %s*(%s*)%s(a, %d); }" % (
+                n, suf, "" if n == "LW" else ext + " ", t, q, tam))
+        for n, t, tam in (("SW", "u32", 4), ("SH", "u16", 2), ("SB", "u8", 1)):
+            o.append("static __attribute__((noinline)) void RCF_%s%s(u32 a, u32 v) { *(%s*)%s(a, %d) = (%s)v; }" % (
+                n, suf, t, q, tam, t))
+        for n in ("LW", "LH", "LHU", "LB", "LBU"):
+            o.append("#undef RC_%s%s\n#define RC_%s%s(a) RCF_%s%s(a)" % (n, suf, n, suf, n, suf))
+        for n in ("SW", "SH", "SB"):
+            o.append("#undef RC_%s%s\n#define RC_%s%s(a, v) RCF_%s%s((a), (v))" % (n, suf, n, suf, n, suf))
     o.append("")
     # Símbolos. Fortes (erro de link se faltarem): funções chamadas por jal,
     # bases do apelidos.txt e nomes sem endereço do PS1. Fracos: os outros
@@ -840,12 +856,15 @@ def main():
         fracos.add(n)
         for a, k in simb.candidatos(n, end):
             tabela.add((a, k))
+        # S_xxx fora de linha (uma chamada por uso, em vez de repetir a
+        # checagem e a resolução em cada uso); a resolução roda até achar o
+        # símbolo, como antes
         acessos.append(
-            "static inline u32 S_%s(void) {\n"
+            "static __attribute__((noinline)) u32 S_%s(void) {\n"
             "    static u32 e;\n"
-            "    if (!e) e = RCS_%s ? RC_END(RCS_%s) : rc_apelido(\"%s\", 0x%08Xu, rc_tabela, RC_TABELA_N);\n"
+            "    if (!e) e = RC_RESOLVE(RCS_%s, \"%s\", 0x%08Xu);\n"
             "    return e;\n"
-            "}" % (n, n, n, n, end))
+            "}" % (n, n, n, end))
     fracos |= set(k for _, k in tabela if k not in simb.funcs_rc)
     fracos -= fortes
     for n in sorted(fortes | fracos):
@@ -869,6 +888,10 @@ def main():
     o.append("};")
     o.append("#define RC_TABELA_N %d" % len(tabela))
     o.append("")
+    o.append("static __attribute__((noinline)) u32 rc_resolver(const void* s, const char* n, u32 ps1) {")
+    o.append("    return s ? RC_END(s) : rc_apelido(n, ps1, rc_tabela, RC_TABELA_N);")
+    o.append("}")
+    o.append("#define RC_RESOLVE(s, n, ps1) rc_resolver((s), (n), (ps1))")
     o += acessos
     o.append("")
     regs_locais = [r for r in REGS if r not in ("zero",)]
@@ -881,7 +904,19 @@ def main():
             else:
                 ini.append("%s = 0" % r)
         o.append("    u32 " + ", ".join(ini) + ";")
-        o.append("    u32 hi = 0, lo = 0;")
+        o.append("    u32 hi = 0, lo = 0, sa_;")
+        # lui + uso do %lo na linha seguinte: o símbolo (S_xxx, uma chamada)
+        # é resolvido uma vez só. Só vale para linhas vizinhas (sem rótulo
+        # nem desvio entre elas), então sa_ ainda é o valor do lui.
+        linhas = list(linhas)
+        for k in range(len(linhas) - 1):
+            m = re.match(r"^(\w+) = RC_HI\((.*S_.*)\);$", linhas[k])
+            if not m or m.group(2).count("S_") != 1:
+                continue
+            lo = "RC_LO(%s)" % m.group(2)
+            if lo in linhas[k + 1]:
+                linhas[k] = "sa_ = %s; %s = RC_HI(sa_);" % (m.group(2), m.group(1))
+                linhas[k + 1] = linhas[k + 1].replace(lo, "RC_LO(sa_)")
         for l in linhas:
             o.append("    " + l)
         o.append("    RC_RET;")

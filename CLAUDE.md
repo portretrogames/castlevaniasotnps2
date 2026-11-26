@@ -99,6 +99,8 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
 - **PCSX2:** `bash ferramentas/ps2_pcsx2.sh [segundos] [rótulo]` → log e fotos em
   `../ELF OU ISO TESTE/resultados_logs/pcsx2/`. Chefes: `ferramentas/ps2_chefes.sh`.
 - **Comprimir:** `bash ferramentas/ps2_comprimir.sh <entrada.elf> <saida.elf>`.
+- **Edição de teste (menu de trapaças, saves dos chefes):** `bash ferramentas/ps2_pacote_teste.sh`
+  → `../ELF OU ISO TESTE/APPS/SOTN_TESTE/` (nunca no pacote de release).
 - **Pacote (depois de cada commit):** `bash ferramentas/ps2_pacote.sh`
   (`--sem-compilar <pendrive>` para copiar).
 - **Bancada (PS2 real no wLaunchELF):** `bash ferramentas/bancada_wle/enviar.sh <arquivo>

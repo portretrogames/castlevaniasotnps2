@@ -50,6 +50,14 @@ u32 rc_cena(u32 ps1) {
     return (u32)(uintptr_t)p;
 }
 
+u8* rc_traduzir_quieto(u32 a, int tam) {
+    if (a - SCRATCH_PS1 < SCRATCH_TAM && a - SCRATCH_PS1 + tam <= SCRATCH_TAM) {
+        return g_Scratchpad + (a - SCRATCH_PS1);
+    }
+    lixo[0] = 0; // leitura de ponteiro nulo dá 0 (o que sobrou de uma gravação, não)
+    return (u8*)lixo;
+}
+
 typedef u32 (*Nativa8)(u32, u32, u32, u32, u32, u32, u32, u32);
 
 u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {

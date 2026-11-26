@@ -80,9 +80,11 @@ echo "versão: $VERSAO"
 
 # Parte 6: overlays com funções ainda em assembly no sotn-decomp entram
 # recompiladas (ps2/cmake/recomp.cmake). O .s vem do splat, que lê o disco.
+# As armas (asm/us/weapon, config/splat.us.weapon.yaml) entram no mesmo laço:
+# os dados em assembly delas viram dados_w_XXX.s (ps2/ferramentas/recomp/armas.py).
 for par in st/rno4:strno4 boss/bo0:bobo0 boss/bo2:bobo2 boss/bo4:bobo4 \
         boss/bo6:bobo6 boss/bo7:bobo7 boss/rbo1:borbo1 boss/rbo2:borbo2 \
-        boss/rbo6:borbo6 boss/rbo8:borbo8; do
+        boss/rbo6:borbo6 boss/rbo8:borbo8 weapon:weapon; do
     # marcador gravado só depois do split inteiro: extração interrompida ou
     # yaml mudado = splat de novo (o recomp.py também falha se faltar um .s)
     marca="asm/us/${par%%:*}/.splat_ps2"

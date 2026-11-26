@@ -1,0 +1,29 @@
+# Bugs do jogo original que o código recompilado não deve repetir (recomp.py).
+# Cada linha: overlay  endereço do PS1 da instrução  ação  # motivo
+#   descarta = a instrução (sw/sh/sb) não grava nada
+#   nulo     = acesso por ponteiro nulo do original: continua indo para o
+#              lugar descartável do runtime (leitura dá 0), mas sem o aviso
+#              "acesso a endereço inválido"
+#
+# EntityWerewolfDeathFlames (chamas da morte do Lobisomem): a versão US faz
+# gte_stszotz(otz) com o VALOR de otz ($s5, que a função nunca escreve: é o
+# que quem chamou deixou) como endereço. No PS1 grava em algum lugar da
+# memória de quem chamou; aqui $s5 começa em 0 e a gravação ia para o endereço
+# 0 (aviso "rc: acesso a endereço inválido"). O otz continua 0 nos dois casos.
+bo2   0x801B59CC   descarta   # sw $t4, 0($s5) do gte_stszotz(otz)
+
+# func_us_801B52FC (efeito do Lobisomem, entre o rastro do giro e as chamas):
+# em 0x801B55D0 chama DestroyEntity(self) e cai no código seguinte, que lê
+# self->ext.prim (já zerado pelo DestroyEntity) e usa os campos do ponteiro
+# nulo. No PS1 isso lê/grava a memória baixa; os campos de self que ele grava
+# depois (0x12, 0x46, 0x47) são de uma entidade já destruída.
+bo2   0x801B55E0   nulo   # lh 0x8($a3)
+bo2   0x801B55E4   nulo   # lh 0x14($a3)
+bo2   0x801B5610   nulo   # lh 0xA($a3)
+bo2   0x801B5614   nulo   # lh 0x22($a3)
+bo2   0x801B5670   nulo   # sb 0x24($a3)
+bo2   0x801B5674   nulo   # sb 0xC($a3)
+bo2   0x801B5684   nulo   # sb 0x24($a3)
+bo2   0x801B5688   nulo   # sb 0xC($a3)
+bo2   0x801B5690   nulo   # sb 0x30($a3)
+bo2   0x801B5694   nulo   # sb 0x18($a3)

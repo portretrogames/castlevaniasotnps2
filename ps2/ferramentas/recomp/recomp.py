@@ -99,6 +99,8 @@ class Simbolos:
     no código gerado"""
 
     def __init__(self, arquivos):
+        self.descartes = set()  # vram de gravações descartadas (conhecidos.txt)
+        self.nulos = set()      # vram de acessos por ponteiro nulo do original
         self.end = {}
         for a in arquivos:
             if not os.path.exists(a):
@@ -360,15 +362,21 @@ class Tradutor:
             if nome in ESTREITOS and mn == "lw":
                 mn = "lbu"
             m = {"lw": "RC_LW", "lh": "RC_LH", "lhu": "RC_LHU", "lb": "RC_LB", "lbu": "RC_LBU"}[mn]
+            if self.vram in self.s.nulos:
+                m += "_NULO"  # conhecidos.txt: ponteiro nulo do original, sem aviso
             if d is None:
                 return ["(void)%s(%s);" % (m, a)]
             return ["%s = %s(%s);" % (d, m, a)]
+        if mn in ("sw", "sh", "sb") and self.vram in self.s.descartes:
+            return ["/* conhecidos.txt: gravação descartada (bug do original) */"]
         if mn in ("sw", "sh", "sb"):
             v = self.R(ops[0])
             a, nome = self.mem(ops[1])
             if nome in ESTREITOS and mn == "sw":
                 mn = "sb"
             m = {"sw": "RC_SW", "sh": "RC_SH", "sb": "RC_SB"}[mn]
+            if self.vram in self.s.nulos:
+                m += "_NULO"  # conhecidos.txt: ponteiro nulo do original, sem aviso
             return ["%s(%s, %s);" % (m, a, v)]
         if mn in ("lwl", "lwr"):
             d = self.W(ops[0])
@@ -705,6 +713,19 @@ def main():
     for k, v in gerais.items():
         apelidos.setdefault(k, v)
     simb.apelidos = apelidos
+    # bugs do original que o recompilado não repete (conhecidos.txt)
+    arq_conhecidos = os.path.join(os.path.dirname(os.path.abspath(__file__)), "conhecidos.txt")
+    simb.descartes = set()
+    simb.nulos = set()
+    with open(arq_conhecidos, encoding="utf-8") as f:
+        for k, l in enumerate(f):
+            l = l.split("#")[0].split()
+            if not l:
+                continue
+            if len(l) != 3 or l[2] not in ("descarta", "nulo"):
+                raise Erro("conhecidos.txt:%d: esperado 'overlay endereço descarta|nulo'" % (k + 1))
+            if l[0] == nome:
+                (simb.descartes if l[2] == "descarta" else simb.nulos).add(int(l[1], 16))
 
     # .c do overlay (ordem do yaml) e as funções/rodata ainda em assembly
     segs = ler_yaml_segmentos(yaml)
@@ -982,7 +1003,8 @@ def main():
 
     # tudo o que foi lido: o CMake reconfigura (e o recomp.py roda de novo)
     # quando um deles muda
-    deps = [yaml, os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt"), arq_cenas]
+    deps = [yaml, os.path.join(os.path.dirname(os.path.abspath(__file__)), "apelidos.txt"),
+            arq_cenas, arq_conhecidos]
     deps += [a for a in arqs if os.path.exists(a)] + fontes
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], f + ".s") for p, f in asm_funcs]
     deps += [os.path.join(asmd, "nonmatchings", p.split("nonmatchings/")[-1], r + ".s") for p, r in asm_rodata]

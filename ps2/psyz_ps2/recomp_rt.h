@@ -95,6 +95,25 @@ static inline u8* RC_P(u32 a, int tam) {
 #define RC_SH(a, v) (*(u16*)RC_P((a), 2) = (u16)(v))
 #define RC_SB(a, v) (*(u8*)RC_P((a), 1) = (u8)(v))
 
+// acessos marcados "nulo" no ps2/ferramentas/recomp/conhecidos.txt: ponteiro
+// nulo do jogo original. Endereço fora da RAM vai para o lugar descartável
+// (leitura dá 0) sem aviso; endereço válido funciona normal.
+u8* rc_traduzir_quieto(u32 a, int tam);
+static inline u8* RC_PQ(u32 a, int tam) {
+    if (__builtin_expect(a - RC_PISO_RAM < RC_LIMITE_RAM - RC_PISO_RAM, 1)) {
+        return (u8*)(uintptr_t)a;
+    }
+    return rc_traduzir_quieto(a, tam);
+}
+#define RC_LW_NULO(a) (*(u32*)RC_PQ((a), 4))
+#define RC_LH_NULO(a) ((u32)(s32) * (s16*)RC_PQ((a), 2))
+#define RC_LHU_NULO(a) ((u32) * (u16*)RC_PQ((a), 2))
+#define RC_LB_NULO(a) ((u32)(s32) * (s8*)RC_PQ((a), 1))
+#define RC_LBU_NULO(a) ((u32) * (u8*)RC_PQ((a), 1))
+#define RC_SW_NULO(a, v) (*(u32*)RC_PQ((a), 4) = (u32)(v))
+#define RC_SH_NULO(a, v) (*(u16*)RC_PQ((a), 2) = (u16)(v))
+#define RC_SB_NULO(a, v) (*(u8*)RC_PQ((a), 1) = (u8)(v))
+
 // lwl/lwr/swl/swr (little endian, como no R3000)
 static inline u32 RC_LWL(u32 a, u32 rt) {
     u32 s = a & 3;

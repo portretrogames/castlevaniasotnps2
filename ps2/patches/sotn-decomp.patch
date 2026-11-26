@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..63ed47e 100644
+index f783c2b..0331c97 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -66,7 +66,7 @@ index f783c2b..63ed47e 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,12 +2445,26 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,12 +2445,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -89,12 +89,30 @@ index f783c2b..63ed47e 100644
 +        ps2_recomp(${_chefe} boss/${_chefe} splat.us.bo${_chefe}.yaml
 +                   PS2_FONTES_${_chefe})
 +    endforeach()
++
++    # armas: os dados que só existem em assembly (dados_w_XXX.s) são convertidos
++    # na configuração por ps2/ferramentas/recomp/armas.py (o .s vem do splat)
++    set(PS2_ARMAS_DIR "${CMAKE_BINARY_DIR}/recomp/armas")
++    set(_armas_py "${PSYZ_PS2_DIR}/ferramentas/recomp/armas.py")
++    execute_process(
++        COMMAND python3 "${_armas_py}" "${CMAKE_SOURCE_DIR}" "${PS2_ARMAS_DIR}"
++        RESULT_VARIABLE _r OUTPUT_VARIABLE _o ERROR_VARIABLE _e)
++    if(_r)
++        message(FATAL_ERROR "armas.py: ${_e}${_o}")
++    endif()
++    string(STRIP "${_o}" _o)
++    message(STATUS "armas: ${_o}")
++    file(STRINGS "${PS2_ARMAS_DIR}/armas.txt" PS2_ARMAS_COM_DADOS)
++    file(STRINGS "${PS2_ARMAS_DIR}/deps.txt" _armas_deps)
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
++        "${_armas_py}" "${PSYZ_PS2_DIR}/ferramentas/recomp/recomp.py"
++        "${CMAKE_SOURCE_DIR}/config/splat.us.weapon.yaml" ${_armas_deps})
 +endif()
 +
  function(add_overlay name)
      psyz_add_module(${name} SOURCES ${ARGN} HOST ${PROJECT_NAME})
      set(_target ${name})
-@@ -2452,7 +2489,7 @@ function(add_overlay name)
+@@ -2452,7 +2507,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -103,7 +121,7 @@ index f783c2b..63ed47e 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
-@@ -2462,6 +2499,11 @@ function(add_overlay name)
+@@ -2462,6 +2517,11 @@ function(add_overlay name)
  endfunction()
  
  add_overlay(sel ${SOURCE_FILES_STAGE_SEL})
@@ -115,6 +133,49 @@ index f783c2b..63ed47e 100644
  add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
  add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
  add_overlay(lib ${SOURCE_FILES_STAGE_LIB})
+@@ -2609,12 +2669,36 @@ if(ENABLE_SATURN_STAGES)
+         PC_ASSET_OVERRIDE_DIR="${SATURN_STITCH_DIR}/disks/us")
+ endif()
+ 
+-foreach(id 000 002 007 008 010 012 034 035 037 040 041 043 045 046 050 051 052)
+-    add_overlay(w0_${id} src/weapon/w_init.c src/weapon/right_hand.c src/weapon/w_${id}.c)
+-    target_compile_definitions(${w0_${id}_COMPILE_TARGET} PRIVATE WEAPON0)
+-    add_overlay(w1_${id} src/weapon/w_init.c src/weapon/left_hand.c src/weapon/w_${id}.c)
+-    target_compile_definitions(${w1_${id}_COMPILE_TARGET} PRIVATE WEAPON1)
+-endforeach()
++if(PS2)
++    # todas as armas que existem em src/weapon/w_XXX.c (w1_012.c é do PSP, com
++    # INCLUDE_ASM de função PSP: não entra; a mão esquerda usa w_012.c)
++    file(GLOB _armas_c RELATIVE "${CMAKE_SOURCE_DIR}/src/weapon" "${CMAKE_SOURCE_DIR}/src/weapon/w_*.c")
++    set(PS2_ARMAS_IDS "")
++    foreach(_c ${_armas_c})
++        if(_c MATCHES "^w_([0-9][0-9][0-9])\\.c$")
++            list(APPEND PS2_ARMAS_IDS ${CMAKE_MATCH_1})
++        endif()
++    endforeach()
++    list(SORT PS2_ARMAS_IDS)
++    foreach(id ${PS2_ARMAS_IDS})
++        set(_dados "")
++        # mesmos dados (gerados do WEAPON0) nas duas mãos: rótulos simbólicos
++        if(id IN_LIST PS2_ARMAS_COM_DADOS)
++            set(_dados "${PS2_ARMAS_DIR}/dados_w_${id}.s")
++        endif()
++        add_overlay(w0_${id} src/weapon/w_init.c src/weapon/right_hand.c src/weapon/w_${id}.c ${_dados})
++        target_compile_definitions(${w0_${id}_COMPILE_TARGET} PRIVATE WEAPON0)
++        add_overlay(w1_${id} src/weapon/w_init.c src/weapon/left_hand.c src/weapon/w_${id}.c ${_dados})
++        target_compile_definitions(${w1_${id}_COMPILE_TARGET} PRIVATE WEAPON1)
++    endforeach()
++else()
++    foreach(id 000 002 007 008 010 012 034 035 037 040 041 043 045 046 050 051 052)
++        add_overlay(w0_${id} src/weapon/w_init.c src/weapon/right_hand.c src/weapon/w_${id}.c)
++        target_compile_definitions(${w0_${id}_COMPILE_TARGET} PRIVATE WEAPON0)
++        add_overlay(w1_${id} src/weapon/w_init.c src/weapon/left_hand.c src/weapon/w_${id}.c)
++        target_compile_definitions(${w1_${id}_COMPILE_TARGET} PRIVATE WEAPON1)
++    endforeach()
++endif()
+ 
+ add_overlay(tt_000 ${SOURCE_FILES_TT_000})
+ add_overlay(tt_001 ${SOURCE_FILES_TT_001})
 diff --git a/include/common.h b/include/common.h
 index 2a3ec8b..81b15d3 100644
 --- a/include/common.h
@@ -773,6 +834,41 @@ index db93a9b..4b933ab 100644
  extern EInit g_EInitMarionette;
  
  #ifndef SPRITES
+diff --git a/src/st/rare/e_werewolf.c b/src/st/rare/e_werewolf.c
+index bd9636a..e421c5c 100644
+--- a/src/st/rare/e_werewolf.c
++++ b/src/st/rare/e_werewolf.c
+@@ -636,7 +636,11 @@ static SVECTOR death_flame_vector[] = {
+ 
+ Primitive* FindFirstUnkPrim2(Primitive* prim, u8 index);
+ void EntityWerewolfDeathFlames(Entity* self) {
++#ifdef __PS2__
++    long otz = 0; // ver o gte_stszotz abaixo
++#else
+     long otz;
++#endif
+     SVECTOR svecTwo;
+     VECTOR vec;
+     MATRIX matrix;
+@@ -731,7 +735,17 @@ void EntityWerewolfDeathFlames(Entity* self) {
+                 gte_rtps();
+                 gte_stsxy((long*)&prim->x3);
+                 gte_avsz4();
+-#if VERSION == VER_US
++#if VERSION == VER_US && defined(__PS2__)
++                // port PS2: bug da versão US, gte_stszotz(otz) usa o VALOR de
++                // otz (nunca inicializado) como endereço. No PS1 grava em algum
++                // lugar e otz fica como estava; aqui a gravação é descartada e
++                // otz começa em 0, como no código recompilado do bo2
++                // (ps2/ferramentas/recomp/conhecidos.txt)
++                {
++                    long descarta;
++                    gte_stszotz(&descarta);
++                }
++#elif VERSION == VER_US
+                 gte_stszotz(otz);
+ #else
+                 gte_stszotz(&otz);
 diff --git a/src/st/rno4/e_cave_troll.c b/src/st/rno4/e_cave_troll.c
 index c97583f..4e437eb 100644
 --- a/src/st/rno4/e_cave_troll.c
@@ -1004,3 +1100,20 @@ index be118a1..31fa406 100644
 +    VSync(0);
 +}
 +#endif
+diff --git a/src/weapon/w_021.c b/src/weapon/w_021.c
+index 2e8549a..fee3405 100644
+--- a/src/weapon/w_021.c
++++ b/src/weapon/w_021.c
+@@ -17,7 +17,12 @@ extern u16* g_WeaponCluts[];
+ 
+ // Similar to BottomCornerText which exists in many overlays
+ // This one seems to process 2 characters at a time, weird.
++#ifdef __PS2__
++// port PS2: o texto vem de equipDefs[].name (const); a função só lê
++void func_97000_8017AB54(const u8* str, u8 lowerLeft) {
++#else
+ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
++#endif
+     u8 toPrint[64];
+     Primitive* prim;
+     s32 i;

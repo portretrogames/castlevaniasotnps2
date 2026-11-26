@@ -227,27 +227,27 @@ class Tradutor:
         ins = self.f.ins
         achados = set()
 
+        NAO_ESCREVE = {"sw", "sh", "sb", "swl", "swr", "swc2", "mtc2", "ctc2",
+                       "mthi", "mtlo", "mtc0", "ctc0", "mult", "multu", "div",
+                       "divu", "nop", "break", "sync"}
+
         def escreve(k):
             """registrador que a instrução k escreve (None se nenhum)"""
             _, mn, ops, _ = ins[k]
-            if not ops or mn in DESVIOS or mn in ("sw", "sh", "sb", "swl", "swr",
-                                                  "mtc2", "ctc2", "swc2", "mthi",
-                                                  "mtlo", "nop", "break", "sync"):
+            if not ops or mn in DESVIOS or mn in NAO_ESCREVE:
                 return None
             # só registradores com nome ($t0...): os números são da GTE
             return reg(ops[0]) if re.match(r"^\$[a-z]", ops[0]) else None
 
         def ultimo_escritor(r, k):
-            """índice da última instrução antes de k (no mesmo bloco) que
-            escreve r; None se o bloco começa antes"""
+            """índice da última instrução antes de k, no mesmo bloco, que
+            escreve r; None se não há (o bloco começa num rótulo: outro
+            caminho pode chegar ali com outro valor; chamadas mudam tudo)"""
             while k > 0:
+                if ins[k][0]:
+                    return None  # k tem rótulo: o bloco começa em k
                 k -= 1
-                rots, mn, _, _ = ins[k]
-                if mn in DESVIOS or (k + 1 < len(ins) and ins[k + 1][0]):
-                    # desvio (o delay slot ainda é do bloco anterior) ou
-                    # rótulo na instrução seguinte: o bloco começou ali
-                    if mn not in DESVIOS and escreve(k) == r:
-                        return k
+                if ins[k][1] in ("jal", "jalr"):
                     return None
                 if escreve(k) == r:
                     return k
@@ -255,6 +255,11 @@ class Tradutor:
 
         def imediato(t):
             return not t.startswith("%")
+
+        def de_lbu(r, k):
+            """r, lido na instrução k, veio de um lbu (byte do roteiro)"""
+            e = ultimo_escritor(r, k)
+            return e is not None and ins[e][1] == "lbu"
 
         for i, (_, mn, ops, vram) in enumerate(ins):
             if mn != "addu" or len(ops) != 3:
@@ -269,20 +274,31 @@ class Tradutor:
                 _, mk, ok, _ = ins[k]
                 if mk != "lui" or len(ok) != 2 or not imediato(ok[1]) or num(ok[1]) != 0x10:
                     continue
-                # cadeia de quem escreveu 'outro': or / sll x, x, 4 alternados
-                n_sll = n_or = 0
+                # quem escreveu 'outro', de trás para frente: or com um byte
+                # do roteiro, sll x,x,4, or, sll... (x = (x << 4) | byte)
+                pares = 0
+                quer = "or"
                 k = ultimo_escritor(outro, i)
                 while k is not None:
                     _, mk, ok, _ = ins[k]
-                    if mk == "or" and len(ok) == 3 and outro in (reg(ok[1]), reg(ok[2])):
-                        n_or += 1
-                    elif mk == "sll" and len(ok) == 3 and reg(ok[1]) == outro and \
-                            imediato(ok[2]) and num(ok[2]) == 4:
-                        n_sll += 1
+                    if quer == "or":
+                        if mk != "or" or len(ok) != 3:
+                            break
+                        o1, o2 = reg(ok[1]), reg(ok[2])
+                        if outro not in (o1, o2):
+                            break
+                        byte = o2 if o1 == outro else o1
+                        if not de_lbu(byte, k):
+                            break
+                        quer = "sll"
                     else:
-                        break
+                        if mk != "sll" or len(ok) != 3 or reg(ok[1]) != outro or \
+                                not imediato(ok[2]) or num(ok[2]) != 4:
+                            break
+                        pares += 1
+                        quer = "or"
                     k = ultimo_escritor(outro, k)
-                if n_sll >= 3 and n_or >= 3:
+                if pares >= 3:
                     achados.add(vram)
                     break
         return achados

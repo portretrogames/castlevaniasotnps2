@@ -45,6 +45,10 @@ done
 # faltando, compressão) não apaga o pacote anterior
 FINAL="$PACOTE"
 PACOTE="$FINAL.novo"
+# uma troca interrompida antes (só o .velho sobrou): volta com ele
+if [ ! -d "$FINAL" ] && [ -d "$FINAL.velho" ]; then
+    mv "$FINAL.velho" "$FINAL"
+fi
 rm -rf "$PACOTE"
 mkdir -p "$PACOTE"
 bash "$AQUI/ferramentas/ps2_comprimir.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
@@ -113,8 +117,14 @@ SE ALGO DER ERRADO
   sotn_vigia_<versao>.txt nesta pasta. Traga o pendrive.
 FIM
 rm -rf "$FINAL.velho"
-[ -d "$FINAL" ] && mv "$FINAL" "$FINAL.velho"
-mv "$PACOTE" "$FINAL"
+if [ -d "$FINAL" ]; then
+    mv "$FINAL" "$FINAL.velho"
+fi
+if ! mv "$PACOTE" "$FINAL"; then
+    [ -d "$FINAL.velho" ] && mv "$FINAL.velho" "$FINAL"
+    echo "ERRO: não instalou o pacote novo (o anterior foi mantido)"
+    exit 1
+fi
 rm -rf "$FINAL.velho"
 echo "edição de teste: $VERSAO"
 ls -la "$FINAL"

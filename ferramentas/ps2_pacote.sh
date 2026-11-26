@@ -38,9 +38,11 @@ if [ "$COMPILAR" = 1 ]; then
 fi
 
 # o ps2_pacote_teste.sh compila no mesmo lugar: com --sem-compilar, um ELF da
-# edição de teste (menu de trapaças, cartão SOTNTST) não pode virar o pacote
+# edição de teste não pode virar o pacote. Marcador: a pasta do cartão dela
+# ("SOTNTST", ps2_cartao.c), que toda edição de teste usa.
 for e in "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
-    if LC_ALL=C grep -q -a "== TRAPACAS ==" "$e"; then
+    [ -f "$e" ] || { echo "ERRO: falta $e"; exit 1; }
+    if LC_ALL=C grep -q -a -e "SOTNTST" -e "== TRAPACAS ==" "$e"; then
         echo "ERRO: $(basename "$e") é da edição de teste (TRAPACAS): rode sem --sem-compilar"
         exit 1
     fi

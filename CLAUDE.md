@@ -4,9 +4,12 @@ Este arquivo tem só o que é estável (arquitetura, regras, comandos, ciclo de 
 O estado do projeto (versão atual, bugs abertos, o que foi testado onde) fica em
 `../INSTRUÇÕES IA/LEIA-PRIMEIRO.md`; os erros já vistos e corrigidos, em
 `../INSTRUÇÕES IA/erros/CATALOGO-DE-ERROS.md`. Regras do time (Copilot, revisores,
-nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`.
+nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por subsistema
+(recompilador, imagem, som, disco, cartão, vídeo, bancada, boot) e invariantes:
+`../INSTRUÇÕES IA/CHECKLISTS.md`.
 
-## Projeto
+## Sobre o projeto
+<!-- O revisar.sh manda esta seção (até o próximo "## ") aos revisores: mantenha curta. -->
 - **Dono:** Guilherme (Retrogames Patos de Minas). Publicado como Retrogames (`portretrogames`).
 - **Base:** `sotn-decomp` (AGPL-3.0-or-later, clone em `referencia/`, fora do git) +
   PsyZ (Psy-Q em C, MIT) + backend PS2 nosso em `ps2/psyz_ps2/` + `kit/` e `gs_render.c`
@@ -24,6 +27,25 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`.
   só no ELF de log.
 - **Pacote:** `sotn.elf` comprimido (lzma, stub do ps2-packer em 0x1E00000) +
   `sotn_dados.elf` (o mesmo sem compressão, para reler o `.data` das fases) + `sotn_log.elf`.
+- **Para os revisores, nesta ordem (só defeito real; sem estilo nem refatoração; categoria
+  sem achado = "nenhum"):** (1) layout do PS1 quebrado (`Primitive`, `PlayerState`,
+  offsets) ou ponteiro cru do PS1 indo ao C sem tradução; (2) buffer de DMA/GIFtag
+  desalinhado, FlushCache faltando; (3) corrida entre threads (som 24, XA 28, jogo 32) ou
+  entre DMA e CPU; (4) malloc ou pilha grande no boot/laço do jogo (o heap é curto);
+  (5) float/double novo em caminho quente; (6) recompilado: delay slot, GTE, cena,
+  apelido; (7) guarda removida (tamanho de quadro do VLC, conferência do cartão, soma do
+  `.data`); (8) espera de hardware sem saída. O que o PCSX2 aceita e o console não
+  (desalinhado, fora da RAM, tempo real) pesa mais.
+
+## Limites do PS2 (não extrapolar)
+- EE R5900 a 294,912 MHz; FPU só precisão simples e não-IEEE. Scratchpad 16 KB (o
+  0x1F800000 do PS1 vira `g_Scratchpad`). GS 4 MB, textura até 1024x1024. SPU2 2 MB.
+- **RAM curta:** ELF ~21 MB, ~26 MB com o bss, dos 32 MB; o heap já falhou (somas da V58).
+  Vetores estáticos; nada de alocação no laço do jogo.
+- **Pendrive:** ~250 KB/s e ~160 setores/s no máximo; a música XA usa 150. Não pôr mais
+  leitura do pendrive durante música/vídeo. Cada leitura pequena no boot custa caro.
+- 16,7 ms por quadro; números medidos (folga, som, desenho) no LEIA-PRIMEIRO. O ELF com log
+  cria picos de ~50 ms ao gravar: medir tempo e vídeo sem LOG.
 
 ## Regras
 1. **Leia antes de mexer** no LEIA-PRIMEIRO e no catálogo de erros; ao corrigir um erro
@@ -48,9 +70,21 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`.
    largura original linha a linha (testado alargar: nada mudou).
 8. **Desempenho:** 60 quadros/s (16,6 ms). Nada de `malloc` nem quadro de pilha grande no
    laço do jogo. FPU do EE só precisão simples e não-IEEE.
-9. **Não invente API:** confira a assinatura em `$PS2SDK/ee/include` ou nos headers do
+9. **Layout do PS1 é lei:** `Primitive` (sem `dummy`) e `PlayerState` (`unk20` s32) com os
+   offsets do PS1, porque o código original e o recompilado os usam. Não "consertar"
+   padding nem tipos.
+10. **Clone do decomp intocado:** mudança vira arquivo nosso (`ps2_*.c`) ou patch pequeno em
+    `ps2/patches/`. **Gates não se afrouxam:** `conferir.py` (FORA / SEM BASE / SEM
+    TAMANHO param o build: corrigir no `apelidos.txt` conferindo os bytes no disco, nunca
+    chutar símbolo), `conhecidos.txt` (entrada que não casa é erro), `Ps2_ElfConfere` e as
+    somas FNV-1a, a conferência do cartão antes de gravar.
+11. **Flags fixas** (`-O2 -G0 -fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations`):
+    não trocar flag para calar aviso. Thread nova só com motivo (tempo e pendrive).
+12. **Diga onde testou:** PCSX2, rede (`host:`) ou pendrive real são três desempenhos
+    diferentes; se só rodou no PCSX2, escreva isso.
+13. **Não invente API:** confira a assinatura em `$PS2SDK/ee/include` ou nos headers do
    PsyZ/kit antes de usar.
-10. **Flags de diagnóstico** (`LOG_IMEDIATO`, `SUJAR_RAM`, `CHECA_ALINHAMENTO`, `SEM_XA`,
+14. **Flags de diagnóstico** (`LOG_IMEDIATO`, `SUJAR_RAM`, `CHECA_ALINHAMENTO`, `SEM_XA`,
     `SEM_SOM`, `PS2_SOFTWARE`, `FORCAR_IOP`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no
     pacote: o `ps2_pacote.sh` e o `check.sh` zeram todas (lista `LIMPO` nos dois); flag
     nova entra nas duas listas.

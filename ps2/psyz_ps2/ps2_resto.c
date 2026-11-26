@@ -101,11 +101,17 @@ void Psyz_AudioUnlock(void) { Ps2Som_Destravar(); }
 
 void MyPadInit(int mode) { (void)mode; }
 
+#ifdef PS2_TRAPACAS
+uint16_t g_Ps2PadTrapaca;
+int g_Ps2PadBloqueado;
+#endif
+
 #ifdef PS2_AUTO_START
 // Roteiro de teste (só no build AUTO_START): se existir "roteiro.txt" na pasta
 // do ELF, ele substitui o START periódico. Cada linha: "<quadros> <botões>",
 // botões = letras C B E D (cima, baixo, esquerda, direita), S (start),
-// X O T Q (xis, círculo, triângulo, quadrado), "-" = nada. '#' comenta.
+// X O T Q (xis, círculo, triângulo, quadrado), Y (select), L (L3), "-" = nada.
+// '#' comenta.
 // Ex.: "600 -" espera 10 s; "90 E" anda para a esquerda 1,5 s.
 #define ROTEIRO_MAX 1024
 static struct { unsigned quadros; uint16_t botoes; } roteiro[ROTEIRO_MAX];
@@ -163,6 +169,8 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                     case 'O': b |= KIT_BOTAO_CIRCULO; break;
                     case 'T': b |= KIT_BOTAO_TRIANGULO; break;
                     case 'Q': b |= KIT_BOTAO_QUADRADO; break;
+                    case 'Y': b |= KIT_BOTAO_SELECT; break;
+                    case 'L': b |= KIT_BOTAO_L3; break;
                     case '-': break;
                     default:
                         printf("ps2: roteiro: botão '%c' desconhecido\n", *c);
@@ -212,6 +220,19 @@ void Psyz_PadsPoll(void) {
                 *(int32_t*)(g_Status + 0x240) = 9999;
                 *(int32_t*)(g_Status + 0x23C) = 9999;
                 *(int32_t*)(g_Status + 0x254) = 999;
+            }
+        }
+#endif
+#ifdef PS2_TRAPACAS
+        if (porta == 0) {
+            // o menu de trapaças lê daqui; aberto, o jogo não vê os botões
+            g_Ps2PadTrapaca = (uint16_t)~b;
+            if (g_Ps2PadBloqueado) {
+                b = 0xFFFFu;
+            } else if (g_Ps2PadTrapaca & KIT_BOTAO_L3) {
+                // SELECT com L3 é o atalho do menu: o jogo não vê o SELECT
+                // (sozinho ele abre o mapa)
+                b |= KIT_BOTAO_SELECT;
             }
         }
 #endif

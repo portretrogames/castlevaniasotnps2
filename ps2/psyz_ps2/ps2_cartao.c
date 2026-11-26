@@ -33,7 +33,16 @@
 #include "kit/cartao.h"
 #include "ps2_interno.h"
 
+#ifdef PS2_TRAPACAS
+// edição de teste: pasta própria no mc0 (o save do jogo normal, em SOTNPS2,
+// nunca é tocado) e, enquanto ela não tem save, o cartão começa com os saves
+// perto dos chefes (SOTN_CHEFES.MCR na pasta do ELF; ferramentas/
+// montar_cartao_chefes.py)
+#define PASTA "SOTNTST"
+#define INICIAL "SOTN_CHEFES.MCR"
+#else
 #define PASTA "SOTNPS2"
+#endif
 #define IMAGEM "SOTN.MCR"
 #define TESTE "SOTN_TESTE.MCR"
 // nome do cartão de teste (o estagio.txt dos builds de teste pode trocar, para
@@ -68,6 +77,31 @@ static int Igual(const char* caminho, const uint8_t* esperado, int tam) {
     return r == tam && !memcmp(copia, esperado, (size_t)tam);
 }
 
+#ifdef PS2_TRAPACAS
+static char pasta_elf[256]; // Ps2Cartao_Iniciar
+
+// cartão novo da edição de teste: começa com o SOTN_CHEFES.MCR, se houver
+// (vai para o mc0 quando o jogo salvar). 1 = carregado em g_mc_imagem.
+static int CartaoInicial(void) {
+    char c[300];
+    size_t n;
+    FILE* f;
+    snprintf(c, sizeof(c), "%s%s", pasta_elf, INICIAL);
+    f = fopen(c, "rb");
+    if (!f) {
+        return 0;
+    }
+    n = fread(g_mc_imagem, 1, MC_TAM, f);
+    fclose(f);
+    if (n != MC_TAM || !mc_valida(g_mc_imagem)) {
+        printf("cartao: %s invalido (%u bytes): cartao vazio\n", c, (unsigned)n);
+        return 0;
+    }
+    printf("cartao: cartao novo comecando com %s\n", c);
+    return 1;
+}
+#endif
+
 // Lê a imagem do cartão da porta 1 (que acabou de ser conferido).
 static void Carregar(void) {
     int r, r2;
@@ -98,7 +132,10 @@ static void Carregar(void) {
     if (r == -4) {
         printf("cartao: sem save ainda: cartao novo (gravado quando o jogo "
                "salvar)\n");
-        mc_formatar(g_mc_imagem);
+#ifdef PS2_TRAPACAS
+        if (!CartaoInicial())
+#endif
+            mc_formatar(g_mc_imagem);
     } else if (r != MC_TAM) {
         // erro de leitura ou imagem estranha: não arrisca gravar por cima de
         // um save que pode estar bom; com este cartão o jogo vê a porta vazia
@@ -153,6 +190,9 @@ static int CartaoTeste(const char* pasta, int aceitar) {
 
 void Ps2Cartao_Iniciar(const char* pasta, int aceitar_teste) {
     int t;
+#ifdef PS2_TRAPACAS
+    snprintf(pasta_elf, sizeof(pasta_elf), "%s", pasta ? pasta : "");
+#endif
     g_mc_presente = 0;
     g_Ps2CartaoTeste = 0;
     estado = SEM_CARTAO;

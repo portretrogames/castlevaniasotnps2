@@ -5,6 +5,7 @@
 #ifndef PS2_INTERNO_H
 #define PS2_INTERNO_H
 
+#include <stdint.h>
 #include <stdio.h> // FILE (Ps2Iso_Abrir)
 
 #define PS2_CAMINHO_MAX 256
@@ -102,9 +103,17 @@ void Ps2Gpu_Tela(char* s, size_t n);       // ps2_gpu.c: área mostrada e contag
 void Ps2Cartao_Iniciar(const char* pasta, int aceitar_teste);
 // outro nome para o cartão de teste (antes do Ps2Cartao_Iniciar)
 void Ps2Cartao_NomeTeste(const char* nome);
-#ifdef PS2_AUTO_START
-// modo deus dos testes (linha DEUS do roteiro.txt; src/pc/spawn_point.c)
+#if defined(PS2_AUTO_START) || defined(PS2_TRAPACAS)
+// modo deus (linha DEUS do roteiro.txt ou o menu de trapaças;
+// src/pc/spawn_point.c)
 extern int g_Ps2Deus;
+#endif
+#ifdef PS2_TRAPACAS
+// edição de teste (ps2_compilar.sh TRAPACAS=1, src/pc/ps2_trapacas.c): botões
+// da porta 1 como o kit lê (KIT_BOTAO_*, ativos em 1) e, com o menu aberto,
+// o jogo recebe "nada apertado" (Psyz_PadsPoll, ps2_resto.c)
+extern uint16_t g_Ps2PadTrapaca;
+extern int g_Ps2PadBloqueado;
 #endif
 extern int g_Ps2CartaoTeste; // 1 = modo de teste (SOTN_TESTE.MCR): nada vai para o mc0
 // n-ésimo save do SOTN no cartão de teste (bloco inteiro, SaveData do jogo)

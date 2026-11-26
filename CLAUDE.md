@@ -83,7 +83,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
 13. **Não invente API:** confira a assinatura em `$PS2SDK/ee/include` ou nos headers do
    PsyZ/kit antes de usar.
 14. **Flags de diagnóstico** (`LOG_IMEDIATO`, `SUJAR_RAM`, `CHECA_ALINHAMENTO`, `SEM_XA`,
-    `SEM_SOM`, `PS2_SOFTWARE`, `FORCAR_IOP`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no
+    `SEM_SOM`, `PS2_SOFTWARE`, `FORCAR_IOP`, `TRAPACAS`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no
     pacote: o `ps2_pacote.sh` e o `check.sh` zeram todas (lista `LIMPO` nos dois); flag
     nova entra nas duas listas.
 

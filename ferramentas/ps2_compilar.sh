@@ -56,6 +56,9 @@ aplicar "$DECOMP/tools/psyz" "$AQUI/ps2/patches/psyz.patch"
 # giantbro_helpers_2.h). Os avisos de stringop deixam de ser erro no CMakeLists.
 CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${AUTO_START:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_AUTO_START"
+# TRAPACAS=1: edição de teste (menu de trapaças com SELECT+L3, cartão próprio
+# em mc0:/SOTNTST começando com os saves dos chefes; ps2_pacote_teste.sh)
+[ "${TRAPACAS:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_TRAPACAS"
 [ "${PS2_SOFTWARE:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SOFTWARE"
 # LOG_IMEDIATO=1 (com LOG=1): cada linha do log vai ao pendrive na hora, para
 # achar onde o console trava (bem mais lento; só diagnóstico)

@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..73d4443 100644
+index f783c2b..d230c38 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -45,7 +45,15 @@ index f783c2b..73d4443 100644
  if(MSVC)
      add_compile_options(/J) # Treat char as unsigned
  else()
-@@ -386,6 +404,11 @@ set(SOURCE_FILES_STAGE_SEL
+@@ -213,6 +231,7 @@ set(SOURCE_FILES_PC
+     src/pc/sotn.c
+     src/pc/replay.c
+     src/pc/spawn_point.c
++    src/pc/ps2_trapacas.c
+     src/pc/pc.c
+     src/pc/cutscene_pc.c
+     src/pc/io.c
+@@ -386,6 +405,11 @@ set(SOURCE_FILES_STAGE_SEL
      src/st/sel/credits.c
      src/st/sel/cutscene_data.c
  )
@@ -57,7 +65,7 @@ index f783c2b..73d4443 100644
  
  set(SOURCE_FILES_STAGE_NO0
      src/pc/stages/stage_no0.c
-@@ -2410,7 +2433,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+@@ -2410,7 +2434,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
      HARD_LINK
      _internal_version_us
      __psyz
@@ -66,7 +74,7 @@ index f783c2b..73d4443 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,12 +2445,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,12 +2446,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -112,7 +120,7 @@ index f783c2b..73d4443 100644
  function(add_overlay name)
      psyz_add_module(${name} SOURCES ${ARGN} HOST ${PROJECT_NAME})
      set(_target ${name})
-@@ -2452,7 +2507,7 @@ function(add_overlay name)
+@@ -2452,7 +2508,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -121,7 +129,7 @@ index f783c2b..73d4443 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
-@@ -2462,6 +2517,11 @@ function(add_overlay name)
+@@ -2462,6 +2518,11 @@ function(add_overlay name)
  endfunction()
  
  add_overlay(sel ${SOURCE_FILES_STAGE_SEL})
@@ -133,7 +141,7 @@ index f783c2b..73d4443 100644
  add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
  add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
  add_overlay(lib ${SOURCE_FILES_STAGE_LIB})
-@@ -2609,12 +2669,36 @@ if(ENABLE_SATURN_STAGES)
+@@ -2609,12 +2670,36 @@ if(ENABLE_SATURN_STAGES)
          PC_ASSET_OVERRIDE_DIR="${SATURN_STITCH_DIR}/disks/us")
  endif()
  
@@ -513,6 +521,44 @@ index ac1c516..46f8d01 100644
  void ResetEntityArray(void) {
      s32 i, j;
      Entity* entity;
+diff --git a/src/dra/5087C.c b/src/dra/5087C.c
+index 3b71d46..af4883e 100644
+--- a/src/dra/5087C.c
++++ b/src/dra/5087C.c
+@@ -607,6 +607,15 @@ s32 func_800F16D0(void) {
+     s32 stageId;
+     RoomTeleport* tele;
+ 
++#if defined(__PS2__) && defined(PS2_TRAPACAS)
++    // port PS2: "ir para chefe/fase" do menu de trapaças (src/pc/ps2_trapacas.c)
++    {
++        int Ps2Trapaca_Fase(void);
++        if (Ps2Trapaca_Fase() >= 0) {
++            return Ps2Trapaca_Fase();
++        }
++    }
++#endif
+     if (D_8003C730 != 0)
+         return g_StageId;
+     else if (D_80097C98 == 4)
+@@ -1160,7 +1169,17 @@ void DrawMapCursor(void) {
+ 
+     poly->clut = g_ClutIds[0x170];
+ 
++#ifdef __PS2__
++    // port PS2: a POLY_GT4 do PsyZ não tem os campos da Primitive nas mesmas
++    // posições (Primitive sem o dummy, include/primitive.h); tratar uma como a
++    // outra escrevia a cor no len do pacote e as coordenadas no código
++    setRGB0(poly, tick * 0x10, tick * 0x10, tick * 0x10);
++    setRGB1(poly, tick * 0x10, tick * 0x10, tick * 0x10);
++    setRGB2(poly, tick * 0x10, tick * 0x10, tick * 0x10);
++    setRGB3(poly, tick * 0x10, tick * 0x10, tick * 0x10);
++#else
+     func_80107250((Primitive*)poly, tick * 0x10);
++#endif
+     AddPrim(&gpu_ot[OTSIZE - 1], poly);
+     g_GpuUsage.gt4++;
+ }
 diff --git a/src/dra/5F60C.c b/src/dra/5F60C.c
 index fc9b8a0..48da96f 100644
 --- a/src/dra/5F60C.c
@@ -564,6 +610,77 @@ index 1fef023..81df4eb 100644
          prim->r0 = prim->r1 = prim->r2 = prim->r3 =
              primData[0] * self->ext.playerOutline.brightness / 256;
          prim->g0 = prim->g1 = prim->g2 = prim->g3 =
+diff --git a/src/dra/game_handlers.c b/src/dra/game_handlers.c
+index 41cf5a8..57e3928 100644
+--- a/src/dra/game_handlers.c
++++ b/src/dra/game_handlers.c
+@@ -781,9 +781,21 @@ void func_800E5498(void) {
+ 
+     setSemiTrans(poly, true);
+     setShadeTex(poly, false);
++#ifdef __PS2__
++    // port PS2: a POLY_GT4 do PsyZ não tem os campos da Primitive nas mesmas
++    // posições (Primitive sem o dummy, include/primitive.h); tratar uma como a
++    // outra escrevia a cor no len do pacote e as coordenadas no código
++    setXY4(poly, 0, 0, 256, 0, 0, 256, 256, 256);
++    setUV4(poly, 16, 16, 24, 16, 16, 24, 24, 24);
++    setRGB0(poly, 0, 0, 0);
++    setRGB1(poly, 0, 0, 0);
++    setRGB2(poly, 0, 0, 0);
++    setRGB3(poly, 0, 0, 0);
++#else
+     SetPrimRect((Primitive*)poly, 0, 0, 256, 256);
+     setUV4(poly, 16, 16, 24, 16, 16, 24, 24, 24);
+     func_801072BC(poly);
++#endif
+     poly->tpage = 0x5A;
+     poly->clut = g_ClutIds[0x15F];
+     AddPrim(&ot[0x1FF], poly);
+diff --git a/src/dra/menu.c b/src/dra/menu.c
+index 4f6930c..03dee15 100644
+--- a/src/dra/menu.c
++++ b/src/dra/menu.c
+@@ -642,17 +642,40 @@ void MenuDrawSprite(
+ 
+     setSemiTrans(poly, 0);
+     setShadeTex(poly, isAlpha);
++#ifdef __PS2__
++    // port PS2: a POLY_GT4 do PsyZ não tem os campos da Primitive nas mesmas
++    // posições (Primitive sem o dummy, include/primitive.h); tratar uma como a
++    // outra escrevia a cor no len do pacote e as coordenadas no código
++    setXY4(poly, x, y, x + width, y, x, y + height, x + width, y + height);
++    setUV4(poly, u, v, u + width, v, u, v + height, u + width, v + height);
++#else
+     SetTexturedPrimRect((Primitive*)poly, x, y, width, height, u, v);
++#endif
+ 
+     if (!ScissorPolyGT4(poly, ctx)) {
+         poly->tpage = tpage;
+         poly->clut = g_ClutIds[clut];
++#ifdef __PS2__
++        // (ver acima: cor direto na POLY_GT4)
++        setRGB0(poly, colorIntensity, colorIntensity, colorIntensity);
++        setRGB1(poly, colorIntensity, colorIntensity, colorIntensity);
++        setRGB2(poly, colorIntensity, colorIntensity, colorIntensity);
++        setRGB3(poly, colorIntensity, colorIntensity, colorIntensity);
++        if (fade == 1) {
++            polyColorIntensity = (poly->y2 - poly->y0) * 4;
++            setRGB0(poly, (u8)polyColorIntensity, (u8)polyColorIntensity,
++                    (u8)polyColorIntensity);
++            setRGB1(poly, (u8)polyColorIntensity, (u8)polyColorIntensity,
++                    (u8)polyColorIntensity);
++        }
++#else
+         func_80107250(poly, colorIntensity);
+         if (fade == 1) {
+             polyColorIntensity = (poly->y2 - poly->y0) * 4;
+             func_801071CC(poly, polyColorIntensity, 0);
+             func_801071CC(poly, polyColorIntensity, 1);
+         }
++#endif
+         if (fade == 2) {
+             temp = poly->x0;
+             poly->x0 = poly->x2 = poly->x1;
 diff --git a/src/pc/cutscene_pc.c b/src/pc/cutscene_pc.c
 index 1bafe21..fbf1d71 100644
 --- a/src/pc/cutscene_pc.c
@@ -628,6 +745,363 @@ index fb0b59c..0c90b3f 100644
 +#ifndef __PS2__ // port PS2: main em ps2/psyz_ps2/ps2_main.c
  int main(int argc, char* argv[]) { return Main(argc, argv); }
 +#endif
+diff --git a/src/pc/ps2_trapacas.c b/src/pc/ps2_trapacas.c
+new file mode 100644
+index 0000000..9893893
+--- /dev/null
++++ b/src/pc/ps2_trapacas.c
+@@ -0,0 +1,351 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Port PS2 (Retrogames): menu de trapaças da edição de teste (ps2_compilar.sh
++// TRAPACAS=1). SELECT + L3 abre e fecha; cima/baixo escolhe, esquerda/direita
++// troca o chefe ou a fase, X ou círculo executa, triângulo fecha. Com o menu
++// aberto o jogo não recebe os botões (ps2_resto.c) e o Alucard fica
++// invencível. O texto sai pela fonte de depuração do próprio jogo (FntLoad e
++// FntOpen do boot do DRA; FntPrint + FntFlush aqui).
++//
++// "Ir para chefe/fase" usa o mesmo caminho de quando o Alucard passa por uma
++// porta de fase: uma entrada da tabela de portas (ROOM_TELEPORT: sala e
++// posição de chegada) + Play_PrepareNextStage. O número da fase sai de
++// Ps2Trapaca_Fase (gancho no func_800F16D0, 5087C.c), porque a tabela só
++// guarda a versão do castelo normal (o jogo inverte pela fase de origem).
++// Sem as flags da história (castelo invertido sem ter chegado lá, por
++// exemplo) a fase pode se comportar diferente do jogo normal: é teste.
++#include "pc.h"
++#include "dra.h"
++
++#ifdef PS2_TRAPACAS
++#include <stdint.h>
++
++// ps2/psyz_ps2/ps2_interno.h (não incluído aqui: tipos do jogo)
++extern uint16_t g_Ps2PadTrapaca;
++extern int g_Ps2PadBloqueado;
++extern int g_Ps2Deus;
++
++void AddToInventory(u16 id, EquipKind kind); // 5D5BC.c
++u32 CheckAndDoLevelUp(void);                 // 5D5BC.c
++void PlaySfx(s16 sfxId);                     // sound.c
++
++// botões como o kit lê (kit/controle.h, ordem do PS1, ativos em 1)
++#define B_SELECT 0x0001u
++#define B_L3 0x0002u
++#define B_CIMA 0x0010u
++#define B_DIREITA 0x0020u
++#define B_BAIXO 0x0040u
++#define B_ESQUERDA 0x0080u
++#define B_TRIANGULO 0x1000u
++#define B_CIRCULO 0x2000u
++#define B_X 0x4000u
++
++typedef struct {
++    const char* nome;
++    s16 fase;
++} Destino;
++
++// fases de chefe (a do castelo invertido entra pela porta da normal
++// correspondente, ver Ps2Trapaca_Fase)
++static const Destino s_Chefes[] = {
++    {"Doppelganger10", STAGE_BO4},
++    {"Hipogrifo", STAGE_BO5},
++    {"Minotauro e Lobisomem", STAGE_BO2},
++    {"Scylla", STAGE_BO3},
++    {"Olrox", STAGE_BO0},
++    {"Legiao (Granfaloon)", STAGE_BO1},
++    {"Cerbero", STAGE_BO7},
++    {"Richter", STAGE_BO6},
++    {"Criatura", STAGE_RBO4},
++    {"Doppelganger40", STAGE_RBO5},
++    {"Medusa", STAGE_RBO3},
++    {"Akmodan II", STAGE_RBO7},
++    {"Beelzebub", STAGE_RBO1},
++    {"Morte", STAGE_RBO2},
++    {"Trevor, Grant e Sypha", STAGE_RBO0},
++    {"Galamoth", STAGE_RBO8},
++    {"Shaft e Dracula", STAGE_RBO6},
++};
++
++static const Destino s_Fases[] = {
++    {"Entrada do castelo", STAGE_NP3},
++    {"Laboratorio", STAGE_NZ0},
++    {"Galeria de marmore", STAGE_NO0},
++    {"Muralha externa", STAGE_NO1},
++    {"Biblioteca", STAGE_LIB},
++    {"Torre do relogio", STAGE_NZ1},
++    {"Capela real", STAGE_DAI},
++    {"Torre do castelo", STAGE_TOP},
++    {"Coliseu", STAGE_ARE},
++    {"Aposentos do Olrox", STAGE_NO2},
++    {"Cavernas", STAGE_NO4},
++    {"Mina abandonada", STAGE_CHI},
++    {"Catacumbas", STAGE_CAT},
++    {"Centro do castelo", STAGE_CEN},
++    {"Inv: entrada", STAGE_RNO3},
++    {"Inv: laboratorio", STAGE_RNZ0},
++    {"Inv: galeria", STAGE_RNO0},
++    {"Inv: muralha", STAGE_RNO1},
++    {"Inv: biblioteca", STAGE_RLIB},
++    {"Inv: torre do relogio", STAGE_RNZ1},
++    {"Inv: capela", STAGE_RDAI},
++    {"Inv: torre do castelo", STAGE_RTOP},
++    {"Inv: coliseu", STAGE_RARE},
++    {"Inv: aposentos", STAGE_RNO2},
++    {"Inv: cavernas", STAGE_RNO4},
++    {"Inv: mina", STAGE_RCHI},
++    {"Inv: catacumbas", STAGE_RCAT},
++    {"Inv: centro", STAGE_RCEN},
++};
++
++enum {
++    L_DEUS,
++    L_ENCHER,
++    L_FORCA,
++    L_NIVEL1,
++    L_NIVEL10,
++    L_RELIQUIAS,
++    L_ITENS,
++    L_CHEFE,
++    L_FASE,
++    L_FECHAR,
++    N_LINHAS
++};
++
++static int s_Aberto;
++static int s_Linha;
++static int s_Chefe;
++static int s_FaseSel;
++static u16 s_Antes;     // botões do VSync anterior
++static u32 s_QuadroTxt; // g_Timer do último texto (1 vez por quadro do jogo)
++static const char* s_Aviso = "";
++static int s_Warp = -1; // fase pedida pelo menu (Ps2Trapaca_Fase)
++
++// gancho do func_800F16D0 (5087C.c): -1 = sem ida pelo menu
++int Ps2Trapaca_Fase(void) { return s_Warp; }
++
++// entrada da tabela de portas que chega na fase (a do castelo normal ou a do
++// invertido: o jogo usa a mesma tabela, com a fase de origem dizendo qual)
++static int AcharPorta(s32 fase) {
++    s32 normal = fase & ~STAGE_INVERTEDCASTLE_FLAG;
++    s32 inv = fase & STAGE_INVERTEDCASTLE_FLAG;
++    s32 i, outra = -1;
++    RoomTeleport* t;
++
++    for (i = 0; i < 131; i++) {
++        t = ROOM_TELEPORT(i);
++        if ((t->stageId & ~STAGE_INVERTEDCASTLE_FLAG) != normal) {
++            continue;
++        }
++        if ((t->unk6 & STAGE_INVERTEDCASTLE_FLAG) == inv) {
++            return i;
++        }
++        if (outra < 0) {
++            outra = i;
++        }
++    }
++    return outra;
++}
++
++static int PodeIr(void) {
++    return g_GameState == Game_Play && g_GameStep == Play_Default &&
++           g_GameEngineStep == Engine_Normal && s_Warp < 0;
++}
++
++static void IrPara(s32 fase) {
++    s32 porta = AcharPorta(fase);
++    if (porta < 0) {
++        s_Aviso = "sem porta para essa fase";
++        return;
++    }
++    if (!PodeIr()) {
++        s_Aviso = "agora nao da (carregando?)";
++        return;
++    }
++    s_Warp = fase;
++    D_8006C374 = porta;
++    D_8003C730 = 0;
++    HideMap();
++    g_GameStep = Play_PrepareNextStage;
++    s_Aberto = 0;
++    g_Ps2PadBloqueado = 0;
++}
++
++static void SubirNivel(s32 n) {
++    s32 alvo = g_Status.level + n, i;
++    if (alvo > 99) {
++        alvo = 99;
++    }
++    if (alvo <= g_Status.level) {
++        s_Aviso = "ja no nivel 99";
++        return;
++    }
++    if (g_Status.exp < (u32)g_ExpNext[alvo]) {
++        g_Status.exp = g_ExpNext[alvo];
++    }
++    // o CheckAndDoLevelUp devolve cedo enquanto mostra a subida anterior
++    for (i = 0; i < 8 && g_Status.level < alvo; i++) {
++        CheckAndDoLevelUp();
++    }
++    s_Aviso = "nivel subiu";
++}
++
++static int NomeOk(const char* n) { return n && n[0] && n[0] != '-'; }
++
++static void Executar(void) {
++    s32 i;
++    switch (s_Linha) {
++    case L_DEUS:
++        g_Ps2Deus = !g_Ps2Deus;
++        s_Aviso = g_Ps2Deus ? "invencivel" : "normal";
++        break;
++    case L_ENCHER:
++        g_Status.hp = g_Status.hpMax;
++        g_Status.mp = g_Status.mpMax;
++        g_Status.hearts = g_Status.heartsMax;
++        s_Aviso = "HP, MP e coracoes cheios";
++        break;
++    case L_FORCA:
++        for (i = 0; i < LEN(g_Status.statsBase); i++) {
++            g_Status.statsBase[i] = 99;
++        }
++        s_Aviso = "status em 99";
++        break;
++    case L_NIVEL1:
++        SubirNivel(1);
++        break;
++    case L_NIVEL10:
++        SubirNivel(10);
++        break;
++    case L_RELIQUIAS:
++        // familiares só "achados" (ligar um de cada vez pelo menu do jogo)
++        for (i = 0; i < NUM_AVAIL_RELICS; i++) {
++            g_Status.relics[i] |= RELIC_FLAG_FOUND;
++            if (g_RelicDefs[i].unk0C <= 0) {
++                g_Status.relics[i] |= RELIC_FLAG_ACTIVE;
++            }
++        }
++        s_Aviso = "reliquias ganhas";
++        break;
++    case L_ITENS:
++        for (i = 1; i < NUM_HAND_ITEMS; i++) {
++            if (NomeOk(g_EquipDefs[i].name)) {
++                AddToInventory(i, EQUIP_HAND);
++            }
++        }
++        for (i = 1; i < NUM_BODY_ITEMS; i++) {
++            if (NomeOk(g_AccessoryDefs[i].name)) {
++                AddToInventory(i, EQUIP_ARMOR);
++            }
++        }
++        s_Aviso = "+1 de cada item";
++        break;
++    case L_CHEFE:
++        IrPara(s_Chefes[s_Chefe].fase);
++        break;
++    case L_FASE:
++        IrPara(s_Fases[s_FaseSel].fase);
++        break;
++    case L_FECHAR:
++        s_Aberto = 0;
++        break;
++    }
++}
++
++// a tela da fase tem 256 px (~31 letras de 8 px a partir de x=8); a fonte
++// de depuração não tem '<' e '>' certos: cursor '*' e escolha entre ( )
++static void Desenhar(void) {
++    static const char* nomes[N_LINHAS] = {
++        "INVENCIVEL", "ENCHER HP/MP/CORACOES", "STATUS NO MAXIMO",
++        "SUBIR 1 NIVEL", "SUBIR 10 NIVEIS", "TODAS AS RELIQUIAS",
++        "TODOS OS ITENS", "IR PARA CHEFE", "IR PARA FASE", "FECHAR",
++    };
++    s32 i;
++    if (s_QuadroTxt == g_Timer) {
++        return; // já escrito neste quadro do jogo (o VSync pode vir 2 vezes)
++    }
++    s_QuadroTxt = g_Timer;
++    FntPrint("== TRAPACAS ==   NIVEL %d\n", g_Status.level);
++    for (i = 0; i < N_LINHAS; i++) {
++        FntPrint("%c %s", i == s_Linha ? '*' : ' ', nomes[i]);
++        if (i == L_DEUS) {
++            FntPrint(": %s", g_Ps2Deus ? "SIM" : "NAO");
++        }
++        FntPrint("\n");
++    }
++    if (s_Linha == L_CHEFE) {
++        FntPrint("  (%s) ESQ/DIR\n", s_Chefes[s_Chefe].nome);
++    } else if (s_Linha == L_FASE) {
++        FntPrint("  (%s) ESQ/DIR\n", s_Fases[s_FaseSel].nome);
++    } else {
++        FntPrint("\n");
++    }
++    FntPrint("X: FAZ  TRIANGULO: SAI\n%s\n", s_Aviso);
++    // o DRA do US não chama FntFlush no laço (só as versões antes da JP 1.0):
++    // o texto vai para a tela aqui
++    FntFlush(-1);
++}
++
++// uma vez por VSync (SpawnPoint_OnFrame)
++void Trapacas_OnFrame(void) {
++    u16 b = g_Ps2PadTrapaca;
++    u16 novo = b & ~s_Antes;
++    s32 n;
++    s_Antes = b;
++
++    // ida pelo menu: o gancho vale até a fase nova estar rodando
++    if (s_Warp >= 0 && g_GameState == Game_Play &&
++        g_GameEngineStep == Engine_Normal && g_StageId == s_Warp) {
++        s_Warp = -1;
++    }
++    if ((b & (B_SELECT | B_L3)) == (B_SELECT | B_L3) &&
++        (novo & (B_SELECT | B_L3))) {
++        if (s_Aberto) {
++            s_Aberto = 0;
++        } else if (g_GameState == Game_Play &&
++                   g_GameEngineStep == Engine_Normal) {
++            s_Aberto = 1;
++            s_Aviso = "";
++        }
++        novo = 0;
++    }
++    if (s_Aberto && (g_GameState != Game_Play ||
++                     g_GameEngineStep != Engine_Normal)) {
++        s_Aberto = 0; // o jogo saiu do modo normal (morte, menu, carga)
++    }
++    g_Ps2PadBloqueado = s_Aberto;
++    if (!s_Aberto) {
++        return;
++    }
++    // aberto: o jogo segue rodando, o Alucard não leva dano
++    if (g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] < 2) {
++        g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] = 2;
++    }
++    if (novo & B_CIMA) {
++        s_Linha = (s_Linha + N_LINHAS - 1) % N_LINHAS;
++        PlaySfx(SFX_UI_MOVE);
++    }
++    if (novo & B_BAIXO) {
++        s_Linha = (s_Linha + 1) % N_LINHAS;
++        PlaySfx(SFX_UI_MOVE);
++    }
++    if (novo & (B_ESQUERDA | B_DIREITA)) {
++        n = (novo & B_DIREITA) ? 1 : -1;
++        if (s_Linha == L_CHEFE) {
++            s_Chefe = (s_Chefe + n + LEN(s_Chefes)) % LEN(s_Chefes);
++        } else if (s_Linha == L_FASE) {
++            s_FaseSel = (s_FaseSel + n + LEN(s_Fases)) % LEN(s_Fases);
++        }
++        PlaySfx(SFX_UI_MOVE);
++    }
++    if (novo & B_TRIANGULO) {
++        s_Aberto = 0;
++    } else if (novo & (B_X | B_CIRCULO)) {
++        PlaySfx(SFX_UI_CONFIRM);
++        Executar();
++    }
++    g_Ps2PadBloqueado = s_Aberto;
++    if (s_Aberto) {
++        Desenhar();
++    }
++}
++#endif // PS2_TRAPACAS
 diff --git a/src/pc/sim_pc.c b/src/pc/sim_pc.c
 index dd93e75..f1212eb 100644
 --- a/src/pc/sim_pc.c
@@ -681,7 +1155,7 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..b32bf02 100644
+index 582b132..a0a6fe4 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
 @@ -20,6 +20,20 @@ static const struct SpawnPoint s_SpawnPoints[] = {
@@ -705,7 +1179,7 @@ index 582b132..b32bf02 100644
  };
  
  enum SpawnPointStep {
-@@ -33,6 +47,105 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +47,106 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -782,8 +1256,9 @@ index 582b132..b32bf02 100644
 +           (int)g_GameStep);
 +}
 +
-+#ifdef PS2_AUTO_START
-+// Modo deus (só teste: linha "DEUS" no roteiro.txt, ps2_resto.c). O mesmo
++#if defined(PS2_AUTO_START) || defined(PS2_TRAPACAS)
++// Modo deus (só teste: linha "DEUS" no roteiro.txt, ps2_resto.c, ou o menu de
++// trapaças da edição de teste, ps2_trapacas.c). O mesmo
 +// temporizador das poções de invencibilidade: com ele ligado o DRA pula o
 +// tratamento de dano (sem recuo, agarrão nem petrificação; 692E8.c). O HP
 +// fica cheio para o que não passa por ali (queda em espinhos etc.).
@@ -805,20 +1280,26 @@ index 582b132..b32bf02 100644
 +        g_Status.hp = g_Status.hpMax;
 +    }
 +}
-+#endif // PS2_AUTO_START
++#endif // PS2_AUTO_START || PS2_TRAPACAS
 +#endif
 +
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +176,12 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +177,18 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  
 +#ifdef __PS2__
 +    SaveDeTeste_OnFrame();
-+#ifdef PS2_AUTO_START
++#if defined(PS2_AUTO_START) || defined(PS2_TRAPACAS)
 +    Deus_OnFrame();
++#endif
++#ifdef PS2_TRAPACAS
++    {
++        void Trapacas_OnFrame(void); // ps2_trapacas.c
++        Trapacas_OnFrame();
++    }
 +#endif
 +#endif
      if (s_Step == SpawnPoint_ClearLoadState) {

@@ -2,12 +2,14 @@
 # Bancada (boot no wLE): copia um arquivo do PC para mass:/APPS/SOTN/ do
 # pendrive (substitui o de mesmo nome) e, com RODAR=1, roda o ELF copiado e
 # tira fotos da tela. Não use com outra bancada rodando (Tekken etc.).
-# Uso: bash ferramentas/bancada_wle/enviar.sh <arquivo> [RODAR=1]
+# Uso: [FOTOS=n] bash ferramentas/bancada_wle/enviar.sh <arquivo> [RODAR=1]
+#   FOTOS: quantas fotos depois de rodar (uma a cada 3 s; padrão 12)
 #
 # Os botões seguem posições fixas das listas do wLE (confira as fotos):
 #   dispositivos: mc0 mc1 hdd0 cdfs mass host MISC; mass:/APPS/: ../ BOOT/
 #   PS2LINK/ SMW/ SOTN/ ...; mass:/APPS/SOTN/: ../ bu00/ bu10/ recordings/
-#   sotn.elf sotn_log.elf ... Pasta nova que entre antes muda a conta.
+#   sotn.elf sotn_dados.elf sotn_log.elf (o wLE lista os ELFs antes dos outros
+#   arquivos) ... Pasta ou ELF novo que entre antes muda a conta.
 # A cópia não tem confirmação daqui (o host: do wLE é só leitura): o script
 # espera tamanho/250 KB + 20 s e fotografa a tela (/tmp/bancada_envio_2.jpg).
 set -u
@@ -41,13 +43,13 @@ echo "copiado? confira /tmp/bancada_envio_2.jpg (lista da pasta, sem a janela de
 if [ "${2:-}" = "RODAR=1" ]; then
     NOME="$(basename "$ARQ")"
     case "$NOME" in
-        sotn.elf) N=4 ;; sotn_log.elf) N=5 ;; *) echo "só sotn.elf/sotn_log.elf rodam"; exit 0 ;;
+        sotn.elf) N=4 ;; sotn_log.elf) N=6 ;;   # 5 = sotn_dados.elf (V55+) *) echo "só sotn.elf/sotn_log.elf rodam"; exit 0 ;;
     esac
     listen_parar
     P TRIANGLE 1; P CIRCLE 2                         # recarrega a pasta (cursor no topo)
     for i in $(seq 1 $N); do P DOWN; done
     ps2tela /tmp/bancada_envio_3.jpg >/dev/null       # cursor no ELF que vai rodar
     P CIRCLE 0.1
-    fotos 12 3 /tmp/bancada_grade.jpg || exit 1
+    fotos "${FOTOS:-12}" 3 /tmp/bancada_grade.jpg || exit 1
     echo "fotos em /tmp/bancada_grade.jpg (uma a cada 3 s; o ELF selecionado em /tmp/bancada_envio_3.jpg)"
 fi

@@ -77,6 +77,16 @@ u8* rc_traduzir_quieto(u32 a, int tam) {
 
 typedef u32 (*Nativa8)(u32, u32, u32, u32, u32, u32, u32, u32);
 
+// argumento para C que aponta para o scratchpad do PS1 (ex.: o rbo6 chama
+// RotMatrix(0x1F800040, 0x1F800000)): vira o g_Scratchpad. No PS2,
+// 0x1F800000 é área de hardware: o console real dá erro de barramento (o
+// PCSX2 ignora o acesso), então isso não pode chegar cru ao C.
+static inline u32 ArgNativo(u32 a) {
+    if (a - SCRATCH_PS1 < SCRATCH_TAM)
+        return (u32)(uintptr_t)(g_Scratchpad + (a - SCRATCH_PS1));
+    return a;
+}
+
 u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
     u32 salvo = rc.sp;
     u32 r;
@@ -89,7 +99,9 @@ u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
     // o C chamado pode chamar código traduzido de volta: a pilha continua
     // abaixo do quadro de quem chamou
     rc.sp = sp;
-    r = ((Nativa8)f)(a0, a1, a2, a3, p[0], p[1], p[2], p[3]);
+    r = ((Nativa8)f)(ArgNativo(a0), ArgNativo(a1), ArgNativo(a2),
+                     ArgNativo(a3), ArgNativo(p[0]), ArgNativo(p[1]),
+                     ArgNativo(p[2]), ArgNativo(p[3]));
     rc.sp = salvo;
     return r;
 }

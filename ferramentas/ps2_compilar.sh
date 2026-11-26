@@ -66,6 +66,10 @@ CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 # CHECA_ALINHAMENTO=1: avisa acesso desalinhado do código recompilado (no
 # console é Address Error; no PCSX2 passa) (só diagnóstico)
 [ "${CHECA_ALINHAMENTO:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_CHECA_ALINHAMENTO"
+# SEM_XA=1: o leitor de música/vídeo do disco não lê nada (só diagnóstico)
+[ "${SEM_XA:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SEM_XA"
+# SEM_SOM=1: sem audsrv nem thread de som (só diagnóstico)
+[ "${SEM_SOM:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SEM_SOM"
 # Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
 # cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
 # Uma pasta de build por variante, para trocar de variante sem recompilar tudo.

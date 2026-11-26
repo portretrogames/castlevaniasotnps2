@@ -87,6 +87,7 @@ extern volatile int g_Ps2VigiaThread;      // -1 = sem vigia (o VBlank acorda)
 extern const char* volatile g_Ps2Passo;    // thread do jogo
 // ps2_excecao.c (sotn_log.elf): exceção do EE vai para o log (causa, EPC...)
 void Ps2Excecao_Instalar(void);
+void Ps2Excecao_Texto(char* s, unsigned n); // "-" ou causa/EPC/... (vigia)
 extern const char* volatile g_Ps2PassoSom; // thread de som
 extern const char* volatile g_Ps2PassoXa;  // thread da música
 extern volatile unsigned g_Ps2SomVoltas;   // voltas da thread de som

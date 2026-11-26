@@ -382,6 +382,7 @@ int main(int argc, char* argv[]) {
     Ps2_LogAgora();
     g_Ps2Passo = "Main";
     int r = Main(n, args);
+    g_Ps2Passo = "Main terminou"; // a vigia mostra (o log pode não chegar)
     printf("ps2: Main terminou com %d\n", r);
 #ifdef PS2_LOG
     kit_log_gravar();

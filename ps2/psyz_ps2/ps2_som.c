@@ -273,6 +273,11 @@ static void Laco(void* arg) {
 }
 
 int Ps2Som_Iniciar(void) {
+#ifdef PS2_SEM_SOM
+    // diagnóstico (ps2_compilar.sh SEM_SOM=1): sem audsrv nem thread de som
+    printf("ps2: som: desligado (SEM_SOM)\n");
+    return 0;
+#endif
     static int feito, ok;
     if (feito) {
         return ok;

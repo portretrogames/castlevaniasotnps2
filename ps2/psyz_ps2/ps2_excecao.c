@@ -15,9 +15,22 @@
 
 #ifdef PS2_LOG
 static volatile u32 ex_cause, ex_epc, ex_bad, ex_ra, ex_sp;
-static volatile int ex_vezes;
+static volatile int ex_vezes, ex_thread;
+
+// Para a vigia (ps2_vigia.c) gravar em toda linha: o log normal pode não
+// chegar ao pendrive depois da exceção, a vigia segue gravando.
+void Ps2Excecao_Texto(char* s, unsigned n) {
+    if (!ex_vezes) {
+        snprintf(s, n, "-");
+        return;
+    }
+    snprintf(s, n, "excode=%u epc=%08X bad=%08X ra=%08X sp=%08X th=%d n=%d",
+             (unsigned)((ex_cause >> 2) & 0x1F), (unsigned)ex_epc, (unsigned)ex_bad,
+             (unsigned)ex_ra, (unsigned)ex_sp, ex_thread, ex_vezes);
+}
 
 static void PosExcecao(void) {
+    ex_thread = GetThreadId();
     printf("ps2: EXCECAO excode=%u cause=%08X epc=%08X badvaddr=%08X ra=%08X "
            "sp=%08X thread=%d passo=%s\n",
            (unsigned)((ex_cause >> 2) & 0x1F), (unsigned)ex_cause, (unsigned)ex_epc,
@@ -36,6 +49,7 @@ static int Tratador(EE_RegFrame* f) {
         ex_bad = f->badvaddr;
         ex_ra = f->ra[0];
         ex_sp = f->sp[0];
+        ex_thread = -1; // a thread é conhecida em PosExcecao
     }
     f->epc = (u32)(uintptr_t)PosExcecao; // volta (eret) já em PosExcecao
     return 0;
@@ -56,4 +70,5 @@ void Ps2Excecao_Instalar(void) {
 }
 #else
 void Ps2Excecao_Instalar(void) {}
+void Ps2Excecao_Texto(char* s, unsigned n) { snprintf(s, n, "-"); }
 #endif

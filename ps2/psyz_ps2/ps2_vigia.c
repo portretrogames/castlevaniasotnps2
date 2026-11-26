@@ -68,7 +68,7 @@ static void Estado(int id, char* s, size_t n) {
 
 static void Laco(void* arg) {
     (void)arg;
-    char linha[512], jogo[12], som[12], xa[12], tela[192];
+    char linha[640], jogo[12], som[12], xa[12], tela[192], ex[96];
     for (unsigned k = 0; k < VIGIA_LINHAS; k++) {
         SleepThread();
         Estado(principal, jogo, sizeof(jogo));
@@ -77,13 +77,14 @@ static void Laco(void* arg) {
         unsigned lidos = 0, faltas = 0;
         Ps2Xa_Estatisticas(&lidos, &faltas);
         Ps2Gpu_Tela(tela, sizeof(tela));
+        Ps2Excecao_Texto(ex, sizeof(ex));
         int n = snprintf(linha, sizeof(linha),
                          "vb=%u q=%u iso=%u xa=%u/%u est=%d/%u/%u filme=%d cd=%u area=%d | "
-                         "%s | jogo %s [%s] | som %s [%s] %u | xa %s [%s]\n",
+                         "%s | jogo %s [%s] | som %s [%s] %u | xa %s [%s] | ex %s\n",
                          Ps2Tela_VBlanks(), g_Ps2QuadrosTotal, Ps2Iso_Leituras(), lidos, faltas,
                          g_GameState, g_GameStep, g_GameEngineStep, g_IsMoviePlaying, g_CdStep,
                          g_StageId, tela, jogo, g_Ps2Passo, som, g_Ps2PassoSom,
-                         g_Ps2SomVoltas, xa, g_Ps2PassoXa);
+                         g_Ps2SomVoltas, xa, g_Ps2PassoXa, ex);
         if (n <= 0) {
             continue;
         }

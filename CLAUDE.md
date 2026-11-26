@@ -51,8 +51,9 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`.
 9. **Não invente API:** confira a assinatura em `$PS2SDK/ee/include` ou nos headers do
    PsyZ/kit antes de usar.
 10. **Flags de diagnóstico** (`LOG_IMEDIATO`, `SUJAR_RAM`, `CHECA_ALINHAMENTO`, `SEM_XA`,
-    `SEM_SOM`, `PS2_SOFTWARE`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no pacote: o
-    `ps2_pacote.sh` zera todas (lista `LIMPO`); flag nova entra nessa lista.
+    `SEM_SOM`, `PS2_SOFTWARE`, `FORCAR_IOP`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no
+    pacote: o `ps2_pacote.sh` e o `check.sh` zeram todas (lista `LIMPO` nos dois); flag
+    nova entra nas duas listas.
 
 ## Comandos (dentro de `Codigo/`)
 - Antes, uma vez: `bash ferramentas/pc_compilar.sh console`.
@@ -61,7 +62,8 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`.
 - **Build de teste:** `LOG=1 AUTO_START=1 [ESTAGIO=<fase>] [SAVE=<save.mcr>] bash
   ferramentas/ps2_compilar.sh`. O bot lê `roteiro.txt` ao lado do ELF (`FORTE`, `DEUS`;
   o `ps2_chefes.sh` o cria em `ps2/teste/` para o PCSX2; no pendrive fica em `APPS/SOTN/`).
-- **Verificação rápida:** `./check.sh` (build + git) ou `./check.sh 30` (+ 30 s no PCSX2).
+- **Verificação rápida:** `./check.sh` (build com as flags zeradas + git) ou `./check.sh 30`
+  (+ 30 s no PCSX2: nenhum aviso `rc: ` do runtime e o jogo ainda desenhando no fim).
 - **PCSX2:** `bash ferramentas/ps2_pcsx2.sh [segundos] [rótulo]` → log e fotos em
   `../ELF OU ISO TESTE/resultados_logs/pcsx2/`. Chefes: `ferramentas/ps2_chefes.sh`.
 - **Comprimir:** `bash ferramentas/ps2_comprimir.sh <entrada.elf> <saida.elf>`.

@@ -733,6 +733,8 @@ def main():
             except ValueError:
                 raise Erro("conhecidos.txt:%d: esperado 'overlay endereço(hex) descarta|nulo'" % (k + 1))
             if l[0] == nome:
+                if end in simb.descartes or end in simb.nulos:
+                    raise Erro("conhecidos.txt:%d: 0x%08X já tem uma ação" % (k + 1, end))
                 (simb.descartes if l[2] == "descarta" else simb.nulos).add(end)
 
     # .c do overlay (ordem do yaml) e as funções/rodata ainda em assembly

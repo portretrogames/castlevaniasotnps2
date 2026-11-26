@@ -37,12 +37,13 @@ INI_BSS = 0x8017A000  # início da região da arma no PS1
 FIM_BSS = 0x8017D000
 
 # nome de segmento/arquivo da arma: w_XXX ou w_XXX_sufixo (ex.: w_001_001)
-SUFIXO = r"(?:_[A-Za-z0-9]+)?"
+SUFIXO = r"(?:_[A-Za-z0-9_]+)?"
 
 
 def ler_segmentos_codigo(yaml):
-    """[(start, [ids de arma])] dos segmentos de código do yaml (o segmento
-    não tem nome: a arma vem do nome dos subsegmentos w_XXX)"""
+    """[(start, fim, [ids de arma])] dos segmentos de código do yaml (o
+    segmento não tem nome: a arma vem do nome dos subsegmentos w_XXX; o fim é o
+    start do segmento seguinte, ou None no último)"""
     segs = []
     with open(yaml, encoding="utf-8") as f:
         linhas = f.readlines()
@@ -57,7 +58,10 @@ def ler_segmentos_codigo(yaml):
         m = re.match(r"^\s*-\s*\[\s*0x[0-9A-Fa-f]+\s*,\s*[\w.]+\s*,\s*w_(\d{3})" + SUFIXO + r"\s*\]", l)
         if m and segs and m.group(1) not in segs[-1]["ids"]:
             segs[-1]["ids"].append(m.group(1))
-    return [(g["start"], g["ids"]) for g in segs if g["start"] is not None and g["ids"]]
+    for g, prox in zip(segs, segs[1:] + [None]):
+        g["fim"] = prox["start"] if prox else None
+    return [(g["start"], g["fim"], g["ids"]) for g in segs
+            if g["start"] is not None and g["ids"]]
 
 
 def bss_por_arma(raiz, yaml):
@@ -82,7 +86,7 @@ def bss_por_arma(raiz, yaml):
         if m:
             syms.setdefault(int(m.group(2), 16), set()).add((int(m.group(3), 16), m.group(1)))
     r = {}
-    for start, ids in ler_segmentos_codigo(yaml):
+    for start, _, ids in ler_segmentos_codigo(yaml):
         for id_ in ids:
             r.setdefault(id_, set()).update(syms.get(start, ()))
     return r, [caminho]
@@ -108,36 +112,61 @@ def gerar_bss(lista):
     return "\n".join(out), FIM_BSS - base
 
 
-def relocar_ponteiros(partes, rotulos, fim_dados, pend, id_):
-    """troca '.word 0x8017XXXX' da região da arma por rótulos; devolve
-    (partes, {(vram, nome)} novos para a .bss)"""
+def fim_da_imagem(raiz, id_):
+    """(endereço do PS1 logo depois do último byte do assembly da arma, .s lidos)"""
+    base = os.path.join(raiz, "asm", "us", "weapon")
+    arqs = glob.glob(os.path.join(base, "data", "w_%s*.s" % id_))
+    arqs = [a for a in arqs if re.match(r"^w_%s%s\.\w+\.s$" % (id_, SUFIXO), os.path.basename(a))]
+    for d in ("matchings", "nonmatchings"):
+        arqs += glob.glob(os.path.join(base, d, "w_%s" % id_, "*.s"))
+    fim = INI_BSS
+    for a in sorted(arqs):
+        with open(a, encoding="utf-8") as f:
+            t = f.read()
+        if os.sep + "data" + os.sep not in a:
+            # .s de função: só o corpo. Depois do .size da última função vem o
+            # enchimento de zeros do slot, desmontado como nop
+            t = t.split("\n.size", 1)[0]
+        for v in re.findall(r"/\*\s*[0-9A-Fa-f]+\s+(8017[0-9A-Fa-f]{4})\b", t):
+            fim = max(fim, int(v, 16) + 4)
+    return fim, sorted(arqs)
+
+
+def relocar_ponteiros(bruto, inicio_img, fim_img, pend, nomes_bss, id_):
+    """Ponteiros crus do PS1 no .s do splat ('.word 0x8017XXXX', valor que o
+    splat não rotulou por apontar para a .bss da arma) viram rótulos da .bss
+    reconstruída (no endereço do PS1). Só valores que já eram número no .s
+    original: tabelas de salto (.word .L...) não passam por aqui. Ponteiro para
+    dentro da imagem da arma (código/dados/rodata, [inicio_img, fim_img)) é
+    erro: precisa de rótulo de verdade. Devolve o texto e os (vram, nome)
+    novos para a .bss; nomes_bss (vram -> nome) é atualizado."""
     extra = set()
-    if not rotulos:
-        return partes, extra
-    prefixo = re.match(r"^(D_[0-9A-F]+_)", rotulos[0][1])
-    bss_nomes = {v: n for v, n in pend}
 
     def nome_para(a):
-        # dentro dos dados: o rótulo mais perto abaixo (+ deslocamento)
-        if rotulos[0][0] <= a < fim_dados:
-            base = max((v, n) for v, n in rotulos if v <= a)
-            return base[1] if base[0] == a else "%s + 0x%X" % (base[1], a - base[0])
-        if a in bss_nomes:
-            return bss_nomes[a]
-        if not prefixo:
-            sys.exit("armas.py: w_%s: ponteiro 0x%08X sem rótulo e sem prefixo" % (id_, a))
-        n = "%s%08X" % (prefixo.group(1), a)
-        extra.add((a, n))
-        bss_nomes[a] = n
-        return n
+        if inicio_img <= a < fim_img:
+            sys.exit("armas.py: w_%s: ponteiro cru 0x%08X para dentro da arma "
+                     "(código/dados): sem tratamento automático" % (id_, a))
+        if a not in nomes_bss:
+            nomes_bss[a] = "D_%X_%08X" % (pend, a)  # pend = start do segmento
+            extra.add((a, nomes_bss[a]))
+        return nomes_bss[a]
 
-    def troca(m):
+    def operando(t):
+        m = re.match(r"^0x([0-9A-Fa-f]{8})$", t.strip())
+        if not m:
+            return t
         a = int(m.group(1), 16)
         if not (INI_BSS <= a < FIM_BSS):
-            return m.group(0)
-        return ".word %s" % nome_para(a)
+            return t
+        return " " + nome_para(a)
 
-    return [re.sub(r"\.word 0x([0-9A-Fa-f]{8})\b", troca, p) for p in partes], extra
+    def linha(m):
+        ops = m.group(2).split(",")
+        return m.group(1) + ",".join(operando(o) for o in ops)
+
+    # '.word' depois do comentário de endereço do splat; operandos até o fim
+    texto = re.sub(r"^(\s*(?:/\*.*?\*/\s*)?\.word\s)([^\n#]*)", linha, bruto, flags=re.M)
+    return texto, extra
 
 
 def main():
@@ -160,6 +189,7 @@ def main():
             armas.setdefault(m.group(1), []).append((nome, tipo))
 
     bss, deps_bss = bss_por_arma(raiz, yaml)
+    segs_codigo = ler_segmentos_codigo(yaml)
     deps = [yaml] + deps_bss
     ids = []
     total_bss = 0
@@ -167,8 +197,16 @@ def main():
     for id_ in sorted(set(armas) | set(bss)):
         definidos = set()
         partes = []
-        rotulos = []  # (vram, nome) dos rótulos dos dados da arma (comentário do splat)
-        fim_dados = 0  # endereço do PS1 logo depois do último dado
+        # imagem da arma no PS1: de 0x8017A000 até o último byte que aparece no
+        # assembly dela (dados, rodata e o .s de referência de cada função em
+        # matchings/nonmatchings); a .bss vem depois. O segmento do yaml não
+        # serve: ele ocupa o slot inteiro, com a .bss dentro do enchimento.
+        seg_start = next((st for st, _, ids_seg in segs_codigo if id_ in ids_seg), None)
+        inicio_img = INI_BSS
+        fim_img, arqs_img = fim_da_imagem(raiz, id_)
+        deps += arqs_img
+        nomes_bss = {v: n for v, n in bss.get(id_, ())}
+        extra = set()
         for nome, tipo in armas.get(id_, []):
             s = os.path.join(raiz, "asm", "us", "weapon", "data", "%s.%s.s" % (nome, tipo))
             if not os.path.isfile(s):
@@ -177,11 +215,12 @@ def main():
             deps.append(s)
             with open(s, encoding="utf-8") as f:
                 bruto = f.read()
+            if seg_start is None:
+                sys.exit("armas.py: w_%s sem segmento de código no yaml" % id_)
+            bruto, novos = relocar_ponteiros(bruto, inicio_img, fim_img, seg_start,
+                                             nomes_bss, id_)
+            extra |= novos
             conv = converter_dados(bruto)
-            for v in re.findall(r"/\*\s*[0-9A-F]+\s+([0-9A-F]{8})\s", bruto):
-                fim_dados = max(fim_dados, int(v, 16) + 4)  # .word/.byte: até 4 bytes
-            rotulos += [(int(v, 16), n) for n, v in re.findall(
-                r"^\s*(?:glabel|dlabel)\s+(\S+)\s*\n\s*/\*\s*[0-9A-F]+\s+([0-9A-F]{8})\b", bruto, re.M)]
             definidos.update(re.findall(r"^\.globl (\S+)", conv, re.M))
             partes.append("# %s.%s.s\n%s\n" % (nome, tipo, conv))
         # .bss: o que o splat não definiu em nenhum .s da arma (fica depois do fim
@@ -193,14 +232,9 @@ def main():
                 with open(f, encoding="utf-8") as fs:
                     definidos.update(re.findall(r"^(?:glabel|dlabel|jlabel)\s+(\S+)",
                                                 fs.read(), re.M))
-        pend = set(x for x in bss.get(id_, ()) if x[1] not in definidos)
-        # Ponteiros crus do PS1 nos dados (.word 0x8017XXXX): o splat não acha
-        # rótulo para endereços da .bss da arma (ex.: w_023, Herald Shield: 16
-        # ponteiros para vetores na .bss). Viram referências a rótulos: dentro
-        # dos dados, rótulo + deslocamento; depois deles, um rótulo novo na
-        # .bss reconstruída (no endereço do PS1, como os outros).
-        partes, extra = relocar_ponteiros(partes, sorted(rotulos), fim_dados, pend, id_)
-        pend = sorted(pend | extra)
+        # ponteiros crus dos dados (ex.: w_023, Herald Shield: 16 ponteiros para
+        # vetores na .bss) ganharam rótulo novo: entram na .bss reconstruída
+        pend = sorted(set(x for x in bss.get(id_, ()) if x[1] not in definidos) | extra)
         if pend:
             texto, n = gerar_bss(pend)
             partes.append("# .bss (layout do PS1)\n" + texto + "\n")

@@ -27,8 +27,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
   só no ELF de log.
 - **Pacote:** `sotn.elf` comprimido (lzma, stub do ps2-packer em 0x1E00000) +
   `sotn_dados.elf` (o mesmo sem compressão, para reler o `.data` das fases) + `sotn_log.elf`.
-- **Para os revisores, nesta ordem (só defeito real; sem estilo nem refatoração; categoria
-  sem achado = "nenhum"):** (1) layout do PS1 quebrado (`Primitive`, `PlayerState`,
+- **Riscos que os revisores devem olhar primeiro:** (1) layout do PS1 quebrado (`Primitive`, `PlayerState`,
   offsets) ou ponteiro cru do PS1 indo ao C sem tradução; (2) buffer de DMA/GIFtag
   desalinhado, FlushCache faltando; (3) corrida entre threads (som 24, XA 28, jogo 32) ou
   entre DMA e CPU; (4) malloc ou pilha grande no boot/laço do jogo (o heap é curto);
@@ -68,8 +67,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
    (`FlushCache(0)`). Observação, não aplicada hoje: pelo manual do GS a largura de uma
    transferência deveria ser múltipla de 64 bits (4 px em CT16); o `gsr_enviar` manda a
    largura original linha a linha (testado alargar: nada mudou).
-8. **Desempenho:** 60 quadros/s (16,6 ms). Nada de `malloc` nem quadro de pilha grande no
-   laço do jogo. FPU do EE só precisão simples e não-IEEE.
+8. **Desempenho:** 60 quadros/s; limites e o que não fazer em "Limites do PS2" acima.
 9. **Layout do PS1 é lei:** `Primitive` (sem `dummy`) e `PlayerState` (`unk20` s32) com os
    offsets do PS1, porque o código original e o recompilado os usam. Não "consertar"
    padding nem tipos.

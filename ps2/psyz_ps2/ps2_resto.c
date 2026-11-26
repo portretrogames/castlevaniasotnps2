@@ -108,6 +108,9 @@ static int roteiro_n = -1; // -1 = ainda não lido; 0 = sem roteiro
 // linha "FORTE" no roteiro: Alucard com HP 9999 e força 999 (teste dos chefes:
 // o Alucard de --stage é o do começo do jogo e morre antes do fim da luta)
 static int roteiro_forte;
+// linha "DEUS": modo deus (invencível e HP cheio; src/pc/spawn_point.c), para
+// o bot atravessar a luta inteira sem morrer nem ser agarrado
+extern int g_Ps2Deus;
 static uint16_t RoteiroBotoes(unsigned quadro) {
     if (roteiro_n < 0) {
         roteiro_n = 0;
@@ -123,6 +126,10 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                 }
                 if (!strncmp(lin, "FORTE", 5)) {
                     roteiro_forte = 1;
+                    continue;
+                }
+                if (!strncmp(lin, "DEUS", 4)) {
+                    g_Ps2Deus = 1;
                     continue;
                 }
                 if (lin[0] == '#' || sscanf(lin, "%d %63s", &q, bt) < 1) {
@@ -160,8 +167,9 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                 roteiro_n++;
             }
             fclose(f);
-            printf("ps2: roteiro.txt com %d passo(s)%s\n", roteiro_n,
-                   roteiro_n ? "" : " (vazio: START periódico)");
+            printf("ps2: roteiro.txt com %d passo(s)%s%s%s\n", roteiro_n,
+                   roteiro_n ? "" : " (vazio: START periódico)",
+                   roteiro_forte ? ", FORTE" : "", g_Ps2Deus ? ", DEUS" : "");
         }
     }
     if (!roteiro_n) {

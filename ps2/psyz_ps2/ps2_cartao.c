@@ -36,6 +36,10 @@
 #define PASTA "SOTNPS2"
 #define IMAGEM "SOTN.MCR"
 #define TESTE "SOTN_TESTE.MCR"
+// nome do cartão de teste (o estagio.txt dos builds de teste pode trocar, para
+// vários saves ficarem na pasta; ps2_main.c)
+static const char* nome_teste = TESTE;
+void Ps2Cartao_NomeTeste(const char* nome) { nome_teste = nome; }
 #define QUIETO_QUADROS 60u   // ~1 s sem o jogo gravar
 #define TENTATIVAS 3         // seguidas; depois espera PAUSA_QUADROS
 #define PAUSA_QUADROS 1800u  // ~30 s
@@ -121,7 +125,7 @@ static int CartaoTeste(const char* pasta, int aceitar) {
     char c[300];
     FILE* f;
     size_t n;
-    snprintf(c, sizeof(c), "%s%s", pasta ? pasta : "", TESTE);
+    snprintf(c, sizeof(c), "%s%s", pasta ? pasta : "", nome_teste);
     f = fopen(c, "rb");
     if (!f) {
         return 0;

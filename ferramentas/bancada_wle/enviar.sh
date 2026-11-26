@@ -4,6 +4,8 @@
 # tira fotos da tela. Não use com outra bancada rodando (Tekken etc.).
 # Uso: [FOTOS=n] bash ferramentas/bancada_wle/enviar.sh <arquivo> [RODAR=1]
 #   FOTOS: quantas fotos depois de rodar (uma a cada 3 s; padrão 12)
+#   RODAR_ELF=sotn.elf: com RODAR=1, roda esse ELF depois de copiar outro
+#   arquivo (ex.: o estagio.txt; ver chefe.sh)
 #
 # Os botões seguem posições fixas das listas do wLE (confira as fotos):
 #   dispositivos: mc0 mc1 hdd0 cdfs mass host MISC; mass:/APPS/: ../ BOOT/
@@ -41,7 +43,7 @@ TAM=$(stat -c%s "$ARQ"); sleep $(( TAM / 250000 + 20 ))
 ps2tela /tmp/bancada_envio_2.jpg >/dev/null
 echo "copiado? confira /tmp/bancada_envio_2.jpg (lista da pasta, sem a janela de cópia)"
 if [ "${2:-}" = "RODAR=1" ]; then
-    NOME="$(basename "$ARQ")"
+    NOME="${RODAR_ELF:-$(basename "$ARQ")}"
     case "$NOME" in
         sotn.elf) N=4 ;; sotn_log.elf) N=6 ;;   # 5 = sotn_dados.elf (V55+) *) echo "só sotn.elf/sotn_log.elf rodam"; exit 0 ;;
     esac

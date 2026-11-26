@@ -33,6 +33,10 @@ int Main(int argc, char* argv[]); // src/pc/main.c
 #define DISCO_ANTIGO "disks/sotn.us.cue" // até a V26
 
 static void SemBarraFinal(char* p);
+#ifdef PS2_AUTO_START
+static void LerEstagio(const char* pasta);
+static char est_fase[32], est_save[64];
+#endif
 
 // Grava o log no pendrive na hora (sotn_log.elf): os passos do boot até a
 // tela, para um travamento ali deixar rastro (V30: tela preta sem log).
@@ -77,6 +81,53 @@ static void AcharCue(const char* pasta, char* saida, size_t tam) {
 
 // pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
 // "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
+#ifdef PS2_AUTO_START
+// estagio.txt (só builds de teste): 1ª linha útil = a fase ou o ponto, como o
+// ESTAGIO= (bo6, rbo2-arena...); "SAVE <arquivo>" = o cartão de teste (um .mcr
+// na mesma pasta). '#' comenta. Nome com caractere estranho é ignorado.
+static int NomeOk(const char* s, int ponto) {
+    if (!*s) {
+        return 0;
+    }
+    for (; *s; s++) {
+        if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
+              (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' ||
+              (ponto && *s == '.'))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void LerEstagio(const char* pasta) {
+    char c[PS2_CAMINHO_MAX + 16], lin[96], a[64], b[64];
+    snprintf(c, sizeof(c), "%sestagio.txt", pasta);
+    FILE* f = fopen(c, "r");
+    if (!f) {
+        return;
+    }
+    while (fgets(lin, sizeof(lin), f)) {
+        int k = sscanf(lin, "%63s %63s", a, b);
+        if (k < 1 || a[0] == '#') {
+            continue;
+        }
+        if (!strcmp(a, "SAVE")) {
+            if (k == 2 && NomeOk(b, 1)) {
+                snprintf(est_save, sizeof(est_save), "%s", b);
+            } else {
+                printf("ps2: estagio.txt: SAVE ignorado\n");
+            }
+        } else if (!est_fase[0] && strlen(a) < sizeof(est_fase) && NomeOk(a, 0)) {
+            snprintf(est_fase, sizeof(est_fase), "%s", a);
+        } else {
+            printf("ps2: estagio.txt: linha ignorada: %s", lin);
+        }
+    }
+    fclose(f);
+    printf("ps2: estagio.txt: fase '%s', save '%s'\n", est_fase, est_save);
+}
+#endif
+
 static void SemBarraFinal(char* p) {
     size_t n = strlen(p);
     if (n > 1 && p[n - 1] == '/' && p[n - 2] != ':') {
@@ -207,11 +258,20 @@ int main(int argc, char* argv[]) {
     printf("ps2: controle: %d porta(s)\n", kit_controle_iniciar(2));
     // memory card: depois do controle (usa o rom0:SIO2MAN que ele carrega)
     g_Ps2Passo = "main: Ps2Cartao_Iniciar";
+    int aceitar_teste = 0;
 #ifdef PS2_CARTAO_TESTE
-    Ps2Cartao_Iniciar(pasta, 1); // build com SAVE=: aceita o SOTN_TESTE.MCR
-#else
-    Ps2Cartao_Iniciar(pasta, 0);
+    aceitar_teste = 1; // build com SAVE=: aceita o SOTN_TESTE.MCR
 #endif
+#ifdef PS2_AUTO_START
+    // build de teste: estagio.txt na pasta escolhe a fase e o save sem
+    // recompilar (no console, sem copiar de novo o sotn_dados.elf)
+    LerEstagio(pasta);
+    if (est_save[0]) {
+        Ps2Cartao_NomeTeste(est_save);
+        aceitar_teste = 1;
+    }
+#endif
+    Ps2Cartao_Iniciar(pasta, aceitar_teste);
     Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)
@@ -269,12 +329,22 @@ int main(int argc, char* argv[]) {
     args[n++] = "sotn";
     args[n++] = "--disk";
     args[n++] = cue;
-#ifdef PS2_ESTAGIO
     // teste: entra direto numa área (opção --stage da versão PC), ex. nz0, ou
-    // num ponto com nome (--spawn-point, os nomes têm '-'), ex. np3-save
-    args[n++] = strchr(PS2_ESTAGIO, '-') ? "--spawn-point" : "--stage";
-    args[n++] = PS2_ESTAGIO;
+    // num ponto com nome (--spawn-point, os nomes têm '-'), ex. np3-save. O
+    // estagio.txt (builds de teste) vale mais que o ESTAGIO= do build.
+    const char* estagio = NULL;
+#ifdef PS2_ESTAGIO
+    estagio = PS2_ESTAGIO;
 #endif
+#ifdef PS2_AUTO_START
+    if (est_fase[0]) {
+        estagio = est_fase;
+    }
+#endif
+    if (estagio) {
+        args[n++] = strchr(estagio, '-') ? "--spawn-point" : "--stage";
+        args[n++] = (char*)estagio;
+    }
     for (int i = 1; i < argc && n < 15; i++) {
         args[n++] = argv[i];
     }

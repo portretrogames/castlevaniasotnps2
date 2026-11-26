@@ -32,8 +32,9 @@ PACKER_COMMIT=d43ac51          # ps2-packer com dca7c50 (zero-fill do stub)
 STUB_END=0x1E00000             # stub: acima dos dados, abaixo de 32 MB
 # a pilha do stub (crt0 do ps2-packer: _stack = -1, 128 KB) fica no topo da RAM
 RAM_FIM=$((0x2000000 - 0x20000))
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/sotn_ps2/ps2-packer-$PACKER_COMMIT"
-STUB="$CACHE/stub/lzma-$STUB_END-stub"   # o endereço no nome: mudou, recompila
+# uma pasta por commit e endereço: mudou um dos dois, recompila sem mexer na outra
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/sotn_ps2/ps2-packer-$PACKER_COMMIT-$STUB_END"
+STUB="$CACHE/stub/lzma-$STUB_END-stub"
 
 mkdir -p "$(dirname "$CACHE")"
 # uma compilação do stub por vez (dois pacotes ao mesmo tempo com o cache vazio)
@@ -75,7 +76,7 @@ TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
 mips64r5900el-ps2-elf-strip -o "$TMPD/limpo.elf" "$ENTRADA"
 # o ps2-packer acha os módulos (lzma-packer.so) na pasta atual
-MODULOS="$(readlink -f "$(dirname "$(readlink -f "$(command -v ps2-packer)")")/../share/ps2-packer/module")"
+MODULOS="$(readlink -m "$(dirname "$(readlink -f "$(command -v ps2-packer)")")/../share/ps2-packer/module")"
 [ -d "$MODULOS" ] || { echo "módulos do ps2-packer não encontrados em $MODULOS"; exit 1; }
 (cd "$MODULOS" && ps2-packer -p lzma -b "$(printf '0x%X' $BASE)" -s "$STUB" \
     "$TMPD/limpo.elf" "$TMPD/saida.elf" > "$TMPD/packer.log" 2>&1) ||

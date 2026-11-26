@@ -169,7 +169,11 @@ static int RelerDoElf(int i, char* ini, uint32_t tam) {
         fclose(f);
         if (ok != 0) {
             ERRORF("não leu %u bytes em %08X do ELF", (unsigned)tam, (unsigned)end);
-        } else if (assinaturas && Soma(tmp, tam) != assinaturas[i]) {
+        } else if (!assinaturas) {
+            // sem a soma não dá para saber se é deste build: não arrisca
+            ERRORF("sem as somas do boot: .data relido não copiado");
+            ok = -1;
+        } else if (Soma(tmp, tam) != assinaturas[i]) {
             ERRORF("o .data relido de '%s' não bate com o do boot (ELF de outro "
                    "build?): não copiado", g_Ps2CaminhoElf);
             ok = -1;

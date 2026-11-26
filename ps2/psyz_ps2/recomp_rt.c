@@ -90,7 +90,9 @@ static inline u32 ArgNativo(u32 a) {
 u32 rc_nativa(const void* f, u32 a0, u32 a1, u32 a2, u32 a3, u32 sp) {
     u32 salvo = rc.sp;
     u32 r;
-    u32* p = (u32*)RC_P(sp + 16, 16);
+    // 4 palavras de 4 bytes: alinhamento de 4 basta (com 16 o CHECA_ALINHAMENTO
+    // acusava esta leitura em toda chamada ao C; a pilha do rc nunca é scratchpad)
+    u32* p = (u32*)RC_P(sp + 16, 4);
     if ((uintptr_t)f >= RC_LIMITE_RAM || (uintptr_t)f < RC_PISO_RAM ||
         ((uintptr_t)f & 3)) {
         AVISO("rc: chamada a endereço inválido %p\n", f);

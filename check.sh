@@ -13,6 +13,10 @@ PASTA_PCSX2="../ELF OU ISO TESTE/resultados_logs/pcsx2"
 
 [ -f ferramentas/ps2_compilar.sh ] || { echo "ERRO: rode dentro de Codigo/"; exit 1; }
 case "$SEGUNDOS" in *[!0-9]*|"") echo "uso: $0 [segundos]"; exit 1 ;; esac
+# PCSX2: menos de 20 s não chega a mostrar quadros do jogo (boot ~10 s)
+if [ "$SEGUNDOS" -gt 0 ] && [ "$SEGUNDOS" -lt 20 ]; then
+    echo "uso: $0 [segundos]  (PCSX2: 20 s ou mais)"; exit 1
+fi
 LOG_BUILD=$(mktemp /tmp/sotn_check_build.XXXXXX)
 
 # as mesmas flags zeradas do ps2_pacote.sh (lista LIMPO de lá; flag nova entra
@@ -53,7 +57,8 @@ if [ "$SEGUNDOS" -gt 0 ]; then
     echo "=== 3. PCSX2 (${SEGUNDOS} s) ==="
     ROTULO="check_$$_$(date +%s)"   # único: não confunde com log de outra rodada
     ELF="$PWD/ps2/teste/sotn.elf" bash ferramentas/ps2_pcsx2.sh "$SEGUNDOS" "$ROTULO"
-    LOG=$(ls "$PASTA_PCSX2"/*_"$ROTULO".txt 2>/dev/null | head -1 || true)
+    LOG=
+    for f in "$PASTA_PCSX2"/*_"$ROTULO".txt; do [ -e "$f" ] && { LOG="$f"; break; }; done
     [ -n "$LOG" ] || { echo "❌ log do PCSX2 não encontrado ($ROTULO)"; exit 1; }
     echo "log: $LOG"
     # avisos do runtime do código recompilado ("rc: ..."). Palavras soltas como
@@ -64,12 +69,16 @@ if [ "$SEGUNDOS" -gt 0 ]; then
         printf '%s\n' "$ERROS" | awk 'NR <= 15'
         exit 1
     fi
-    # jogo vivo até o fim: a linha "quadro:" (a cada 2 s) tem de aparecer nos
-    # últimos ~8 s; exceção ou travamento param o jogo e as linhas somem
-    ULTIMO=$(awk '/quadro: total=/ { t = $2; sub(/\]/, "", t) } END { print t + 0 }' "$LOG")
-    if ! awk -v u="$ULTIMO" -v s="$SEGUNDOS" 'BEGIN { exit !(s <= 10 || u >= s - 8) }'; then
-        echo "🚨 o jogo parou: última linha de quadro em ${ULTIMO} s (de ${SEGUNDOS} s)"
+    # jogo vivo até o fim: a linha "quadro:" (a cada 2 s, no VSync) tem de
+    # aparecer nos últimos ~8 s com quadros desenhados (em2s > 0); travado, ela
+    # some ou continua com em2s=0. O tempo sai de dentro do [ ... ] do começo.
+    read -r ULTIMO EM2S < <(awk '/quadro: total=/ && match($0, /\[[[:space:]]*[0-9]+(\.[0-9]+)?\]/) {
+            t = substr($0, RSTART + 1, RLENGTH - 2); gsub(/[[:space:]]/, "", t)
+            e = $0; sub(/.*em2s=/, "", e); sub(/[^0-9].*/, "", e)
+        } END { print t + 0, e + 0 }' "$LOG")
+    if ! awk -v u="$ULTIMO" -v e="$EM2S" -v s="$SEGUNDOS" 'BEGIN { exit !(u >= s - 8 && e > 0) }'; then
+        echo "🚨 o jogo parou: última linha de quadro em ${ULTIMO} s (de ${SEGUNDOS} s), em2s=${EM2S}"
         exit 1
     fi
-    echo "✅ sem aviso do runtime; jogo desenhando até ${ULTIMO} s"
+    echo "✅ sem aviso do runtime; jogo desenhando até ${ULTIMO} s (${EM2S} quadros nos últimos 2 s)"
 fi

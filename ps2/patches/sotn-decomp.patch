@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..0331c97 100644
+index f783c2b..73d4443 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -146,7 +146,7 @@ index f783c2b..0331c97 100644
 +if(PS2)
 +    # todas as armas que existem em src/weapon/w_XXX.c (w1_012.c é do PSP, com
 +    # INCLUDE_ASM de função PSP: não entra; a mão esquerda usa w_012.c)
-+    file(GLOB _armas_c RELATIVE "${CMAKE_SOURCE_DIR}/src/weapon" "${CMAKE_SOURCE_DIR}/src/weapon/w_*.c")
++    file(GLOB _armas_c CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/src/weapon" "${CMAKE_SOURCE_DIR}/src/weapon/w_*.c")
 +    set(PS2_ARMAS_IDS "")
 +    foreach(_c ${_armas_c})
 +        if(_c MATCHES "^w_([0-9][0-9][0-9])\\.c$")

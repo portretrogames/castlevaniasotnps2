@@ -89,7 +89,12 @@ for par in st/rno4:strno4 boss/bo0:bobo0 boss/bo2:bobo2 boss/bo4:bobo4 \
     # yaml mudado = splat de novo (o recomp.py também falha se faltar um .s)
     marca="asm/us/${par%%:*}/.splat_ps2"
     yaml="config/splat.us.${par#*:}.yaml"
-    if [ ! -f "$marca" ] || [ "$yaml" -nt "$marca" ]; then
+    # as armas também precisam do undefined_syms_auto (lido pelo armas.py)
+    falta_syms=0
+    if [ "$par" = weapon:weapon ] && [ ! -f build/us/config/undefined_syms_auto.us.weapon.txt ]; then
+        falta_syms=1
+    fi
+    if [ ! -f "$marca" ] || [ "$yaml" -nt "$marca" ] || [ "$falta_syms" = 1 ]; then
         echo "splat: ${par#*:}"
         rm -f "$marca"
         .venv/bin/python3 -m splat split "$yaml" >/dev/null

@@ -101,6 +101,7 @@ class Simbolos:
     def __init__(self, arquivos):
         self.descartes = set()  # vram de gravações descartadas (conhecidos.txt)
         self.nulos = set()      # vram de acessos por ponteiro nulo do original
+        self.aplicados = set()  # os de cima que o tradutor achou
         self.end = {}
         for a in arquivos:
             if not os.path.exists(a):
@@ -364,11 +365,13 @@ class Tradutor:
             m = {"lw": "RC_LW", "lh": "RC_LH", "lhu": "RC_LHU", "lb": "RC_LB", "lbu": "RC_LBU"}[mn]
             if self.vram in self.s.nulos:
                 m += "_NULO"  # conhecidos.txt: ponteiro nulo do original, sem aviso
+                self.s.aplicados.add(self.vram)
             if d is None:
                 return ["(void)%s(%s);" % (m, a)]
             return ["%s = %s(%s);" % (d, m, a)]
         if mn in ("sw", "sh", "sb") and self.vram in self.s.descartes:
-            return ["/* conhecidos.txt: gravação descartada (bug do original) */"]
+            self.s.aplicados.add(self.vram)
+            return ["(void)0; /* conhecidos.txt: gravação descartada (bug do original) */"]
         if mn in ("sw", "sh", "sb"):
             v = self.R(ops[0])
             a, nome = self.mem(ops[1])
@@ -377,6 +380,7 @@ class Tradutor:
             m = {"sw": "RC_SW", "sh": "RC_SH", "sb": "RC_SB"}[mn]
             if self.vram in self.s.nulos:
                 m += "_NULO"  # conhecidos.txt: ponteiro nulo do original, sem aviso
+                self.s.aplicados.add(self.vram)
             return ["%s(%s, %s);" % (m, a, v)]
         if mn in ("lwl", "lwr"):
             d = self.W(ops[0])
@@ -722,10 +726,14 @@ def main():
             l = l.split("#")[0].split()
             if not l:
                 continue
-            if len(l) != 3 or l[2] not in ("descarta", "nulo"):
-                raise Erro("conhecidos.txt:%d: esperado 'overlay endereço descarta|nulo'" % (k + 1))
+            try:
+                if len(l) != 3 or l[2] not in ("descarta", "nulo"):
+                    raise ValueError
+                end = int(l[1], 16)
+            except ValueError:
+                raise Erro("conhecidos.txt:%d: esperado 'overlay endereço(hex) descarta|nulo'" % (k + 1))
             if l[0] == nome:
-                (simb.descartes if l[2] == "descarta" else simb.nulos).add(int(l[1], 16))
+                (simb.descartes if l[2] == "descarta" else simb.nulos).add(end)
 
     # .c do overlay (ordem do yaml) e as funções/rodata ainda em assembly
     segs = ler_yaml_segmentos(yaml)
@@ -773,6 +781,12 @@ def main():
         gte |= t.gte
         ncenas += len(t.cenas)
         corpos.append((f, linhas))
+    sobra = (simb.descartes | simb.nulos) - simb.aplicados
+    if sobra:
+        # endereço errado, instrução que não é load/store, ou a função já
+        # virou C no sotn-decomp: a entrada do conhecidos.txt não vale mais
+        raise Erro("conhecidos.txt: %s sem instrução de memória correspondente em %s"
+                   % (", ".join("0x%08X" % x for x in sorted(sobra)), nome))
 
     # --- C gerado ---
     o = []

@@ -31,7 +31,7 @@ VIDEO="${PS2_VIDEO:-/dev/video0}"
 AUDIO="${PS2_AUDIO:-hw:CARD=U15390,DEV=0}"
 
 [ -f "$ELF" ] || { echo "falta $ELF (rode ferramentas/ps2_compilar.sh)"; exit 1; }
-command -v ps2ctl >/dev/null || { echo "falta o ps2ctl (~/"PROJETOS/PORT RETROGAMES/PS2/AUTOMAÇÃO PS2/instalar.sh")"; exit 1; }
+command -v ps2ctl >/dev/null || { echo "falta o ps2ctl (~/PROJETOS/PORT RETROGAMES/PS2/AUTOMAÇÃO PS2/instalar.sh)"; exit 1; }
 [ -x "$PS2CLIENT" ] || { echo "falta o ps2client ($PS2CLIENT)"; exit 1; }
 command -v ffmpeg >/dev/null || { echo "falta o ffmpeg"; exit 1; }
 

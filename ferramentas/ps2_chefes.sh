@@ -5,7 +5,9 @@
 # /tmp/grade_<fase>.png. Os saves ficam em ../saves_teste (fora do git).
 # Ex.: bash ferramentas/ps2_chefes.sh bo6:14_richter_bo6.mcr rbo6:18_shaft_dracula_rbo6.mcr
 # Depois rode o ps2_compilar.sh normal (este deixa o ELF de teste na pasta).
-cd "$(dirname "$0")/.." || exit 1 # Codigo/ (sem caminho fixo: a pasta do projeto pode mudar)
+# Codigo/ pelo caminho absoluto do próprio script (sem caminho fixo: a pasta
+# do projeto pode mudar; absoluto: o CDPATH do terminal não desvia o cd)
+cd "$(dirname "$(readlink -f -- "$0")")/.." || exit 1
 L="../ELF OU ISO TESTE/resultados_logs/pcsx2"
 S=../saves_teste
 [ -e ps2/teste/estagio.txt ] && { echo "ERRO: ps2/teste/estagio.txt passaria por cima do ESTAGIO= (apague ou renomeie)"; exit 1; }

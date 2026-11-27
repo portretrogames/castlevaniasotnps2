@@ -21,9 +21,9 @@ PS2CLIENT_WLE="${PS2CLIENT_WLE:-$HOME/ps2dev/ps2client_wle/bin/ps2client}"
 P() { ps2ctl press "$1" >/dev/null; sleep "${2:-0.3}"; }
 
 # ps2tela da pasta da automação (captura aberta em segundo plano, espera um
-# quadro bom; ver AUTOMACAO_PS2/LEIAME.md, "captura preta"), se existir
+# quadro bom; ver "AUTOMAÇÃO PS2/LEIAME.md", "captura preta"), se existir
 ps2tela() {
-    local t="$HOME/PROJETOS/AUTOMACAO_PS2/pc/ps2tela"
+    local t="$HOME/PROJETOS/PORT RETROGAMES/PS2/AUTOMAÇÃO PS2/pc/ps2tela"
     if [ -x "$t" ]; then "$t" "$@" 9>&-; else command ps2tela "$@" 9>&-; fi
 }
 

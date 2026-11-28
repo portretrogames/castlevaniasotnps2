@@ -368,6 +368,35 @@ index 31226cc..8eaa2c7 100644
          } else {
              self->velocityX = FIX(0.5);
              self->ext.olroxBlast.unkAA.i.hi = 0x30;
+diff --git a/src/boss/bo1/unk_210A8.c b/src/boss/bo1/unk_210A8.c
+index 51a2979..31d392b 100644
+--- a/src/boss/bo1/unk_210A8.c
++++ b/src/boss/bo1/unk_210A8.c
+@@ -3,7 +3,11 @@
+ 
+ typedef struct EntityPrim {
+     struct EntityPrim* next;
+-#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
++// port PS2: o mesmo layout da Primitive (include/primitive.h, PRIM_DUMMY).
++// Com o dummy no PS2 os campos ficavam 4 bytes adiante dos da g_PrimBuf e a
++// poeira da porta da Legião sujava o "next" da primitiva vizinha: o laço
++// seguia um ponteiro lixo (TLB miss no console, 0xF41C; o PCSX2 deixa passar)
++#ifdef PRIM_DUMMY
+     u_long dummy;
+ #endif
+     /* 0x04 */ u8 r0;
+@@ -35,6 +39,11 @@ typedef struct EntityPrim {
+     /* 0x31 */ u8 v3;
+     /* 0x32 */ u16 drawMode;
+ } EntityPrim; /* size=0x34 */
++#ifdef __PS2__
++_Static_assert(sizeof(EntityPrim) == sizeof(Primitive) &&
++                   offsetof(EntityPrim, drawMode) == offsetof(Primitive, drawMode),
++               "EntityPrim precisa do layout da Primitive");
++#endif
+ 
+ static Point32 D_pspeu_092682F0[] = {
+     {FIX(-2), FIX(-0.5)},       {FIX(-1.875), FIX(-1.5)},
 diff --git a/src/boss/bo2/e_cutscene_dialogue.c b/src/boss/bo2/e_cutscene_dialogue.c
 index 3fdf90f..8d4a6ff 100644
 --- a/src/boss/bo2/e_cutscene_dialogue.c
@@ -1179,10 +1208,10 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..a0a6fe4 100644
+index 582b132..1b56596 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
-@@ -20,6 +20,20 @@ static const struct SpawnPoint s_SpawnPoints[] = {
+@@ -20,6 +20,22 @@ static const struct SpawnPoint s_SpawnPoints[] = {
      {STAGE_NO4, 5, 176, 396, "caverns-soul"},
      {STAGE_RNO0, 0, 64, 132, "reverse-marble-soul"},
      {STAGE_RNO4, 5, 208, 132, "reverse-caverns-soul"},
@@ -1194,6 +1223,8 @@ index 582b132..a0a6fe4 100644
 +    // arena (sala 0 das fases de chefe; as outras são as portas de 1x1), do
 +    // lado da porta de entrada, no meio da altura (o Alucard cai até o chão)
 +    {STAGE_BO0, 0, 48, 128, "bo0-arena"},
++    // Legião: arena 2x2, a porta da esquerda é a de baixo (y 256..511)
++    {STAGE_BO1, 0, 48, 384, "bo1-arena"},
 +    {STAGE_BO2, 0, 48, 128, "bo2-arena"},
 +    {STAGE_BO4, 0, 48, 128, "bo4-arena"},
 +    {STAGE_BO7, 0, 48, 128, "bo7-arena"},
@@ -1203,7 +1234,7 @@ index 582b132..a0a6fe4 100644
  };
  
  enum SpawnPointStep {
-@@ -33,6 +47,106 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +49,106 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -1310,7 +1341,7 @@ index 582b132..a0a6fe4 100644
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +177,18 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +179,18 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  

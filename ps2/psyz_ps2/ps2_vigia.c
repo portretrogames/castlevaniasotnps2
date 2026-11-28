@@ -144,6 +144,10 @@ static void Laco(void* arg) {
         int parados = q == quadros_antes && vb - vb_antes >= 30u;
         if (k < VIGIA_INICIO || parados || ex[0] != '-' || ex[1] != 0) {
             gravadas += Despejar();
+            // a referência é o fim da gravação, não o começo: o tempo dela
+            // não conta para a próxima olhada (revisão)
+            q = g_Ps2QuadrosTotal;
+            vb = Ps2Tela_VBlanks();
         }
         quadros_antes = q;
         vb_antes = vb;

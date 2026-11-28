@@ -98,16 +98,18 @@ static unsigned Despejar(void) {
         return 0; // pendrive ocupado/fora: as linhas ficam para a próxima vez
     }
     for (; fila_n; fila_n--, fila_ini = (fila_ini + 1) % VIGIA_FILA) {
-        write(fd, fila[fila_ini], fila_tam[fila_ini]);
+        if (write(fd, fila[fila_ini], fila_tam[fila_ini]) != (int)fila_tam[fila_ini]) {
+            break; // pendrive cheio/erro: o resto fica na fila (revisão)
+        }
     }
     close(fd);
-    return n;
+    return n - fila_n;
 }
 
 static void Laco(void* arg) {
     (void)arg;
     char linha[640], jogo[12], som[12], xa[12], tela[192], ex[96];
-    unsigned quadros_antes = 0, gravadas = 0;
+    unsigned quadros_antes = 0, vb_antes = 0, gravadas = 0;
     for (unsigned k = 0; gravadas < VIGIA_LINHAS; k++) {
         SleepThread();
         Estado(principal, jogo, sizeof(jogo));
@@ -135,11 +137,16 @@ static void Laco(void* arg) {
         Guardar(linha, tam);
         // quadros parados há ~1 s (travou, ou tela de carga), exceção, ou o
         // começo: vai ao pendrive com as linhas de antes (o que levou até ali)
-        unsigned q = g_Ps2QuadrosTotal;
-        if (k < VIGIA_INICIO || q == quadros_antes || ex[0] != '-' || ex[1] != 0) {
+        // "parados" conta só com ~0,5 s de VBlank desde a última olhada: uma
+        // gravação demorada deixa acordadas pendentes (o iWakeupThread conta) e
+        // a volta seguinte vem logo, ainda sem quadro novo (revisão)
+        unsigned q = g_Ps2QuadrosTotal, vb = Ps2Tela_VBlanks();
+        int parados = q == quadros_antes && vb - vb_antes >= 30u;
+        if (k < VIGIA_INICIO || parados || ex[0] != '-' || ex[1] != 0) {
             gravadas += Despejar();
         }
         quadros_antes = q;
+        vb_antes = vb;
     }
     g_Ps2VigiaThread = -1;
     ExitDeleteThread();

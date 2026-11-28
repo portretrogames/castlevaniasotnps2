@@ -8,8 +8,8 @@
 #   arquivo (ex.: o estagio.txt; ver chefe.sh)
 #
 # Os botões seguem posições fixas das listas do wLE (confira as fotos):
-#   dispositivos: mc0 mc1 hdd0 cdfs mass host MISC; mass:/APPS/: ../ BOOT/
-#   PS2LINK/ SMW/ SOTN/ ...; mass:/APPS/SOTN/: ../ bu00/ bu10/ recordings/
+#   dispositivos: mc0 mc1 hdd0 cdfs mass host MISC; mass:/APPS/: ../
+#   PS2LINK/ RNRR/ SMW/ SOTN/ ... (SOTN_POSICAO, comum.sh); mass:/APPS/SOTN/: ../ bu00/ bu10/ recordings/
 #   sotn.elf sotn_dados.elf sotn_log.elf (o wLE lista os ELFs antes dos outros
 #   arquivos) ... Pasta ou ELF novo que entre antes muda a conta.
 # A cópia não tem confirmação daqui (o host: do wLE é só leitura): o script
@@ -42,7 +42,7 @@ cp "$ARQ" "$PASTA/" || exit 1
 host_abrir "$PASTA"
 ps2tela /tmp/bancada_envio_1.jpg >/dev/null
 P DOWN 0.4; P R1 1; P CIRCLE 1                     # Copy
-P TRIANGLE 1.5; ir_para_sotn
+P TRIANGLE 1.5; ir_para_sotn || exit 1
 P R1 1
 listen_novo "$PASTA"                               # conexão nova para a leitura
 P CIRCLE 3                                          # Paste

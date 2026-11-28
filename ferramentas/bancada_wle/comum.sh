@@ -70,9 +70,14 @@ host_abrir() {
 }
 
 # do FileBrowser na lista de dispositivos (cursor no host:/) até mass:/APPS/SOTN/
+# SOTN_POSICAO: quantas linhas abaixo do ../ fica o SOTN/ em mass:/APPS/ (hoje
+# PS2LINK/ RNRR/ SMW/ SOTN/ = 4); pasta nova antes dele muda a conta e a cópia
+# cai em outra pasta: confira /tmp/bancada_envio_2.jpg
 ir_para_sotn() {
+    local i n="${SOTN_POSICAO:-4}"
+    [[ "$n" =~ ^[1-9][0-9]?$ ]] || { echo "SOTN_POSICAO inválida: $n" >&2; return 1; }
     P UP 0.4; P CIRCLE 2.5; P DOWN; P CIRCLE 2
-    for i in 1 2 3; do P DOWN; done; P CIRCLE 2
+    for i in $(seq 1 "$n"); do P DOWN; done; P CIRCLE 2
 }
 
 # fotos da tela a cada $2 s ($1 fotos) e uma grade em $3

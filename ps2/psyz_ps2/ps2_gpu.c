@@ -405,14 +405,20 @@ static void LogQuadro(uint32_t agora) {
     memset(&conta, 0, sizeof(conta));
     log_anterior_us = agora;
 #ifdef PS2_LOG
-    // grava no pendrive a cada 5 linhas (~10 s) ou com o buffer pela metade:
-    // cada gravação trava ~50 ms no console (abre/escreve/fecha no FAT)
-    // nas primeiras 15 linhas (~30 s) grava toda linha: um travamento no
-    // começo deixa rastro (tela preta da V30/V31 no pendrive)
+    // grava no pendrive a cada 30 linhas (~60 s), na troca de fase ou com o
+    // buffer pela metade: cada gravação trava de ~50 ms a ~0,6 s no console
+    // (abre/escreve/fecha no FAT; a cada 10 s eram as travadinhas do log da
+    // V77). Nas primeiras 15 linhas (~30 s) grava toda linha: um travamento no
+    // começo deixa rastro (tela preta da V30/V31). Travamento no meio do jogo
+    // fica com a vigia (ps2_vigia.c), que grava quando os quadros param.
+    extern int g_StageId;
     static unsigned linhas, total;
+    static int fase = -1;
     total++;
-    if (++linhas >= 5 || total <= 15 || kit_log_pendente() > kit_log_capacidade() / 2) {
+    if (++linhas >= 30 || total <= 15 || g_StageId != fase ||
+        kit_log_pendente() > kit_log_capacidade() / 2) {
         linhas = 0;
+        fase = g_StageId;
         kit_log_gravar();
     }
 #endif

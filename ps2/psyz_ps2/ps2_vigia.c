@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Vigia do sotn_log.elf: uma thread de prioridade alta, acordada pelo VBlank a
-// cada ~1 s, que grava num arquivo à parte (sotn_vigia_V<n>.txt) onde cada
+// cada ~1 s, que anota num arquivo à parte (sotn_vigia_V<n>.txt) onde cada
 // thread está: o passo do boot (g_Ps2Passo), quadros mostrados, leituras do
 // pendrive e o estado das threads do jogo, do som e da música (rodando,
 // esperando semáforo, dormindo). Feito para a tela preta no pendrive (V30/V31):
@@ -10,7 +10,8 @@
 // Arquivo próprio, com open/write/close direto (sem o FILE do newlib nem o
 // buffer do kit/diagnostico, que não são reentrantes). O fileXio serializa as
 // chamadas das várias threads. Só existe no ELF de log; para depois de
-// VIGIA_LINHAS linhas. Só acorda depois que a tela instala o VBlank: os passos
+// VIGIA_LINHAS linhas gravadas (as linhas só vão ao pendrive em Laco, quando
+// os quadros param). Só acorda depois que a tela instala o VBlank: os passos
 // antes disso (pendrive, .cue, índice) ficam no log normal (Ps2_LogAgora).
 #include <fcntl.h>
 #include <kernel.h>
@@ -26,7 +27,7 @@ volatile unsigned g_Ps2SomVoltas;
 volatile int g_Ps2VigiaThread = -1;
 
 #ifdef PS2_LOG
-#define VIGIA_LINHAS 240
+#define VIGIA_LINHAS 3600 // ~1 h de travamento a 1 linha/s
 
 static char caminho[PS2_CAMINHO_MAX];
 // estado do jogo (include/game.h: enums e u32, todos de 4 bytes)
@@ -66,10 +67,48 @@ static void Estado(int id, char* s, size_t n) {
     }
 }
 
+// Linhas que ainda não foram ao pendrive (as últimas VIGIA_FILA). Gravar a
+// cada 1 s travava o jogo (o fileXio é um só para o disco, a música e o log):
+// agora só grava quando os quadros param (travamento, ou tela de carga), com
+// exceção, ou no começo (VIGIA_INICIO linhas, para a tela preta do boot).
+#define VIGIA_FILA 20
+#define VIGIA_INICIO 30
+static char fila[VIGIA_FILA][640];
+static unsigned fila_tam[VIGIA_FILA], fila_n, fila_ini;
+
+static void Guardar(const char* s, size_t tam) {
+    unsigned i = (fila_ini + fila_n) % VIGIA_FILA;
+    if (fila_n == VIGIA_FILA) { // cheia: perde a mais velha
+        fila_ini = (fila_ini + 1) % VIGIA_FILA;
+    } else {
+        fila_n++;
+    }
+    memcpy(fila[i], s, tam);
+    fila_tam[i] = tam;
+}
+
+// tudo o que está na fila, numa abertura só; devolve quantas linhas gravou
+static unsigned Despejar(void) {
+    unsigned n = fila_n;
+    if (!n) {
+        return 0;
+    }
+    int fd = open(caminho, O_WRONLY | O_APPEND | O_CREAT, 0666);
+    if (fd < 0) {
+        return 0; // pendrive ocupado/fora: as linhas ficam para a próxima vez
+    }
+    for (; fila_n; fila_n--, fila_ini = (fila_ini + 1) % VIGIA_FILA) {
+        write(fd, fila[fila_ini], fila_tam[fila_ini]);
+    }
+    close(fd);
+    return n;
+}
+
 static void Laco(void* arg) {
     (void)arg;
     char linha[640], jogo[12], som[12], xa[12], tela[192], ex[96];
-    for (unsigned k = 0; k < VIGIA_LINHAS; k++) {
+    unsigned quadros_antes = 0, gravadas = 0;
+    for (unsigned k = 0; gravadas < VIGIA_LINHAS; k++) {
         SleepThread();
         Estado(principal, jogo, sizeof(jogo));
         Estado(g_Ps2SomThread, som, sizeof(som));
@@ -93,11 +132,14 @@ static void Laco(void* arg) {
             tam = sizeof(linha) - 1;
             linha[tam - 1] = '\n';
         }
-        int fd = open(caminho, O_WRONLY | O_APPEND | O_CREAT, 0666);
-        if (fd >= 0) {
-            write(fd, linha, tam);
-            close(fd);
+        Guardar(linha, tam);
+        // quadros parados há ~1 s (travou, ou tela de carga), exceção, ou o
+        // começo: vai ao pendrive com as linhas de antes (o que levou até ali)
+        unsigned q = g_Ps2QuadrosTotal;
+        if (k < VIGIA_INICIO || q == quadros_antes || ex[0] != '-' || ex[1] != 0) {
+            gravadas += Despejar();
         }
+        quadros_antes = q;
     }
     g_Ps2VigiaThread = -1;
     ExitDeleteThread();

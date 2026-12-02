@@ -550,6 +550,27 @@ index ac1c516..46f8d01 100644
  void ResetEntityArray(void) {
      s32 i, j;
      Entity* entity;
+diff --git a/src/dra/4DA70.c b/src/dra/4DA70.c
+index 46f3562..1a2740f 100644
+--- a/src/dra/4DA70.c
++++ b/src/dra/4DA70.c
+@@ -47,7 +47,16 @@ DR_ENV* func_800EDB08(Primitive* prim) {
+             SetDrawEnv(dr, 0);
+ #endif
+             dr->tag = 1;
++#ifdef __PS2__
++            // port PS2: o P_TAG do PsyZ tem o len separado (code no byte 11);
++            // a Primitive do PS2 não tem o dummy (type no byte 7). O setcode
++            // caía no y0 (0x7xx) e o laço de desenho pulava a primitiva de
++            // ambiente ("y fora da tela"): o desenho fora da tela da morte do
++            // Akmodan II e da transformação do Olrox nunca acontecia
++            prim->type = PRIM_ENV;
++#else
+             setcode(prim, 7);
++#endif
+             *(DR_ENV**)&prim->r1 = dr;
+             return dr;
+         }
 diff --git a/src/dra/5087C.c b/src/dra/5087C.c
 index 3b71d46..af4883e 100644
 --- a/src/dra/5087C.c

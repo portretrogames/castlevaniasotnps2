@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Roda o ps2/teste/sotn.elf no PCSX2 sem tela (Xvfb) e guarda o log.
-# Adaptado de "tekken 3 ps2/Codigo/ps2/tools/rodar_pcsx2_linux.sh" (mesmo
+# Adaptado de "PORT RETROGAMES/PS2/Playstation 1/Tekken 3/Codigo/ps2/tools/rodar_pcsx2_linux.sh" (mesmo
 # PCSX2 extraído em ~/work/squashfs-root, HostFs ligado em ~/.config/PCSX2).
 # Uso: [FOTOS=n] bash ferramentas/ps2_pcsx2.sh [segundos=60] [rótulo]
 #   (build AUTO_START: um ps2/teste/roteiro.txt dita os botões; ver ps2_resto.c)

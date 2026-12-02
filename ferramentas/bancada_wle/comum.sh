@@ -17,13 +17,14 @@
 set -u
 PS2_IP="${PS2_IP:-192.168.18.250}"
 PS2CLIENT_WLE="${PS2CLIENT_WLE:-$HOME/ps2dev/ps2client_wle/bin/ps2client}"
-# pasta da automação do PS2 (ps2ctl/ps2tela, LEIAME.md); outra com AUTOMACAO_PS2_DIR=
-AUTOMACAO_PS2_DIR="${AUTOMACAO_PS2_DIR:-$HOME/PROJETOS/PORT RETROGAMES/PS2/AUTOMAÇÃO PS2}"
+# pasta da automação do PS2 (ps2ctl/ps2tela, LEIAME.md; em _BACKUPS desde 27/11/2026);
+# outra com AUTOMACAO_PS2_DIR=. Sem ela, vale o ps2tela instalado (/usr/local/bin)
+AUTOMACAO_PS2_DIR="${AUTOMACAO_PS2_DIR:-$HOME/PROJETOS/_BACKUPS/AUTOMACAO_PS2}"
 
 P() { ps2ctl press "$1" >/dev/null; sleep "${2:-0.3}"; }
 
 # ps2tela da pasta da automação (captura aberta em segundo plano, espera um
-# quadro bom; ver "AUTOMAÇÃO PS2/LEIAME.md", "captura preta"), se existir
+# quadro bom; ver "_BACKUPS/AUTOMACAO_PS2/LEIAME.md", "captura preta"), se existir
 ps2tela() {
     local t="$AUTOMACAO_PS2_DIR/pc/ps2tela"
     if [ -x "$t" ]; then "$t" "$@" 9>&-; else command ps2tela "$@" 9>&-; fi

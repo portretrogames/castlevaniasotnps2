@@ -14,6 +14,14 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
 - **Base:** `sotn-decomp` (AGPL-3.0-or-later, clone em `referencia/`, fora do git) +
   PsyZ (Psy-Q em C, MIT) + backend PS2 nosso em `ps2/psyz_ps2/` + `kit/` e `gs_render.c`
   vindos do port do Tekken 3. Mudanças no decomp/PsyZ vão como patch em `ps2/patches/`.
+- **`kit/` é CÓPIA** da base `PORT RETROGAMES/PS2/ps2-port-kit` (desde 02/12/2026, kit 0.4.0,
+  origem em `kit/ORIGEM.txt`), **sem a camada `ps1/`** (PolyForm NC, não combina com a AGPL).
+  Mudança no kit: fazer e commitar na base, depois
+  `../../../ps2-port-kit/ferramentas/sincronizar.sh --sem-ps1 kit` aqui e nos outros ports.
+  Editar `kit/` direto faz o `check.sh` falhar. Aqui o kit entra pelo CMake
+  (`ps2/patches/psyz.patch`), não pelo `kit.mk`; o canal `kit_spu1_*` não é usado (a SPU do
+  PS1 roda em software no PsyZ). Desde o 0.4.0 o controle põe o DualShock em modo analógico
+  (sem trava); o SOTN continua lendo só os botões.
 - **Código em assembly que o decomp ainda não passou para C:** recompilado no build por
   `ps2/ferramentas/recomp/recomp.py` (overlays) e `armas.py` (dados das armas), com o
   runtime `ps2/psyz_ps2/recomp_rt.[ch]`. O código gerado sai do disco do usuário e fica

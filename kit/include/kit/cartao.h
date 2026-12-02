@@ -1,5 +1,5 @@
 /*
- * kit/cartao.h — memory card do PS2 (módulo "cartao" do kit, 0.3.3).
+ * kit/cartao.h — memory card do PS2 (módulo "cartao" do kit, 0.3.3; kit_cartao_info 0.3.4).
  *
  * Carrega rom0:MCMAN e rom0:MCSERV (presentes em toda BIOS de PS2; combinam
  * com o rom0:SIO2MAN/PADMAN do módulo "controle", que tem de ser iniciado

@@ -15,7 +15,9 @@
  * - a SPU2 roda a 48 kHz e a do PS1 a 44,1 kHz: a afinação (PITCH) é
  *   multiplicada por 44100/48000 (os envelopes andam ~9% mais rápido);
  * - reverberação: ainda não (os registradores ficam guardados); o efeito do
- *   núcleo 0 fica desligado para não escrever na área das amostras.
+ *   núcleo 0 fica desligado para não escrever na área das amostras. O Tekken 3
+ *   não usa (log do port: 0 escritas em 1DC0-1DFF, EON sempre 0). Mapeamento
+ *   conferido para quem precisar: ps2/README.md do Tekken 3, "Som".
  *
  * Servidor RPC próprio (AUDSRV_PS1_SID, rpc_server.c): o SIF RPC só aguenta
  * uma chamada em andamento por servidor, e o PCM do audsrv vai ao mesmo
@@ -65,7 +67,8 @@ static u32 pmon, non, eon;          /* máscaras de 24 bits montadas das metades
  * aceita). spucnt começa em iniciar(). */
 static u16 reverb[32], reverb_base, spucnt, evol[2], mvol[2];
 static u32 pend_kon, pend_koff;     /* KON/KOFF acumulados no pacote */
-static int gravou_chave;             /* já houve KON/KOFF neste pacote */
+static int gravou_chave;             /* já houve KON/KOFF (fica 1: custa só 25 us por pacote com chave) */
+static int transferir(u32 end, u32 tam);
 
 static void iniciar(void)
 {
@@ -87,6 +90,23 @@ static void iniciar(void)
 	sceSdSetParam(SD_CORE_0 | SD_PARAM_MMIX, 0xF00);
 	m = sceSdGetParam(SD_CORE_1 | SD_PARAM_MMIX);   /* 0xFFC depois do sceSdInit: já tem */
 	sceSdSetParam(SD_CORE_1 | SD_PARAM_MMIX, m | 0x00C);
+	/* 0.3.2: zera a memória do PS1 na SPU2. No console ela vem com o que o
+	 * OPL/navegador deixou (o PCSX2 zera): uma voz numa área que o jogo não
+	 * preencheu tocava ruído. Antes do volume principal, e o último bloco
+	 * nunca passa do fim. Bloco que a SPU2 recusou conta em resposta[14] (o
+	 * EE mostra no log); os comandos seguem: os dados do jogo que vêm no
+	 * pacote não seriam mandados de novo. */
+	{
+		u32 a, t;
+		memset(trans_buf, 0, sizeof(trans_buf));
+		for (a = 0; a < PS1SPU_TAM; a += t) {
+			t = PS1SPU_TAM - a < sizeof(trans_buf) ? PS1SPU_TAM - a : sizeof(trans_buf);
+			if (transferir(a, t))
+				sceSdVoiceTransStatus(AUDSRV_VOICE_DMA_CH, 1);
+			else
+				resposta[14]++;
+		}
+	}
 	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLL, ps1spu_mvol[0]);
 	sceSdSetParam(SD_CORE_0 | SD_PARAM_MVOLR, ps1spu_mvol[1]);
 	iniciado = 1;
@@ -218,7 +238,8 @@ void *ps1spu_comandos(u32 *p, int bytes)
 	u32 n = bytes > 0 ? (u32)bytes / 4u : 0u, i = 0, kon = 0;
 	int voz;
 	if (!iniciado) iniciar();
-	gravou_chave = 0;
+	/* gravou_chave vem do pacote anterior: o EE manda pacotes na hora do KON
+	 * (0.3.2), e dois pacotes seguidos podem chegar em menos de uma amostra */
 	while (i < n) {
 		u32 w = p[i++];
 		u32 op = w >> 28;

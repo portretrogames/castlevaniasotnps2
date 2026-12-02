@@ -39,6 +39,17 @@ if [ "$AVISOS" -gt 0 ]; then
 fi
 rm -f "$LOG_BUILD"
 
+echo "=== 1b. Kit (cópia do ps2-port-kit, sem ps1/) ==="
+# kit/ é cópia da base PORT RETROGAMES/PS2/ps2-port-kit (kit/ORIGEM.txt): corrigir
+# lá e sincronizar com --sem-ps1, nunca aqui. A camada ps1/ (PolyForm NC) não
+# entra neste port (AGPL). Sem a base (clone do GitHub), só mostra a origem.
+BASE_KIT="../../../ps2-port-kit"
+if [ -x "$BASE_KIT/ferramentas/sincronizar.sh" ]; then
+    "$BASE_KIT/ferramentas/sincronizar.sh" --conferir --sem-ps1 kit || { echo "❌ kit/ diferente da base"; exit 1; }
+else
+    echo "ℹ️  base ps2-port-kit não encontrada; kit/: $(head -1 kit/ORIGEM.txt 2>/dev/null)"
+fi
+
 echo "=== 2. Git ==="
 # -uall: arquivo dentro de pasta nova aparece com o caminho (senão só "?? pasta/");
 # cut tira o prefixo de status ("?? "); quotepath=false: acentos sem aspas

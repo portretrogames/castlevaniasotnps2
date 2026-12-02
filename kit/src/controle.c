@@ -10,6 +10,32 @@
 static char buf_porta[2][256] __attribute__((aligned(64)));
 static int  aberta[2];
 static int  estado_ant[2] = { -1, -1 };
+static int  modo_pedido[2];         /* 0.3.3: modo analógico já pedido (ou desnecessário) nesta conexão */
+static int  modo_tentativas[2];     /* pedidos recusados pela libpad nesta conexão */
+
+/* 0.3.3: põe um DualShock no modo analógico, sem trava, uma vez por conexão.
+ * Só com o controle estável e sem pedido em andamento (padSetMainMode é
+ * assíncrono). Controle sem modo DualShock (digital) fica como está. */
+static void pedir_analogico(int porta)
+{
+    int i, n;
+    if (modo_pedido[porta]) return;
+    if (padGetReqState(porta, 0) == PAD_RSTAT_BUSY) return;
+    n = padInfoMode(porta, 0, PAD_MODETABLE, -1);
+    for (i = 0; i < n; i++)
+        if (padInfoMode(porta, 0, PAD_MODETABLE, i) == PAD_TYPE_DUALSHOCK) {
+            if (padInfoMode(porta, 0, PAD_MODECURID, 0) == PAD_TYPE_DUALSHOCK) break;
+            if (padSetMainMode(porta, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_UNLOCK) == 1) {
+                printf("controle: porta %d: modo analogico pedido\n", porta + 1);
+                break;
+            }
+            /* recusado: tenta de novo nas próximas leituras, até 3 vezes */
+            if (++modo_tentativas[porta] < 3) return;
+            printf("controle: porta %d: modo analogico recusado\n", porta + 1);
+            break;
+        }
+    modo_pedido[porta] = 1;     /* pedido, já analógico, recusado 3x ou sem DualShock */
+}
 
 int kit_controle_iniciar(int portas)
 {
@@ -56,15 +82,26 @@ int kit_controle_ler(int porta, kit_controle_estado *e)
 
     e->conectado = 0;
     e->botoes = 0xFFFFu;
+    e->analogico = 0;
+    e->lx = e->ly = e->rx = e->ry = 128u;
     if (porta < 0 || porta > 1 || !aberta[porta]) return 0;
     estado = padGetState(porta, 0);
     if (estado != estado_ant[porta]) {
         estado_ant[porta] = estado;
         printf("controle: porta %d estado %d\n", porta + 1, estado);
     }
+    /* outro controle depois (EXECCMD não: é o próprio pedido de modo) */
+    if (estado == PAD_STATE_DISCONN || estado == PAD_STATE_FINDPAD || estado == PAD_STATE_ERROR)
+        modo_pedido[porta] = modo_tentativas[porta] = 0;
     if (estado != PAD_STATE_STABLE && estado != PAD_STATE_FINDCTP1) return 0;
+    if (estado == PAD_STATE_STABLE) pedir_analogico(porta);
     if (padRead(porta, 0, &st) == 0) return 0;
     e->conectado = 1;
     e->botoes = st.btns;
+    if ((st.mode >> 4) == 0x7u) {       /* 0x73 analógico, 0x79 com pressão */
+        e->analogico = 1;
+        e->lx = st.ljoy_h; e->ly = st.ljoy_v;
+        e->rx = st.rjoy_h; e->ry = st.rjoy_v;
+    }
     return 1;
 }

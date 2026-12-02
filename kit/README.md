@@ -5,15 +5,39 @@ Começou no port do Tekken 3; a ideia é reusar no Yu-Gi-Oh, no Mario e nos
 próximos. **O kit não sabe nada de jogo nenhum**: nomes de arquivos, pastas
 e versões ficam no projeto (no Tekken: `ps2/runtime/jogo.h`).
 
-Hoje está dentro do repositório do Tekken (`kit/`). Plano: virar um
-repositório próprio (`ps2-port-kit`) usado como submódulo git — ver
-`../ps2/docs/PLANO_KIT.md`.
+**Desde 02/12/2026 (0.4.0) este é o repositório próprio do kit**, em
+`PORT RETROGAMES/PS2/ps2-port-kit` (histórico trazido do `kit/` do Tekken 3).
+Plano completo: `ps2/docs/PLANO_KIT.md` do Tekken 3.
+
+### Como os ports usam
+
+Até existir o repositório no GitHub (aí vira submódulo git), cada port guarda
+uma **cópia** em `Codigo/kit`, para o repositório dele compilar sozinho:
+
+```sh
+# corrigir AQUI, commitar, e copiar para cada port:
+ferramentas/sincronizar.sh "../Playstation 1/Tekken 3/Codigo/kit"
+# SOTN: sem a camada ps1/ (licença PolyForm NC não combina com a AGPL dele)
+ferramentas/sincronizar.sh --sem-ps1 "../Playstation 1/Castlevania Symphony of the Night/Codigo/kit"
+# conferir que a cópia não foi editada (o check.sh dos ports roda isto):
+ferramentas/sincronizar.sh --conferir [--sem-ps1] <kit do port>
+```
+
+`kit/ORIGEM.txt` em cada port diz de qual commit da base a cópia veio.
+Nunca editar o `kit/` de um port direto.
+
+### Camadas
+- `include/`, `src/`, `iop/`, `kit.mk` — **base PS2** (qualquer port: PS1, SNES…).
+- `ps1/` — **compatibilidade PS1** para ports recompilados (modelo psxrecomp):
+  GTE, MDEC, SPU→SPU2, controle SIO, memória, memory card do PS1. Licença
+  PolyForm Noncommercial (ver `ps1/README.md`). Usado pelo Tekken 3.
 
 ## Módulos (etapa 1 — camada "base PS2")
 
 | módulo | header | o que faz |
 |---|---|---|
-| controle | `kit/controle.h` | libpad: abre 1 ou 2 portas, lê botões (ativo em 0, layout PS1/PS2), estado de conexão |
+| controle | `kit/controle.h` | libpad: abre 1 ou 2 portas, lê botões (ativo em 0, layout PS1/PS2), estado de conexão; 0.3.3: DualShock em modo analógico (sem trava) e sticks `lx/ly/rx/ry` |
+| cartao | `kit/cartao.h` | 0.3.3: memory card do PS2 (rom0:MCMAN/MCSERV + libmc): leitura síncrona; gravação em etapas sem travar o jogo, por `~NOME` (o rom0:MCSERV não renomeia) |
 | armazenamento | `kit/armazenamento.h` | caminho `host:` (PCSX2) ou USB do console: reinicia o IOP, carrega iomanX, fileXio, usbd, bdm, bdmfs_fatfs (FAT32/exFAT) e usbmass_bd embutidos no ELF, espera o pendrive montar |
 | diagnóstico | `kit/diagnostico.h` | log em arquivo no pendrive (printf → buffer na RAM, abre/acrescenta/fecha quando o jogo pede, no Tekken a cada ~30 s), estado curto para painel, relógio do EE |
 | som | `kit/som.h` | PCM 16 bits estéreo pelo audsrv: carrega o freesd e o audsrv do kit (`iop/audsrv`, o do PS2SDK com o volume do PCM corrigido, vindo do port SMW PS2; LGPL-2) embutidos no ELF; envia sem nunca esperar o IOP e completa com silêncio (o IOP repete o buffer dele se ninguém mandar nada) |
@@ -69,12 +93,3 @@ Registrar sempre onde foi testado: **host** (gcc no PC), **PCSX2** e
 Código escrito para os ports da Retrogames (uso livre e não comercial, como
 os projetos que o usam). Base dos exemplos do ps2sdk (`samples/rpc/pad`).
 Não contém dump, código recompilado nem nada de jogo.
-
-## Cópia no port do Castlevania SOTN
-
-Copiado de `tekken 3 ps2/Codigo/kit` (commit 26d29f8, kit 0.3.0; `ps1spu.c` e `som.c`
-do abda4f7, 0.3.1: tela preta no console) em 21/11/2026, até o
-kit virar repositório próprio (`../ps2/docs/PLANO_KIT.md` no Tekken). No SOTN o build é
-por CMake (patch do PsyZ, `ps2/patches/psyz.patch`), não pelo `kit.mk`. Entram
-controle, armazenamento, diagnóstico e som (PCM pelo audsrv; a SPU do PS1 roda em
-software no PsyZ, então o canal `kit_spu1_*` não é usado).

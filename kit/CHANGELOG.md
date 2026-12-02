@@ -1,20 +1,50 @@
 # Changelog — ps2-port-kit
 
-## 0.3.1+sotn+cartao — 22/11/2026 (port do SOTN)
-- cartao: `kit/cartao.h` e `src/cartao.c` copiados sem mudança do kit 0.3.3 do
-  Tekken 3 (só esse módulo; o resto continua 0.3.1+sotn, com o conserto do
-  audsrv que ainda falta levar para o Tekken). Usado pelo save do SOTN
-  (`ps2/psyz_ps2/ps2_cartao.c`), testado no console: gravar na sala de save,
-  desligar, carregar pelo título.
-- cartao (acréscimo do SOTN, levar para o Tekken): `kit_cartao_info()` diz se o
-  cartão da porta foi trocado desde a consulta anterior (o SOTN relê a imagem e
-  não grava a de um cartão em outro).
+## 0.4.0 — 02/12/2026 (repositório próprio + camada PS1)
+- O kit sai de dentro do Tekken 3 e vira repositório próprio
+  (`PORT RETROGAMES/PS2/ps2-port-kit`), com o histórico do `kit/` do Tekken
+  (`git subtree split`). Os ports guardam uma cópia em `Codigo/kit`, feita por
+  `ferramentas/sincronizar.sh` (com `kit/ORIGEM.txt`); `--conferir` acusa
+  cópia editada fora da base.
+- `ps1/` (etapa 2 do PLANO_KIT, primeira parte): GTE, MDEC, SPU do PS1,
+  controle SIO, memória, código sujo, memory card do PS1, `ram.h`, `io.h`,
+  trazidos sem mudança do runtime do Tekken 3 V61. PolyForm Noncommercial.
+- Módulos da base PS2 sem mudança em relação ao 0.3.4.
 
-## 0.3.1+sotn — 21/11/2026 (cópia do port do SOTN, levar para o Tekken)
-- audsrv (IOP): fila com menos de um bloco toca silêncio e não anda o cursor de
-  leitura (antes passava do de escrita: som velho e `audsrv_available/queued`
-  errados depois de qualquer atraso do EE). 4 bytes sempre livres na fila, para
-  escrita == leitura ser só "vazia".
+## 0.3.4 — 01/12/2026 (Tekken 3 V61: o que o port do SOTN corrigiu)
+- audsrv (IOP), do 0.3.1+sotn: fila com menos de um bloco toca silêncio e não
+  anda o cursor de leitura (antes passava do de escrita: som velho e
+  `audsrv_available/queued` errados depois de qualquer atraso do EE; no
+  console do SOTN, falas e música picotando). 4 bytes sempre livres na fila,
+  para escrita == leitura ser só "vazia".
+- cartao: `kit_cartao_info()` (do SOTN) diz se o cartão da porta foi trocado
+  desde a consulta anterior. O Tekken 3 usa para nunca gravar a imagem de um
+  cartão em outro e para ler de novo quando o cartão é trocado ou posto.
+
+## 0.3.3 — 22/11/2026
+- controle: analógico. DualShock posto em modo analógico sem trava, uma vez por
+  conexão (padSetMainMode assíncrono, só com o controle estável); sticks em
+  `lx/ly/rx/ry` e `analogico` no `kit_controle_estado`;
+  `kit_controle_stick_direcional()` dá a máscara (ativa em 1) do direcional do
+  stick esquerdo. Pedido recusado pela libpad tentado de novo (até 3 vezes);
+  pedido refeito depois de DISCONN, FINDPAD ou ERROR.
+- cartao (novo): memory card do PS2 por rom0:MCMAN/MCSERV + libmc (combina
+  com o rom0:SIO2MAN/PADMAN do controle). Leitura síncrona; gravação em
+  etapas, uma por quadro (`kit_cartao_passo`), sem travar o jogo.
+- Usado pelo Tekken 3 V59 (stick esquerdo como direcional nos dois controles;
+  save do cartão do PS1 no memory card do PS2, com ícone 3D).
+
+## 0.3.2 — 21/11/2026
+- ps1spu: memória do PS1 na SPU2 zerada no início (no console vem com lixo; o
+  PCSX2 zera); último bloco limitado ao fim; bloco recusado conta em `erros`.
+- ps1spu: a espera de uma amostra entre gravações de KON/KOFF vale também entre
+  pacotes (o port pode mandar um pacote na hora do KON).
+- Usado pelo Tekken 3 V54.
+
+## 0.3.1 — 21/11/2026
+- audsrv: `static u16` com valor inicial deixava o FileSiz do IRX não múltiplo
+  de 4 e o IOP do console travava ao carregar (o PCSX2 aceita). Inicializado em
+  tempo de execução, e o `kit.mk` recusa IRX com FileSiz desalinhado.
 
 ## 0.3.0 — 21/11/2026
 - SPU do PS1 tocada na SPU2 (`kit_spu1_*` em `kit/som.h`, `iop/audsrv/src/ps1spu.c`):

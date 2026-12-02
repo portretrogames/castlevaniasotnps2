@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Copia esta base (ps2-port-kit) para a pasta kit/ de um port e anota a origem.
+#
+#   ferramentas/sincronizar.sh [--sem-ps1] <pasta kit do port>            copia
+#   ferramentas/sincronizar.sh --conferir [--sem-ps1] <pasta kit do port> só confere (sai 1 se diferente)
+#
+# --sem-ps1: não leva a camada ps1/ (PolyForm Noncommercial). Obrigatório em port
+# de licença incompatível, como o SOTN (AGPL), que também não usa essa camada.
+#
+# Enquanto o kit não for submódulo git (precisa do repositório no GitHub), cada
+# port guarda uma CÓPIA em Codigo/kit, para o repositório dele compilar sozinho.
+# A fonte é sempre esta pasta: corrigir aqui, sincronizar nos ports. Nunca
+# editar o kit/ de um port direto (o --conferir do check.sh acusa).
+set -euo pipefail
+
+BASE="$(cd "$(dirname "$0")/.." && pwd)"
+CONFERIR=0
+SEM_PS1=0
+while [ $# -gt 1 ]; do
+    case "$1" in
+        --conferir) CONFERIR=1 ;;
+        --sem-ps1)  SEM_PS1=1 ;;
+        *) echo "opção desconhecida: $1"; exit 2 ;;
+    esac
+    shift
+done
+DEST="${1:?uso: $0 [--conferir] [--sem-ps1] <pasta kit do port>}"
+
+FORA=(.git ORIGEM.txt)
+[ "$SEM_PS1" = 1 ] && FORA+=(ps1)
+DIFF_X=(); RSYNC_X=()
+for f in "${FORA[@]}"; do DIFF_X+=(-x "$f"); RSYNC_X+=(--exclude "/$f"); done
+
+if [ "$CONFERIR" = 1 ]; then
+    [ -d "$DEST" ] || { echo "kit: $DEST não existe"; exit 1; }
+    if [ "$SEM_PS1" = 1 ] && [ -e "$DEST/ps1" ]; then
+        echo "kit: $DEST/ps1 não pode existir neste port (licença)"; exit 1
+    fi
+    if diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" >/dev/null 2>&1; then
+        echo "kit: cópia igual à base ($(head -1 "$DEST/ORIGEM.txt" 2>/dev/null))"
+        exit 0
+    fi
+    echo "kit: a cópia em $DEST DIFERE da base ps2-port-kit:"
+    diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" | head -20 || true
+    echo "Corrija na base e rode: $BASE/ferramentas/sincronizar.sh$([ "$SEM_PS1" = 1 ] && echo " --sem-ps1") \"$DEST\""
+    exit 1
+fi
+
+SUJO=""
+if [ -n "$(git -C "$BASE" status --porcelain)" ]; then
+    echo "AVISO: a base tem mudanças sem commit; a ORIGEM vai marcar '+mudanças'"
+    SUJO="+mudanças"
+fi
+mkdir -p "$DEST"
+rsync -a --delete "${RSYNC_X[@]}" "$BASE/" "$DEST/"
+if [ "$SEM_PS1" = 1 ]; then rm -rf "$DEST/ps1"; NOTA=" — sem ps1/"; else NOTA=""; fi
+{
+    echo "ps2-port-kit $(git -C "$BASE" describe --always --tags)$SUJO ($(git -C "$BASE" log -1 --format=%cs))$NOTA"
+    echo "Cópia gerada por ferramentas/sincronizar.sh — não editar aqui; corrigir na base."
+} > "$DEST/ORIGEM.txt"
+echo "kit sincronizado: $DEST ($(head -1 "$DEST/ORIGEM.txt"))"

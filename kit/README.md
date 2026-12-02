@@ -27,6 +27,18 @@ ferramentas/sincronizar.sh --conferir [--sem-ps1] <kit do port>
 `kit/ORIGEM.txt` em cada port diz de qual commit da base a cópia veio.
 Nunca editar o `kit/` de um port direto.
 
+### Novidades e erros: registrar sempre (regra do Guilherme, 02/12/2026)
+
+Toda mudança no kit vai com o registro, no mesmo commit da base:
+1. **novidade** → `CHANGELOG.md` (o que mudou, por quê, qual port usa);
+2. **erro** achado ou corrigido → `ERROS.md` (problema, causa, correção, versão e
+   onde foi testado: host, PCSX2 ou PS2);
+3. o resumo datado também em
+   `PORT RETROGAMES/PS2/Playstation 2/_ESTUDO/ESTUDO_KIT_PS2_PORT.md`;
+4. `ferramentas/sincronizar.sh` em **todos** os ports que usam a base (Tekken 3 com
+   `ps1/`, SOTN com `--sem-ps1`) e commit da cópia em cada um, para o `check.sh`
+   deles continuar passando.
+
 ### Camadas
 - `include/`, `src/`, `iop/`, `kit.mk` — **base PS2** (qualquer port: PS1, SNES…).
 - `ps1/` — **compatibilidade PS1** para ports recompilados (modelo psxrecomp):
@@ -44,9 +56,8 @@ Nunca editar o `kit/` de um port direto.
 | diagnóstico | `kit/diagnostico.h` | log em arquivo no pendrive (printf → buffer na RAM, abre/acrescenta/fecha quando o jogo pede, no Tekken a cada ~30 s), estado curto para painel, relógio do EE |
 | som | `kit/som.h` | PCM 16 bits estéreo pelo audsrv: carrega o freesd e o audsrv do kit (`iop/audsrv`, o do PS2SDK com o volume do PCM corrigido, vindo do port SMW PS2; LGPL-2) embutidos no ELF; envia sem nunca esperar o IOP e completa com silêncio (o IOP repete o buffer dele se ninguém mandar nada) |
 
-Próximas etapas (ainda no projeto do Tekken, `ps2/runtime/`):
-- camada PS1: GPU→GS, GTE, MDEC, CD, BIOS HLE, IRQ/timers/DMA, RAM;
-- painel de texto na tela e vídeo gsKit (hoje em `gs_render.c`/`video_gs.c`).
+Camada PS1 (`ps1/`, desde o 0.5.0): ver `ps1/README.md`. Pendências e erros
+conhecidos: `ERROS.md`.
 
 ## Como usar
 

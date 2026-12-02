@@ -1,5 +1,12 @@
 # Changelog — ps2-port-kit
 
+## Registro — 02/12/2026
+- `ERROS.md`: erros do kit em aberto (K1–K9, vindos da revisão da equipe de
+  01/12 e das pendências do PLANO_KIT), corrigidos (com versão e onde foi
+  testado) e armadilhas do console. README com a regra de registro: novidade no
+  CHANGELOG, erro no ERROS.md, resumo em `_ESTUDO/ESTUDO_KIT_PS2_PORT.md`,
+  sincronizar todos os ports. Só documentação.
+
 ## 0.5.0 — 02/12/2026 (camada PS1 completa)
 - `ps1/` recebe o resto do runtime de PS1 do Tekken 3 V61: GPU→GS
   (`gpu.c`, `gs_render.c`), tela (`video_gs.c`), CD (`cdrom.c`), XA/CD-DA
@@ -10,6 +17,8 @@
   `JOGO_DISCO_NOMES`, `JOGO_DISCO_RESERVA(_PASTA)`, `JOGO_CDDA_NOMES`,
   `JOGO_PC_ESPERA_A/B/C` (além do `JOGO_PAD_VBLANK` que já existia).
 - No Tekken o ELF sem depuração continua idêntico.
+- Depois (02/12): comentários de `ram.h`, `som.h` e `spu.h` com os caminhos
+  novos (`ps1/`, não mais `runtime/` do Tekken). Só comentário.
 
 ## 0.4.0 — 02/12/2026 (repositório próprio + camada PS1)
 - O kit sai de dentro do Tekken 3 e vira repositório próprio

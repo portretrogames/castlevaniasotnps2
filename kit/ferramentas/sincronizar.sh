@@ -7,7 +7,7 @@
 # --sem-ps1: não leva a camada ps1/ (PolyForm Noncommercial). Obrigatório em port
 # de licença incompatível, como o SOTN (AGPL), que também não usa essa camada.
 #
-# Enquanto o kit não for submódulo git (precisa do repositório no GitHub), cada
+# A base é de uso interno (decisão de 02/12/2026: não publicar), então cada
 # port guarda uma CÓPIA em Codigo/kit, para o repositório dele compilar sozinho.
 # A fonte é sempre esta pasta: corrigir aqui, sincronizar nos ports. Nunca
 # editar o kit/ de um port direto (o --conferir do check.sh acusa).

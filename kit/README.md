@@ -11,7 +11,8 @@ Plano completo: `ps2/docs/PLANO_KIT.md` do Tekken 3.
 
 ### Como os ports usam
 
-Até existir o repositório no GitHub (aí vira submódulo git), cada port guarda
+**Decisão do Guilherme (02/12/2026): a base é de uso interno — não publicar
+este repositório no GitHub nem transformá-lo em submódulo.** Cada port guarda
 uma **cópia** em `Codigo/kit`, para o repositório dele compilar sozinho:
 
 ```sh

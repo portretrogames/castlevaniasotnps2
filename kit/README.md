@@ -30,7 +30,8 @@ Nunca editar o `kit/` de um port direto.
 ### Camadas
 - `include/`, `src/`, `iop/`, `kit.mk` — **base PS2** (qualquer port: PS1, SNES…).
 - `ps1/` — **compatibilidade PS1** para ports recompilados (modelo psxrecomp):
-  GTE, MDEC, SPU→SPU2, controle SIO, memória, memory card do PS1. Licença
+  GPU→GS, CD, BIOS HLE, IRQ/timers/DMA, GTE, MDEC, SPU→SPU2, XA/CD-DA, controle,
+  memória e memory card do PS1; o jogo só fornece o `jogo.h`. Licença
   PolyForm Noncommercial (ver `ps1/README.md`). Usado pelo Tekken 3.
 
 ## Módulos (etapa 1 — camada "base PS2")

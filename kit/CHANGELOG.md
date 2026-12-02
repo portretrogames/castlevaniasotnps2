@@ -1,5 +1,14 @@
 # Changelog — ps2-port-kit
 
+## 0.6.0 — 02/12/2026 (camada SNES)
+- `snes/` nova: abertura, AJUSTES, pendrive/Memory Card/ROM (`files.c`), trapaças,
+  reamostragem 32→48 kHz e `compat/ints.h`, tirados do port do Rock n' Roll Racing
+  (commit `01c5042`). Prefixo `rnrr_` → `ksnes_`; o que era do jogo virou
+  `jogo_snes.h` do port (pastas, nomes/tamanho/CRC da ROM, títulos, ícone).
+  `RNRR.ELF` e `RNRR_LOG.ELF` idênticos aos de antes. Ver `snes/README.md`.
+- `sincronizar.sh --sem-snes` (ports de PS1). Ports de SNES usam `--sem-ps1`.
+- O Super Mario World continua com a camada própria por enquanto (decisão de 02/12).
+
 ## Aviso entre agentes — 02/12/2026
 - `ferramentas/aviso/post-commit` + `ferramentas/instalar_aviso.sh`: cada commit na
   base e nos ports acrescenta uma linha no mural `PORT RETROGAMES/PS2/MURAL.md`

@@ -17,7 +17,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
 - **`kit/` é CÓPIA** da base `PORT RETROGAMES/PS2/ps2-port-kit` (desde 02/12/2026, kit 0.4.0,
   origem em `kit/ORIGEM.txt`), **sem a camada `ps1/`** (PolyForm NC, não combina com a AGPL).
   Mudança no kit: fazer e commitar na base, depois
-  `../../../ps2-port-kit/ferramentas/sincronizar.sh --sem-ps1 kit` aqui e nos outros ports.
+  `../../../ps2-port-kit/ferramentas/sincronizar.sh --sem-ps1 --sem-snes kit` aqui e nos outros ports.
   Editar `kit/` direto faz o `check.sh` falhar. Aqui o kit entra pelo CMake
   (`ps2/patches/psyz.patch`), não pelo `kit.mk`; o canal `kit_spu1_*` não é usado (a SPU do
   PS1 roda em software no PsyZ). Desde o 0.4.0 o controle põe o DualShock em modo analógico

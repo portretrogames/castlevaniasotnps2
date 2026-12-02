@@ -45,7 +45,7 @@ echo "=== 1b. Kit (cópia do ps2-port-kit, sem ps1/) ==="
 # entra neste port (AGPL). Sem a base (clone do GitHub), só mostra a origem.
 BASE_KIT="../../../ps2-port-kit"
 if [ -x "$BASE_KIT/ferramentas/sincronizar.sh" ]; then
-    "$BASE_KIT/ferramentas/sincronizar.sh" --conferir --sem-ps1 kit || { echo "❌ kit/ diferente da base"; exit 1; }
+    "$BASE_KIT/ferramentas/sincronizar.sh" --conferir --sem-ps1 --sem-snes kit || { echo "❌ kit/ diferente da base"; exit 1; }
 else
     echo "ℹ️  base ps2-port-kit não encontrada; kit/: $(head -1 kit/ORIGEM.txt 2>/dev/null)"
 fi

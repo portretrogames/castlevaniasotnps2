@@ -39,6 +39,15 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
    `ps1/`, SOTN com `--sem-ps1`) e commit da cópia em cada um, para o `check.sh`
    deles continuar passando.
 
+### Um agente atualiza, os outros ficam sabendo
+
+- **Mural** `PORT RETROGAMES/PS2/MURAL.md`: cada commit na base e nos ports acrescenta uma
+  linha sozinho (gancho `post-commit` de `ferramentas/aviso/`, instalado em todos os
+  repositórios por `ferramentas/instalar_aviso.sh`; repositório novo ou clone novo: rodar de
+  novo). Quem começa uma tarefa lê o fim do mural.
+- **`check.sh` dos ports:** com a cópia do kit mais velha que a base, o
+  `sincronizar.sh --conferir` falha e lista os commits novos da base.
+
 ### Camadas
 - `include/`, `src/`, `iop/`, `kit.mk` — **base PS2** (qualquer port: PS1, SNES…).
 - `ps1/` — **compatibilidade PS1** para ports recompilados (modelo psxrecomp):

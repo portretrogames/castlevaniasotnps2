@@ -1,5 +1,12 @@
 # Changelog — ps2-port-kit
 
+## Aviso entre agentes — 02/12/2026
+- `ferramentas/aviso/post-commit` + `ferramentas/instalar_aviso.sh`: cada commit na
+  base e nos ports acrescenta uma linha no mural `PORT RETROGAMES/PS2/MURAL.md`
+  (instalado na base, Tekken 3, SOTN, Yu-Gi-Oh, Mario, Rock n' Roll Racing e Digimon).
+- `sincronizar.sh --conferir`: quando a cópia de um port está velha, lista os commits
+  novos da base desde a cópia (o `check.sh` do port já mostra o que mudou).
+
 ## Registro — 02/12/2026
 - `ERROS.md`: erros do kit em aberto (K1–K9, vindos da revisão da equipe de
   01/12 e das pendências do PLANO_KIT), corrigidos (com versão e onde foi

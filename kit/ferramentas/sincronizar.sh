@@ -42,7 +42,19 @@ if [ "$CONFERIR" = 1 ]; then
     fi
     echo "kit: a cópia em $DEST DIFERE da base ps2-port-kit:"
     diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" | head -20 || true
-    echo "Corrija na base e rode: $BASE/ferramentas/sincronizar.sh$([ "$SEM_PS1" = 1 ] && echo " --sem-ps1") \"$DEST\""
+    # o que a base ganhou desde a cópia (o outro port/agente atualizou a base):
+    # os commits novos, para quem roda o check.sh já ficar sabendo
+    DE=$(head -1 "$DEST/ORIGEM.txt" 2>/dev/null | awk '{print $2}' | sed 's/+mudanças$//')
+    if [ -n "$DE" ] && git -C "$BASE" rev-parse -q --verify "$DE^{commit}" > /dev/null 2>&1; then
+        NOVOS=$(git -C "$BASE" log --oneline "$DE..HEAD" 2>/dev/null)
+        if [ -n "$NOVOS" ]; then
+            echo "Novidades na base desde a cópia ($DE):"
+            printf '%s\n' "$NOVOS" | sed 's/^/  /' | head -20
+            echo "Detalhes: $BASE/CHANGELOG.md e ERROS.md; mural: $(dirname "$BASE")/MURAL.md"
+        fi
+    fi
+    echo "Base mais nova: rode $BASE/ferramentas/sincronizar.sh$([ "$SEM_PS1" = 1 ] && echo " --sem-ps1") \"$DEST\" e commite a cópia."
+    echo "Cópia editada aqui: desfaça, corrija na base e sincronize."
     exit 1
 fi
 

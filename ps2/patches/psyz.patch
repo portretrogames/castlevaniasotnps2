@@ -115,7 +115,7 @@ index f218b34..900f3ce 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +362,96 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +362,97 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -166,6 +166,7 @@ index f218b34..900f3ce 100644
 +        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c
 +        ${PS2_KIT}/src/controle.c
 +        ${PS2_KIT}/src/armazenamento.c
++        ${PS2_KIT}/src/iop.c
 +        ${PS2_KIT}/src/cartao.c
 +        ${PS2_KIT}/src/diagnostico.c
 +        ${PS2_IRX_C})

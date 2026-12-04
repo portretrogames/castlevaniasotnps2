@@ -8,6 +8,13 @@
 // memória do GS a VRAM do PS1 (1 MB) e o cache de texturas do gs_render.c.
 // Mostrar: direto da VRAM no GS (gsr_exibir) ou, no desenho por software e
 // nos vídeos de 24 bits, como textura CT16 enviada da RAM.
+//
+// Modos de vídeo do teste na bancada (kit 0.17.0, kit/teste_video.h): só o ELF
+// compilado com KIT_TESTE_VIDEO (ps2_compilar.sh) troca o modo; o jogo de
+// verdade continua no 480i de 448 linhas. 480p: 640x480 (as 240 linhas do PS1
+// dobradas, sem sobra); 16:9: a imagem 4:3 no meio, 480 de largura, com faixas
+// pretas (a TV larga estica de volta); 240p e o 480i do teste: 640x240, o
+// quadro do PS1 linha por linha (no 480i cada linha aparece nos dois campos).
 #include <kernel.h>
 #include <dmaKit.h>
 #include <gsKit.h>
@@ -15,15 +22,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <timer.h>
+#include <kit/teste_video.h>
 #include "gs_render.h"
 #include "ps2_interno.h"
 
-#define TELA_W 640
-#define TELA_H 448
+#define TELA_W 640 // largura do buffer da tela (FBW 10)
 #define TEX_W_MAX 640 // maior largura do PS1 (modo 640)
 #define TEX_H_MAX 512 // 480 linhas (entrelaçado) arredondado
 
 static GSGLOBAL* gs;
+static int tela_h = 448;      // altura do buffer da tela (gs->Height)
+static int img_x, img_w = TELA_W; // onde a imagem vai na largura (16:9: faixas pretas)
 static GSTEXTURE tex;
 static GSTEXTURE tex24; // vídeos: 24 bits de verdade (CT24), no mesmo lugar do GS
 static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
@@ -52,6 +61,37 @@ unsigned int Ps2Tela_VBlanks(void) {
     return vblank_ok ? vblanks : (unsigned int)(GetTimerSystemTime() / 2460064ull);
 }
 
+// Onde o PCRTC mostra o buffer nos modos de teste. O gsKit no 480p deixava a
+// imagem com metade da largura (PCSX2): os números são os do port do Yu-Gi-Oh
+// (gs_gpu.c, screen_for, testados no console): 480p com 1440 pontos por linha
+// a partir de 232 e da linha 35; NTSC com 2560 a partir de 652, o quadro de
+// 240 linhas subindo as 16 que passam de 224 (a TV cortava embaixo); no 480i
+// de campo cada linha do quadro vale duas (MAGV 1, linhas de quadro).
+static void AjustarPcrtc(void) {
+    uint64_t dx, dy, magh, magv = 0, dh;
+    if (gs->Mode == GS_MODE_DTV_480P) {
+        magh = 1440u / TELA_W;
+        dx = 232u + (1440u - magh * TELA_W) / 2u;
+        dy = 35u;
+        dh = (uint64_t)tela_h;
+    } else {
+        magh = 2560u / TELA_W;
+        dx = 652u;
+        if (gs->Interlace == GS_INTERLACED) {
+            dy = 50u - (uint64_t)(tela_h - 224);
+            magv = 1u;
+            dh = 2u * (uint64_t)tela_h;
+        } else {
+            dy = 26u - (uint64_t)(tela_h - 224) / 2u;
+            dh = (uint64_t)tela_h;
+        }
+    }
+    uint64_t d = dx | (dy << 12) | ((magh - 1u) << 23) | (magv << 27) |
+                 ((magh * TELA_W - 1u) << 32) | ((dh - 1u) << 44);
+    *(volatile uint64_t*)0x12000080 = d; // DISPLAY1
+    *(volatile uint64_t*)0x120000A0 = d; // DISPLAY2
+}
+
 int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     if (dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
                     D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1u << DMA_CHANNEL_GIF) < 0 ||
@@ -64,16 +104,37 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
         printf("ps2: tela: falha no gsKit\n");
         return -1;
     }
+    int video = 0, larga = 0, entrelacado = 0;
+    const int teste = kit_teste_video(&video, &larga, &entrelacado);
     gs->Mode = GS_MODE_NTSC;
     gs->Interlace = GS_INTERLACED;
     gs->Field = GS_FIELD;
+    if (teste && video) { // 480p
+        gs->Mode = GS_MODE_DTV_480P;
+        gs->Interlace = GS_NONINTERLACED;
+        gs->Field = GS_FRAME;
+        tela_h = 480;
+        if (larga) {
+            img_w = TELA_W * 3 / 4;
+            img_x = (TELA_W - img_w) / 2;
+        }
+    } else if (teste) { // 240p, ou o 480i com o quadro do 240p
+        if (!entrelacado) {
+            gs->Interlace = GS_NONINTERLACED;
+            gs->Field = GS_FRAME;
+        }
+        tela_h = 240;
+    }
     gs->Width = TELA_W;
-    gs->Height = TELA_H;
+    gs->Height = tela_h;
     gs->PSM = GS_PSM_CT32;
     gs->DoubleBuffering = GS_SETTING_OFF;
     gs->ZBuffering = GS_SETTING_OFF;
     gsKit_init_screen(gs);
     gsKit_mode_switch(gs, GS_ONESHOT);
+    if (teste) {
+        AjustarPcrtc(); // o 480i normal fica como o gsKit põe (testado no console)
+    }
 
     memset(&tex, 0, sizeof(tex));
     tex.PSM = GS_PSM_CT16;
@@ -131,7 +192,13 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     gsKit_queue_exec(gs);
     dmaKit_wait_fast();
     gsr_estado_perdido();
-    printf("ps2: tela: GS %dx%d NTSC entrelaçado, textura CT16\n", TELA_W, TELA_H);
+#ifdef KIT_TESTE_VIDEO
+    printf("ps2: tela: modo de teste %s (kit/teste_video.h)\n", kit_teste_video_nome(KIT_TESTE_VIDEO));
+#endif
+    printf("ps2: tela: GS %dx%d %s, imagem %d+%d, textura CT16\n", TELA_W, tela_h,
+           gs->Mode == GS_MODE_DTV_480P ? "480p"
+           : gs->Interlace == GS_INTERLACED ? "NTSC entrelaçado" : "NTSC 240p",
+           img_x, img_w);
     return 0;
 }
 
@@ -219,10 +286,10 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
     FlushCache(0); // a imagem sai da RAM por DMA
     gsKit_texture_upload(gs, t);
     // amostra no centro de cada pixel (igual ao Tekken: meio texel de ajuste)
-    float mu = 0.5f * (float)w / (float)TELA_W;
-    float mv = 0.5f * (float)h / (float)TELA_H;
-    gsKit_prim_sprite_texture(gs, t, 0.0f, 0.0f, mu, mv, (float)TELA_W,
-                              (float)TELA_H, (float)w + mu, (float)h + mv, 0,
+    float mu = 0.5f * (float)w / (float)img_w;
+    float mv = 0.5f * (float)h / (float)tela_h;
+    gsKit_prim_sprite_texture(gs, t, (float)img_x, 0.0f, mu, mv, (float)(img_x + img_w),
+                              (float)tela_h, (float)w + mu, (float)h + mv, 0,
                               GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
     gsKit_queue_exec(gs);
     dmaKit_wait_fast();
@@ -268,9 +335,10 @@ void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho) {
     t32.TBW = (u32)((w + 63) / 64);
     FlushCache(0);
     gsKit_texture_upload(gs, &t32);
-    float mu = 0.5f * (float)w / (float)TELA_W;
-    float mv = 0.5f * (float)h / (float)TELA_H;
-    gsKit_prim_sprite_texture(gs, &t32, 0.0f, 0.0f, mu, mv, (float)TELA_W, (float)TELA_H,
+    float mu = 0.5f * (float)w / (float)img_w;
+    float mv = 0.5f * (float)h / (float)tela_h;
+    gsKit_prim_sprite_texture(gs, &t32, (float)img_x, 0.0f, mu, mv, (float)(img_x + img_w),
+                              (float)tela_h,
                               (float)w + mu, (float)h + mv, 0,
                               GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
     gsKit_queue_exec(gs);
@@ -284,6 +352,7 @@ void Ps2Tela_MostrarGs(int x, int y, int w, int h) {
     if (!gs || !g_gsr_ativo) {
         return;
     }
-    gsr_exibir(gs->ScreenBuffer[0], TELA_W / 64u, gs->PSM, TELA_W, (unsigned)gs->Height,
+    gsr_exibir(gs->ScreenBuffer[0], TELA_W / 64u, gs->PSM, (unsigned)img_x, (unsigned)img_w,
+               (unsigned)gs->Height,
                (unsigned)x, (unsigned)y, (unsigned)w, (unsigned)h);
 }

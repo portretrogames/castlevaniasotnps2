@@ -11,6 +11,8 @@
 #   PS2_SOFTWARE=1 bash ferramentas/ps2_compilar.sh # desenho por software (referência)
 #   LOG=1 bash ferramentas/ps2_compilar.sh          # grava sotn_log.txt no pendrive
 #   FORCAR_IOP=1 bash ferramentas/ps2_compilar.sh   # caminho do console no PCSX2 (IOP+USB)
+#   KIT_TESTE_VIDEO=0 bash ...  # modo de vídeo do teste (kit 0.17.0): 0 480p 4:3, 1 480p 16:9,
+#                               # 2 240p 4:3, 3 480i 4:3 (o quadro do 240p); ver ferramentas/bancada_video.sh
 # Antes, uma vez: bash ferramentas/pc_compilar.sh console (extrai o disco e os assets).
 #
 # Saída: Codigo/ps2/teste/sotn.elf (ou sotn_log.elf), com disks/ ao lado (link), pronto
@@ -137,6 +139,7 @@ cmake -B "$B" -G Ninja \
     -DPS2_FORCAR_IOP="$([ "${FORCAR_IOP:-0}" = 1 ] && echo ON || echo OFF)" \
     -DPS2_VERSAO="$VERSAO" \
     -DPS2_CARTAO_TESTE="$([ -n "${SAVE:-}" ] && echo ON || echo OFF)" \
+    -DPS2_TESTE_VIDEO="${KIT_TESTE_VIDEO:-}" \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 # as variáveis das trapaças existem no ELF com o tamanho do PS1 (layout igual)

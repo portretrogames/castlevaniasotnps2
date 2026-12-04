@@ -807,8 +807,8 @@ static void desenhar_painel(unsigned x0, unsigned y0)
 }
 
 /* Copia a área exibida da VRAM do PS1 para a tela (buffer do gsKit). */
-void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_w, unsigned tela_h,
-                unsigned x, unsigned y, unsigned w, unsigned h)
+void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_x, unsigned tela_w,
+                unsigned tela_h, unsigned x, unsigned y, unsigned w, unsigned h)
 {
     /* V49: amostra no centro de cada pixel da tela (meio texel de folga) e
      * prende a leitura na área exibida (REGION_CLAMP): no GS de verdade a
@@ -831,7 +831,7 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
     ad(R_TEX1_2, 0);
     ad(R_FRAME_2, (uint64_t)(tela_bytes / 8192u) | ((uint64_t)tela_fbw << 16) | ((uint64_t)tela_psm << 24));
     ad(R_XYOFFSET_2, 0);
-    ad(R_SCISSOR_2, (uint64_t)(tela_w - 1u) << 16 | (uint64_t)(tela_h - 1u) << 48);
+    ad(R_SCISSOR_2, (uint64_t)tela_x | (uint64_t)(tela_x + tela_w - 1u) << 16 | (uint64_t)(tela_h - 1u) << 48);
     ad(R_TEST_2, (1u << 16) | (1u << 17));
     ad(R_DTHE, 0);
     ad(R_FBA_2, 0);
@@ -851,9 +851,9 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
             uint32_t v0 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y0) / tela_h) + meio_v;
             uint32_t v1 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y1) / tela_h) + meio_v;
             ad(R_UV, (uint64_t)((x << 4) + meio_u) | ((uint64_t)v0 << 16));
-            ad(R_XYZ2, (uint64_t)(y0 << 4) << 16);
+            ad(R_XYZ2, (uint64_t)(tela_x << 4) | ((uint64_t)(y0 << 4) << 16));
             ad(R_UV, (uint64_t)u_fim | ((uint64_t)v1 << 16));
-            ad(R_XYZ2, (uint64_t)(tela_w << 4) | ((uint64_t)(y1 << 4) << 16));
+            ad(R_XYZ2, (uint64_t)((tela_x + tela_w) << 4) | ((uint64_t)(y1 << 4) << 16));
         }
     }
     desenhar_painel(12, 12);

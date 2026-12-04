@@ -7,7 +7,7 @@
 # entrega. Toda opção nova do ps2_compilar.sh tem de entrar aqui:
 # conferir_opcoes recusa o empacotamento se faltar alguma.
 OPCOES_TESTE=(AUTO_START=0 TRAPACAS=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0
-              SUJAR_RAM=0 CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 MONITOR=0 ESTAGIO= SAVE=)
+              SUJAR_RAM=0 CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 MONITOR=0 ESTAGIO= SAVE= KIT_TESTE_VIDEO=)
 # gravada no ELF por ps2_main.c quando qualquer uma delas está ligada
 MARCA_TESTE="SOTN-PS2 BUILD DE TESTE"
 STRIP="${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip"

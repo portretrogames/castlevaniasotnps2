@@ -34,8 +34,9 @@ void gsr_copiar(unsigned sx, unsigned sy, unsigned dx, unsigned dy, unsigned w, 
 /* Envia ao GS um retângulo da VRAM-sombra (depois de um upload da CPU). */
 void gsr_enviar(const uint16_t *sombra, unsigned x, unsigned y, unsigned w, unsigned h);
 void gsr_definir_sombra(const uint16_t *sombra);
-void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_w, unsigned tela_h,
-                unsigned x, unsigned y, unsigned w, unsigned h);
+/* tela_x: coluna da tela onde a imagem começa (16:9 com faixas pretas; 0 no 4:3) */
+void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_x, unsigned tela_w,
+                unsigned tela_h, unsigned x, unsigned y, unsigned w, unsigned h);
 void gsr_painel(const char *texto);      /* texto do painel ("\n" = nova linha) */
 void gsr_painel_alternar(void);
 void gsr_flush(void);            /* manda o que estiver na fila */

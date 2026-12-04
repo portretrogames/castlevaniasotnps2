@@ -66,7 +66,7 @@ index d1af7e2..b993747 100644
      if (mode & CdlModeStream) {
          if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..940cb87 100644
+index f218b34..fbc1bf4 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -117,7 +117,7 @@ index f218b34..940cb87 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +364,107 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +364,117 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -218,6 +218,16 @@ index f218b34..940cb87 100644
 +    if(PS2_CARTAO_TESTE)
 +        list(APPEND _main_defs PS2_CARTAO_TESTE=1)
 +    endif()
++    # modo de vídeo do teste na bancada (kit 0.17.0, kit/teste_video.h; ps2_compilar.sh
++    # KIT_TESTE_VIDEO=0..3): só ps2_tela.c e ps2_main.c (marca de teste) recompilam
++    set(PS2_TESTE_VIDEO "" CACHE STRING "modo de vídeo do teste (vazio = jogo normal)")
++    set(_tela_defs)
++    if(NOT PS2_TESTE_VIDEO STREQUAL "")
++        list(APPEND _main_defs KIT_TESTE_VIDEO=${PS2_TESTE_VIDEO})
++        list(APPEND _tela_defs KIT_TESTE_VIDEO=${PS2_TESTE_VIDEO})
++    endif()
++    set_source_files_properties(${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
++        PROPERTIES COMPILE_DEFINITIONS "${_tela_defs}")
 +    set_source_files_properties(${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
 +        PROPERTIES COMPILE_DEFINITIONS "${_main_defs}")
 +    target_sources(psyz PRIVATE $<TARGET_OBJECTS:psyz_ps2_os>)

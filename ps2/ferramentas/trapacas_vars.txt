@@ -1,0 +1,9 @@
+# Variáveis do jogo em que as trapaças GameShark podem escrever (trapacas_mapa.py).
+# Só entra variável com o layout do PS1 conferido no port e SEM ponteiro: um código
+# que grave um endereço do PS1 num ponteiro derrubaria o jogo no PS2 (revisão 04/12).
+# Para pôr outra: conferir a struct no include/ do decomp (nenhum campo ponteiro,
+# mesmos tamanhos de campo) e o tamanho no ELF (o build confere).
+#
+# nome        tipo (include/game.h)  o que tem
+g_Status      # PlayerStatus, 0x334: relíquias, magias, itens, equipamento, vida, MP, corações,
+              # atributos, nível, experiência, ouro, cronômetro, familiares

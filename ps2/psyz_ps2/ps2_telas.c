@@ -5,7 +5,6 @@
 // kit desenha o quadro 320x224 pela CPU; aqui ele vai para a tela
 // (Ps2Tela_MostrarRgb), os botões vêm do kit_controle e o som do kit_som.
 // Compilado no alvo psyz_ps2_os (includes do ps2sdk).
-#include <malloc.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -134,10 +133,7 @@ static void TelaDeErro(const Erro* e) {
     enum { W = KIT_ABERTURA_W, H = KIT_ABERTURA_H };
     Ps2_LogAgora();
     Ps2Gpu_IniciarTela();
-    uint32_t* q = memalign(64, sizeof(uint32_t) * W * H);
-    if (!q) {
-        return;
-    }
+    uint32_t* q = Ps2Tela_QuadroRgb(); // fixo: nada de alocar (revisão)
     JogoDoKit();
     // só vale o botão apertado depois que a tela apareceu
     unsigned antes = 0xFFFFu;
@@ -158,17 +154,13 @@ static void TelaDeErro(const Erro* e) {
     }
     memset(q, 0, sizeof(uint32_t) * W * H);
     Mostra(NULL, q, 128); // sai com a tela em preto
-    free(q);
 }
 
 int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar) {
     enum { W = KIT_ABERTURA_W, H = KIT_ABERTURA_H };
     Trapacas* t = trapacas;
     static FormatoTrapaca itens[TRAPACA_MAX];
-    uint32_t* q = memalign(64, sizeof(uint32_t) * W * H);
-    if (!q) {
-        return 0;
-    }
+    uint32_t* q = Ps2Tela_QuadroRgb(); // fixo: nada de alocar no meio do jogo (revisão)
     JogoDoKit();
     int marcada = 0, mudou = 0;
     unsigned antes = Segurando(); // o L2+R2+SELECT que abriu continua apertado
@@ -209,10 +201,13 @@ int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar) {
     }
     // o jogo não pode receber o O/START que fechou a lista: espera soltar (até 2 s)
     uint32_t t0 = Psyz_OsNowUs();
-    while (Segurando() && Psyz_OsNowUs() - t0 < 2000000u) {
+    ListaTrapacas l = {itens, t->n, marcada, 0, "", true};
+    for (int f = 0; Segurando() && Psyz_OsNowUs() - t0 < 2000000u; f++) {
+        // o buffer foi convertido no lugar ao mostrar: desenha de novo
+        l.lugar = lugar[0] ? lugar : "lista padrao (troque com o TRAPACAS.TXT)";
+        kit_ajustes_trapacas(q, msx, &l, f, NULL);
         Mostra(NULL, q, 128);
     }
-    free(q);
     return mudou;
 }
 

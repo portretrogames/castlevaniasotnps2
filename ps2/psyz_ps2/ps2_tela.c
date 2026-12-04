@@ -229,6 +229,12 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
     gsr_estado_perdido(); // o gsKit mexeu nos registradores do GS
 }
 
+// Quadro 320x224 para as telas do kit desenharem sem alocar nada no meio do
+// jogo (revisão: um memalign de 280 KB podia falhar com o heap picado). É o
+// buffer da textura: o Ps2Tela_MostrarRgb converte no lugar (cada pixel é
+// lido antes de ser escrito, no mesmo índice).
+uint32_t* Ps2Tela_QuadroRgb(void) { return (uint32_t*)imagem; }
+
 // Telas do kit (abertura, AJUSTES): quadro 0x00RRGGBB feito pela CPU, com o
 // brilho 0..128, esticado na tela inteira. Vai como textura CT32 no lugar da
 // textura de 16 bits (cabe: 320x224x4 < 640x512x2), sem perder cor.

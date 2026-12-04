@@ -98,9 +98,13 @@ static int LerTexto(const char* caminho, char* buf, int max) {
     return n;
 }
 
+// Um buffer só para os textos (o TRAPACAS.TXT, o TRAPACAS.LIG lido e o
+// escrito; nunca dois ao mesmo tempo): até 64 trapaças com nome e códigos
+static char buf[32 * 1024];
+_Static_assert(sizeof(buf) > TRAPACAS_BYTES, "buf menor que o TRAPACAS.TXT");
+
 void Ps2Trapacas_Iniciar(const char* pasta, int no_cd) {
-    static char texto[TRAPACAS_BYTES + 1];
-    static char salvas[32 * 1024]; // TRAPACAS.LIG: até 64 trapaças com nome e códigos
+    char* texto = buf;
     char c[PS2_CAMINHO_MAX];
     int n = -1;
     if (snprintf(c, sizeof(c), "%sTRAPACAS.TXT", pasta) < (int)sizeof(c) &&
@@ -116,10 +120,12 @@ void Ps2Trapacas_Iniciar(const char* pasta, int no_cd) {
     }
     int fora = trapacas_confere_cb(&trap, Conhece, NULL);
     if (!no_cd && strncmp(pasta, "cdrom", 5) != 0) {
-        snprintf(lig, sizeof(lig), "%sTRAPACAS.LIG", pasta);
-        int k = LerTexto(lig, salvas, (int)sizeof(salvas));
+        if (snprintf(lig, sizeof(lig), "%sTRAPACAS.LIG", pasta) >= (int)sizeof(lig)) {
+            lig[0] = 0; // caminho longo demais: não guarda (revisão)
+        }
+        int k = lig[0] ? LerTexto(lig, buf, (int)sizeof(buf)) : -1;
         if (k > 0) {
-            trapacas_liga_salvas(&trap, salvas, (size_t)k);
+            trapacas_liga_salvas(&trap, buf, (size_t)k);
         }
     }
     ligadas = trapacas_ligadas(&trap);
@@ -129,18 +135,19 @@ void Ps2Trapacas_Iniciar(const char* pasta, int no_cd) {
 }
 
 static void Guardar(void) {
-    static char texto[32 * 1024];
     if (!lig[0]) {
         return;
     }
-    int n = trapacas_texto_ligadas(&trap, texto, sizeof(texto));
+    int n = trapacas_texto_ligadas(&trap, buf, sizeof(buf));
     FILE* f = fopen(lig, "wb");
-    if (!f) {
-        printf("ps2: trapacas: nao gravei %s\n", lig);
-        return;
+    int ok = f != NULL;
+    if (f) {
+        ok = fwrite(buf, 1, (size_t)n, f) == (size_t)n;
+        ok = fclose(f) == 0 && ok;
     }
-    fwrite(texto, 1, (size_t)n, f);
-    fclose(f);
+    if (!ok) { // pendrive cheio ou protegido: as ligadas valem só até desligar
+        printf("ps2: trapacas: nao gravei %s\n", lig);
+    }
 }
 
 // ---- a cada quadro (Psyz_VideoVSync, depois de mostrar) -----------------------
@@ -178,7 +185,8 @@ void Ps2Trapacas_Quadro(void) {
                 if (trap.t[k].ligada && trap.t[k].codigos > 0) {
                     uint16_t v = 0;
                     uint32_t a = trap.t[k].codigo[0].ram;
-                    int ok = Ler(NULL, a, 2, &v);
+                    int bytes = trap.t[k].codigo[0].tipo == 0x30 ? 1 : 2;
+                    int ok = Ler(NULL, a, bytes, &v);
                     printf("ps2: trapacas: '%s' 0x%06lX = %u%s\n", trap.t[k].nome,
                            (unsigned long)a, (unsigned)v, ok ? "" : " (fora do mapa)");
                     break;

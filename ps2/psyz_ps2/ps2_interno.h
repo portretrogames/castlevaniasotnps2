@@ -28,6 +28,9 @@ void Ps2Tela_MostrarGs(int x, int y, int w, int h);
 int Ps2Tela_TemVBlank(void); // 1 = interrupção de VBlank instalada
 // quadro 0x00RRGGBB das telas do kit, brilho 0..128, na tela inteira
 void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho);
+// buffer fixo de 320x224 para as telas do kit (o da textura); mostrar com
+// Ps2Tela_MostrarRgb, que converte no lugar
+uint32_t* Ps2Tela_QuadroRgb(void);
 
 // ps2_telas.c: telas comuns do kit 0.11 (abertura da Retrogames antes do jogo).
 // Chamado uma vez pelo InitPlatform (ps2_gpu.c), com a tela pronta.

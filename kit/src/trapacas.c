@@ -313,5 +313,6 @@ static int ram_escrever(void *ctx, uint32_t a, int bytes, uint16_t v) {
 }
 
 void trapacas_aplica(const Trapacas *t, uint8_t *ram) {
+  if (!ram) return;
   trapacas_aplica_cb(t, ram_ler, ram_escrever, ram);
 }

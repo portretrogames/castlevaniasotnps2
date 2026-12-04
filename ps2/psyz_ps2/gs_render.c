@@ -856,7 +856,7 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
             ad(R_XYZ2, (uint64_t)((tela_x + tela_w) << 4) | ((uint64_t)(y1 << 4) << 16));
         }
     }
-    desenhar_painel(12, 12);
+    desenhar_painel(tela_x + 12u, 12);   /* 16:9: dentro da imagem (o scissor corta as faixas) */
     c_validos = 0;              /* base() restaura FRAME_2 etc. */
     gsr_flush();
 }

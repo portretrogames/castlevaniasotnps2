@@ -18,7 +18,11 @@
 set -uo pipefail
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"
 : "${KIT_TESTE_VIDEO:?use KIT_TESTE_VIDEO=0..3 (ou rode pelo kit/ferramentas/bancada/matriz_video.sh)}"
-NOME="${KIT_TESTE_VIDEO_NOME:-modo$KIT_TESTE_VIDEO}"
+# o nome que o ELF escreve no log (kit_teste_video_nome); a pasta usa o do matriz_video.sh, se vier
+NOMES=(480p43 480p169 240p43 480i43)
+[[ "$KIT_TESTE_VIDEO" =~ ^[0-3]$ ]] || { echo "KIT_TESTE_VIDEO=$KIT_TESTE_VIDEO: use 0..3"; exit 2; }
+MODO="${NOMES[$KIT_TESTE_VIDEO]}"
+NOME="${KIT_TESTE_VIDEO_NOME:-$MODO}"
 D="$AQUI/ps2/teste/bancada_video/$NOME"
 mkdir -p "$D"
 r=0
@@ -34,10 +38,12 @@ if ! LOG=1 ESTAGIO="${ESTAGIO:-nz0}" KIT_TESTE_VIDEO="$KIT_TESTE_VIDEO" \
     exit 2
 fi
 
-# a captura volta do 240p (ou de outra troca de modo) sem sinal: recomeça a placa antes da foto
+# a captura volta do 240p (ou de outra troca de modo) sem sinal: recomeça a placa antes da foto,
+# com a trava da bancada (revisão: não derrubar a captura de outro teste que esteja rodando)
 if [ "${KIT_SEM_FOTO:-0}" != 1 ] && command -v usbreset >/dev/null; then
-    ps2tela --parar 2>/dev/null || true
-    usbreset 345f:2131 >/dev/null 2>&1 || echo "aviso: usbreset da captura falhou"
+    flock -w "${ESPERA:-1800}" /tmp/ps2_bancada.lock sh -c \
+        'ps2tela --parar 2>/dev/null; usbreset 345f:2131 >/dev/null 2>&1 || echo "aviso: usbreset da captura falhou"' ||
+        echo "aviso: bancada ocupada, captura não recomeçada"
     sleep 3
 fi
 rgforge console "$AQUI/ps2/teste/sotn_log.elf" --pasta --seg "${SEG:-60}" --saida "$D/tela.png" |
@@ -48,14 +54,17 @@ LOGJ="$D/tela.log"
 [ -f "$LOGJ" ] || { echo "$NOME: FALHA — sem o log do jogo ($LOGJ)"; exit 1; }
 
 falha=()
-grep -aq "modo de teste $NOME" "$LOGJ" || falha+=("o log não diz 'modo de teste $NOME'")
-if grep -aiqE "exce[cç][aã]o|EXCEPTION|ps2: ERRO" "$LOGJ"; then
-    falha+=("exceção ou erro no log")
+grep -aq "modo de teste $MODO (" "$LOGJ" || falha+=("o log não diz 'modo de teste $MODO'")
+# a linha do tratador do sotn_log.elf (ps2_excecao.c) e os erros do port
+if grep -aqE "ps2: EXCECAO|ps2: ERRO" "$LOGJ"; then
+    falha+=("exceção ou erro no log: $(grep -aE "ps2: EXCECAO|ps2: ERRO" "$LOGJ" | head -1 | cut -c1-120)")
 fi
-# últimos 5 relatórios de quadro (a cada 2 s): todos a 59/s ou mais
+# relatórios de quadro (a cada 2 s): pelo menos 10 (o jogo andou uns 20 s, não parou logo depois
+# do primeiro) e os 5 últimos a 59/s ou mais
+nrel=$(grep -acE "em2s=[0-9]+ \([0-9.]+/s\)" "$LOGJ")
 ult=$(grep -aoE "em2s=[0-9]+ \(([0-9.]+)/s\)" "$LOGJ" | tail -5 | sed -E 's/.*\(([0-9.]+)\/s\)/\1/')
-if [ -z "$ult" ]; then
-    falha+=("nenhum relatório de quadro no log")
+if [ "$nrel" -lt 10 ]; then
+    falha+=("só $nrel relatórios de quadro no log (o jogo parou?)")
 elif echo "$ult" | awk '$1 < 59 { ruim = 1 } END { exit !ruim }'; then
     falha+=("quadros/s abaixo de 59: $(echo $ult)")
 fi

@@ -1,0 +1,42 @@
+Castlevania: Symphony of the Night PS2 - avisos de terceiros
+===========================================================
+
+1. sotn-decomp (o jogo em C) — AGPL-3.0
+---------------------------------------
+https://github.com/Xeeynamo/sotn-decomp — Xeeynamo e os contribuidores da
+decompilação. O port compila esse código para o PS2. Usamos o commit
+32a9a3fcf20f9d936da101053202c8645d922d57, com as mudanças do port em
+ps2/patches/sotn-decomp.patch.
+
+Por isso o port como um todo (o ELF) é distribuído sob a GNU Affero General
+Public License v3 (LICENSE, e Licencas/AGPL-3.0.txt no pacote). O código-fonte
+completo do port é este repositório:
+https://github.com/portretrogames/castlevaniasotnps2
+
+As funções que o sotn-decomp ainda deixa em assembly são traduzidas para C no
+build, a partir do disco de quem compila (ps2/ferramentas/recomp/); esse código
+gerado não fica no repositório.
+
+2. PsyZ (bibliotecas do PS1 em C) — MIT
+---------------------------------------
+https://github.com/Xeeynamo/psyz (commit 35c673ecf1c4ba799a812d701918c2c52935475b),
+com as mudanças do port em ps2/patches/psyz.patch. Licença em
+ps2/licencas/PsyZ-MIT.txt.
+
+3. Camada do PS2
+----------------
+O código do port feito pela Retrogames (ps2/psyz_ps2/, ps2/ferramentas/,
+ferramentas/, kit/) leva a licença MIT onde o arquivo diz (SPDX) e, junto do
+resto, segue a AGPL-3.0 do jogo. ps2/psyz_ps2/gs_render.c vem do port do
+Tekken 3 PS2 da própria Retrogames.
+
+Bibliotecas do PS2 (texto de cada licença em ps2/licencas/, e Licencas/ no
+pacote): PS2SDK e gsKit (AFL-2.0), audsrv (LGPL-2), newlib, FatFs (bdmfs_fatfs
+do PS2SDK). O ELF é comprimido com o ps2-packer (stub lzma).
+
+4. Jogo original
+----------------
+Castlevania: Symphony of the Night (c) 1997 Konami. O disco, as músicas, os
+gráficos, os vídeos e demais conteúdos do jogo não fazem parte deste
+repositório: cada pessoa usa a própria cópia americana (SLUS-00067).
+Projeto de fãs, gratuito, sem ligação com a Konami. Proibido vender.

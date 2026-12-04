@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castlevania: Symphony of the Night — port nativo para PS2</title>
+<meta name="description" content="Port nativo e gratuito de Castlevania: Symphony of the Night (PS1) para o PlayStation 2. Roda direto no PS2 pelo OPL, a 60 quadros por segundo.">
+<meta property="og:title" content="Castlevania: Symphony of the Night — port nativo para PS2">
+<meta property="og:description" content="Não é emulador: o jogo roda direto no processador do PS2, a 60 quadros por segundo, com som, vídeos e save no Memory Card do PS2.">
+<!--OG_IMAGE-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Cinzel:wght@700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0811; --panel:#171021; --panel2:#21172e; --line:#3a2a4d;
+    --gold:#c9a44c; --gold2:#ecd38c; --text:#eee8f2; --mut:#b2a6bf; --ok:#69d38a; --warn:#f0b35a;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,system-ui,sans-serif;
+    background-image:radial-gradient(ellipse at 50% -10%,#3b1450 0,transparent 60%),
+      repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.012) 3px 4px)}
+  a{color:var(--gold2)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  .pix{font-family:VT323,monospace;letter-spacing:.5px}
+  nav{position:sticky;top:0;z-index:5;background:rgba(12,8,17,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;gap:22px;height:56px}
+  nav .brand{font-family:VT323,monospace;font-size:24px;color:var(--gold);text-decoration:none;margin-right:auto}
+  nav a.l{color:var(--mut);text-decoration:none;font-size:14px}
+  nav a.l:hover{color:var(--text)}
+  @media(max-width:760px){nav a.l{display:none}}
+
+  header{padding:72px 0 48px}
+  .hero{display:grid;grid-template-columns:1.05fr 1fr;gap:44px;align-items:center}
+  @media(max-width:860px){.hero{grid-template-columns:1fr}}
+  .tag{display:inline-block;border:1px solid var(--gold);color:var(--gold);padding:2px 10px;font-size:20px;margin-bottom:18px}
+  h1{font-family:Cinzel,Georgia,serif;font-size:clamp(30px,4.6vw,48px);line-height:1.1;margin:0 0 16px;font-weight:700;letter-spacing:.01em}
+  h1 span{display:block;color:var(--gold)}
+  .lead{color:var(--mut);font-size:18px;margin:0 0 28px;max-width:34em}
+  .btns{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;font-weight:600;text-decoration:none;
+    border:2px solid var(--gold);color:var(--bg);background:var(--gold);transition:.15s}
+  .btn:hover{background:var(--gold2);border-color:var(--gold2)}
+  .btn.ghost{background:transparent;color:var(--gold)}
+  .btn.ghost:hover{background:rgba(201,164,76,.12)}
+  .rel{margin-top:16px;color:var(--mut);font-size:14px;min-height:1.6em}
+  .screen{position:relative;border:3px solid var(--gold);padding:6px;background:var(--panel);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .screen::after{content:"";position:absolute;inset:6px;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+  .screen img{display:block;width:100%;height:auto;image-rendering:pixelated}
+
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  h2{font-size:30px;margin:0 0 8px;letter-spacing:-.01em}
+  h2 small{display:block;font-family:VT323,monospace;color:var(--gold);font-size:22px;font-weight:400;letter-spacing:1px;text-transform:uppercase}
+  .sub{color:var(--mut);margin:0 0 30px;max-width:46em}
+
+  .feat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:860px){.feat{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);padding:20px 22px}
+  .card h3{margin:0 0 6px;font-size:17px}
+  .card p{margin:0;color:var(--mut);font-size:15px}
+  .card .ic{font-family:VT323,monospace;color:var(--gold);font-size:26px;line-height:1;margin-bottom:10px}
+
+  .gal{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:860px){.gal{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.gal{grid-template-columns:1fr}}
+  figure{margin:0}
+  figure .screen{padding:4px;border-width:2px}
+  .gal figure .screen{cursor:zoom-in}
+  figcaption{color:var(--mut);font-size:14px;margin-top:8px}
+  #zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;flex-direction:column;gap:10px}
+  #zoom.on{display:flex}
+  #zoom img{max-width:100%;max-height:85vh;image-rendering:pixelated;border:2px solid var(--gold)}
+  #zoom p{color:var(--text);margin:0}
+
+  .steps{display:grid;gap:16px}
+  .way{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gold);padding:22px 24px}
+  .way h3{margin:0 0 4px;font-size:19px}
+  .way .badge{font-family:VT323,monospace;color:var(--bg);background:var(--gold);padding:0 8px;font-size:18px;margin-left:8px;vertical-align:2px;white-space:nowrap;display:inline-block}
+  .way ol{margin:10px 0 0;padding-left:22px;color:var(--text)}
+  .way li{margin:4px 0}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:var(--panel2);border:1px solid var(--line);padding:1px 6px}
+  .note{margin-top:18px;padding:14px 18px;background:rgba(201,164,76,.08);border:1px solid rgba(201,164,76,.35);color:var(--text);font-size:15px}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:start}
+  @media(max-width:860px){.two{grid-template-columns:1fr}}
+  ul.k{margin:0;padding:0;list-style:none}
+  ul.k li{padding:10px 0;border-bottom:1px dashed var(--line)}
+  kbd{font-family:VT323,monospace;font-size:18px;background:var(--panel2);border:1px solid var(--gold);color:var(--gold2);padding:0 7px}
+
+  .cred{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:760px){.cred{grid-template-columns:1fr}}
+
+  .apoio{display:grid;grid-template-columns:auto 1fr;gap:32px;align-items:center;background:var(--panel);border:2px solid var(--gold);padding:28px}
+  @media(max-width:760px){.apoio{grid-template-columns:1fr;text-align:center}}
+  .apoio img{width:200px;height:200px;background:#fff;padding:10px;image-rendering:pixelated}
+  .key{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+  .key code{font-size:14px;padding:6px 10px;word-break:break-all}
+  .copy{cursor:pointer;border:1px solid var(--gold);background:transparent;color:var(--gold);padding:6px 12px;font:600 14px Inter,sans-serif}
+  .copy:hover{background:rgba(201,164,76,.12)}
+
+  footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mut);font-size:14px}
+  footer p{margin:6px 0}
+  .btn.red{background:#d8442f;border-color:#d8442f;color:#fff}
+  .btn.red:hover{background:#ee5a43;border-color:#ee5a43}
+  .erro{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;background:var(--panel);border:2px solid #d8442f;padding:28px}
+  @media(max-width:860px){.erro{grid-template-columns:1fr}}
+  .erro h3{margin:0 0 8px}
+  .erro ol{margin:8px 0 0;padding-left:22px}
+  .erro li{margin:6px 0}
+  .erro .side{display:flex;flex-direction:column;gap:12px;justify-content:center}
+  .erro .side p{margin:0;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="brand" href="https://portretrogames.github.io/">← PORTS RETROGAMES</a>
+  <a class="l" href="#telas">Telas</a>
+  <a class="l" href="#jogar">Como jogar</a>
+  <a class="l" href="#controles">Controles</a>
+  <a class="l" href="#creditos">Créditos</a>
+  <a class="l" href="#erro">Reportar erro</a>
+  <a class="l" href="#apoie">Apoie</a>
+  <a class="l" href="https://github.com/portretrogames/castlevaniasotnps2">GitHub</a>
+</div></nav>
+
+<header><div class="wrap hero">
+  <div>
+    <div class="tag pix">PORT NATIVO · 60 Q/S · GRÁTIS · BETA</div>
+    <h1>Castlevania: Symphony of the Night <span>no PlayStation 2</span></h1>
+    <p class="lead">Não é emulador do PS1: o código do jogo, em C, foi compilado para o processador do PS2. Roda pelo OPL ou pelo wLaunchELF, a 60 quadros por segundo, com música do CD, vídeos e save no Memory Card do PS2.</p>
+    <div class="btns">
+      <a class="btn" id="dl" href="https://github.com/portretrogames/castlevaniasotnps2/releases">⬇ Baixar o pacote</a>
+      <a class="btn ghost" id="criar" href="criador.html" hidden>Montar no pendrive pelo navegador</a>
+    </div>
+    <div class="rel" id="rel">Todas as versões em Releases.</div>
+  </div>
+  <figure id="capa"></figure>
+</div></header>
+
+<section><div class="wrap">
+  <h2><small>O que tem</small>Feito para o PS2, não emulado</h2>
+  <p class="sub">O castelo inteiro roda direto no Emotion Engine, na velocidade do PS1, e é desenhado pelo GS do PS2. Gráficos, músicas e vídeos são lidos da sua própria cópia do disco.</p>
+  <div class="feat">
+    <div class="card"><div class="ic">60 Q/S</div><h3>O jogo inteiro, liso</h3><p>Todas as áreas, os dois castelos, todos os chefes e todas as armas, a 60 quadros por segundo num PS2 de verdade.</p></div>
+    <div class="card"><div class="ic">SOM</div><h3>Música do CD e efeitos</h3><p>A trilha do disco (XA e a faixa de áudio) e os efeitos sonoros do PS1, reproduzidos no PS2.</p></div>
+    <div class="card"><div class="ic">VÍDEOS</div><h3>As cenas do disco</h3><p>Os vídeos da abertura e do jogo são decodificados no próprio PS2, com som.</p></div>
+    <div class="card"><div class="ic">SAVE</div><h3>Memory Card do PS2</h3><p>O jogo salva no Memory Card do PS2 (pasta <code>SOTNPS2</code>), com ícone 3D próprio no navegador do console.</p></div>
+    <div class="card"><div class="ic">TRAPAÇAS</div><h3>Códigos GameShark</h3><p>Uma lista pronta (vida, MP, corações, ouro, experiência, atributos) que abre no meio do jogo. Dá para pôr os seus códigos no <code>TRAPACAS.TXT</code>.</p></div>
+    <div class="card"><div class="ic">CRIADOR</div><h3>Pasta ou ISO em poucos cliques</h3><p>O Criador confere a sua cópia do disco e monta a pasta de aplicativo, a ISO para o OPL ou os dois, direto no pendrive (FAT32 ou exFAT).</p></div>
+  </div>
+</div></section>
+
+<section id="telas"><div class="wrap">
+  <h2><small>Telas</small>Rodando no port</h2>
+  <p class="sub">Clique numa imagem para ver maior.</p>
+  <div class="gal" id="gal"></div>
+</div></section>
+
+<section id="jogar"><div class="wrap">
+  <h2><small>Como jogar</small>Do computador para o pendrive</h2>
+  <p class="sub">Você precisa da <b>sua própria cópia americana</b> de <i>Castlevania: Symphony of the Night</i> (SLUS-00067) em <code>.bin</code> + <code>.cue</code>, as duas faixas: <i>Track 1</i> (dados) e <i>Track 2</i> (áudio). O jogo não vem no pacote nem neste site.</p>
+  <div class="steps">
+    <div class="way">
+      <h3>Pelo Criador no navegador <span class="badge">MAIS FÁCIL</span></h3>
+      <ol>
+        <li>Abra o <a href="https://github.com/portretrogames/castlevaniasotnps2/releases" class="link-criador">Criador do Castlevania SOTN PS2</a> no computador (também está nas Releases como <code>Criar_CastlevaniaSOTN_PS2.html</code>).</li>
+        <li>Escolha o <code>.cue</code> e os <code>.bin</code> do seu disco: ele confere se é a versão americana certa.</li>
+        <li>Escolha <b>Aplicativo</b> (pasta APPS), <b>ISO para o OPL</b> ou <b>os dois</b>. No Chrome e no Edge ele grava direto no pendrive; nos outros navegadores baixa um ZIP (extraia na raiz do pendrive) ou a ISO (copie para a pasta <code>CD</code> do pendrive).</li>
+        <li>No OPL, abra <b>Aplicativos → Castlevania SOTN</b>, ou o jogo na lista de jogos de CD (a ISO).</li>
+      </ol>
+      <div class="note">Tudo acontece no seu computador: nada é enviado para a internet.</div>
+    </div>
+    <div class="way">
+      <h3>Sem o Criador (pasta APPS)</h3>
+      <ol>
+        <li>Baixe e extraia o <a href="https://github.com/portretrogames/castlevaniasotnps2/releases">pacote da última versão</a>.</li>
+        <li>Copie a pasta <code>SOTN</code> (de dentro de <code>APPS</code> do pacote) para a pasta <code>APPS</code> na raiz de um pendrive em FAT32 ou exFAT.</li>
+        <li>Ponha o seu disco dentro de <code>APPS/SOTN</code> com estes nomes: a faixa 1 como <code>disk1.bin</code>, a faixa 2 como <code>disk1_2.bin</code> e o <code>.cue</code> como <code>disk1.cue</code> (dentro dele, os nomes dos <code>.bin</code> também têm de ser <code>disk1.bin</code> e <code>disk1_2.bin</code>).</li>
+        <li>No OPL, abra <b>Aplicativos → Castlevania SOTN</b>, ou pelo wLaunchELF <code>mass:/APPS/SOTN/sotn.elf</code>.</li>
+      </ol>
+      <div class="note">Sem o disco certo ao lado, o port mostra na tela o que falta e onde pôr. O <code>sotn_dados.elf</code> do pacote tem de ficar junto do <code>sotn.elf</code> (o jogo lê dados dele).</div>
+    </div>
+  </div>
+  <div class="note">O pendrive pode estar em <b>FAT32 ou exFAT</b>. A ISO gerada tem a sua cópia do jogo dentro: não compartilhe esse arquivo.</div>
+</div></section>
+
+<section id="controles"><div class="wrap two">
+  <div>
+    <h2><small>Controles</small>No controle do PS2</h2>
+    <p class="sub" style="margin-bottom:12px">Os botões são os mesmos do PS1, e o jogo deixa trocar a função de cada um no menu de opções (Button Config).</p>
+    <ul class="k">
+      <li>Cada botão do PS2 vale o mesmo botão do PS1: <kbd>✕</kbd> <kbd>○</kbd> <kbd>□</kbd> <kbd>△</kbd> <kbd>L1</kbd> <kbd>R1</kbd> <kbd>L2</kbd> <kbd>R2</kbd> <kbd>START</kbd> <kbd>SELECT</kbd></li>
+      <li>As funções (pular, atacar, recuar, formas) são as do jogo e mudam em <b>System → Button Config</b></li>
+    </ul>
+  </div>
+  <div>
+    <h2><small>Atalhos</small>Durante o jogo</h2>
+    <ul class="k">
+      <li><kbd>L2</kbd> + <kbd>R2</kbd> + <kbd>SELECT</kbd> lista de trapaças (o jogo pausa). Cima/baixo escolhe, <kbd>✕</kbd> liga ou desliga, <kbd>○</kbd> volta.</li>
+    </ul>
+    <div class="note">Projeto em beta: por enquanto a imagem sai só em 480i (a tela AJUSTES com 240p, 480p e 16:9 vem depois) e o jogo está em inglês (a tradução para o português do Brasil está planejada). Achou um erro? <a href="#erro">Reporte aqui</a>.</div>
+  </div>
+</div></section>
+
+<section id="erro"><div class="wrap">
+  <h2><small>Reportar erro</small>Achou um problema? Conte para a gente</h2>
+  <p class="sub">Cada relato vira uma página pública no GitHub onde você manda fotos e vídeos e acompanha a correção.</p>
+  <div class="erro">
+    <div>
+      <h3>Como mandar um bom relato</h3>
+      <ol>
+        <li>Tire uma <b>foto da tela</b> com o erro (ou grave um vídeo curto).</li>
+        <li>Anote em qual área do castelo estava e o que apertou. Se puder, rode o <b>pacote de depuração</b> (pelo wLaunchELF): ele grava o <code>sotn_log_&lt;versão&gt;.txt</code> na pasta do jogo — mande junto.</li>
+        <li>Clique em <b>Reportar erro</b>, preencha o formulário e <b>arraste</b> as fotos e os vídeos para a última caixa.</li>
+      </ol>
+    </div>
+    <div class="side">
+      <a class="btn red" href="https://github.com/portretrogames/castlevaniasotnps2/issues/new?template=erro.yml">Reportar erro</a>
+      <a class="btn ghost" href="https://github.com/portretrogames/castlevaniasotnps2/issues">Ver erros já relatados</a>
+      <p>É preciso uma conta no GitHub (gratuita). Aceita imagens e vídeos curtos de até 10 MB.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="creditos"><div class="wrap">
+  <h2><small>Créditos</small>Quem fez este port existir</h2>
+  <p class="sub">Projeto gratuito e feito por fãs, em cima do trabalho de muita gente. Detalhes em <a href="https://github.com/portretrogames/castlevaniasotnps2/blob/main/THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
+  <div class="cred">
+    <div class="card"><h3>Guilherme Soti · Retrogames Patos de Minas</h3><p>Ideia, direção e todos os testes num PS2 de verdade.</p></div>
+    <div class="card"><h3>Claude</h3><p>Camada do PS2 (vídeo no GS, som, disco, Memory Card), recompilador das partes ainda em assembly e documentação.</p></div>
+    <div class="card"><h3>O jogo em C</h3><p><a href="https://github.com/Xeeynamo/sotn-decomp">sotn-decomp</a>, de Xeeynamo e de toda a comunidade da decompilação (AGPL-3.0), e a <a href="https://github.com/Xeeynamo/psyz">PsyZ</a> (biblioteca do PS1 em C, MIT).</p></div>
+    <div class="card"><h3>Ferramentas do PS2</h3><p><a href="https://github.com/ps2dev/ps2dev">ps2dev</a>, <a href="https://github.com/ps2dev/ps2sdk">PS2SDK</a>, <a href="https://github.com/ps2dev/gsKit">gsKit</a>, audsrv, ps2-packer e o <a href="https://github.com/ps2homebrew/Open-PS2-Loader">OPL</a>.</p></div>
+  </div>
+</div></section>
+
+<section id="apoie"><div class="wrap">
+  <h2><small>Apoie</small>Ajude os próximos ports</h2>
+  <p class="sub">O port é e vai continuar gratuito. Se ele te ajudou e você quiser apoiar os próximos, qualquer valor ajuda.</p>
+  <div class="apoio">
+    <img src="pix-qrcode.png" alt="QR code Pix para doação" width="200" height="200">
+    <div>
+      <h3 style="margin:0">Pix (chave aleatória)</h3>
+      <div class="key">
+        <code id="pixkey">f19e4d1b-f35c-4541-919b-87a2cb540b9c</code>
+        <button class="copy" data-copy="pixkey">Copiar chave</button>
+        <button class="copy" data-copy="pixcc">Copiar Pix copia e cola</button>
+      </div>
+      <span id="pixcc" hidden>00020126580014br.gov.bcb.pix0136f19e4d1b-f35c-4541-919b-87a2cb540b9c5204000053039865802BR5914GUILHERME SOTI6014PATOS DE MINAS62070503***63048E1F</span>
+      <p style="margin:6px 0 0;color:var(--mut)">De fora do Brasil? / Outside Brazil? <a href="https://ko-fi.com/guilhermesoti">ko-fi.com/guilhermesoti</a></p>
+      <p style="margin:6px 0 0;color:var(--mut);font-size:14px">Doação é voluntária e não libera nada extra: o código e as builds continuam livres para todos.</p>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p><i>Castlevania: Symphony of the Night</i> © 1997 Konami. Este site e o repositório não contêm o jogo nem o disco: é preciso ter a sua própria cópia americana. Projeto de fãs, sem ligação com a Konami. Gratuito; proibido vender.</p>
+  <p><a href="https://portretrogames.github.io/">Outros ports da Retrogames</a> · <a href="https://github.com/portretrogames/castlevaniasotnps2">github.com/portretrogames/castlevaniasotnps2</a></p>
+</div></footer>
+
+<div id="zoom"><img alt=""><p></p></div>
+
+<script>
+  /* Telas: a lista vem do fotos.json, montado a partir da pasta site/fotos
+     (o workflow do site gera; localmente: python3 site/listar_fotos.py).
+     A primeira foto também vai no topo da página. */
+  (async () => {
+    let fotos = [];
+    try { const r = await fetch("fotos.json", {cache: "no-store"}); if (r.ok) fotos = await r.json(); } catch (e) {}
+    const gal = document.getElementById("gal");
+    const fig = (f, lazy) => {
+      const el = document.createElement("figure");
+      const s = document.createElement("div"); s.className = "screen";
+      const img = document.createElement("img");
+      img.src = "fotos/" + encodeURIComponent(f.arquivo); img.alt = f.legenda;
+      if (f.largura) { img.width = f.largura; img.height = f.altura; }
+      if (lazy) img.loading = "lazy";
+      s.append(img);
+      const c = document.createElement("figcaption"); c.textContent = f.legenda;
+      el.append(s, c);
+      return el;
+    };
+    if (!fotos.length) { document.getElementById("telas").hidden = true; return; }
+    document.getElementById("capa").replaceWith(Object.assign(fig(fotos[0], false), {id: "capa"}));
+    fotos.forEach(f => {
+      const el = fig(f, true);
+      el.querySelector(".screen").addEventListener("click", () => {
+        const z = document.getElementById("zoom");
+        z.querySelector("img").src = el.querySelector("img").src;
+        z.querySelector("p").textContent = f.legenda;
+        z.classList.add("on");
+      });
+      gal.append(el);
+    });
+  })();
+  document.getElementById("zoom").addEventListener("click", e => e.currentTarget.classList.remove("on"));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("zoom").classList.remove("on"); });
+
+  /* O criador (montar no pendrive pelo navegador) só aparece quando a release trouxer um. */
+  /* Os links do criador começam na página de releases e só passam para o criador.html do site
+     quando ele existe (a release mais nova trouxe um). */
+  fetch("criador.html", {method: "HEAD"}).then(r => {
+    if (!r.ok) return;
+    document.getElementById("criar").hidden = false;
+    document.querySelectorAll(".link-criador").forEach(a => { a.href = "criador.html"; });
+  }).catch(() => {});
+
+  (async () => {
+    try {
+      // a release mais nova, beta (pré-lançamento) ou não
+      const r = await fetch("https://api.github.com/repos/portretrogames/castlevaniasotnps2/releases?per_page=1");
+      if (!r.ok) return;
+      const rel = (await r.json())[0];
+      if (!rel) return;
+      const zip = (rel.assets || []).find(a => /\.zip$/i.test(a.name));
+      if (zip) document.getElementById("dl").href = zip.browser_download_url;
+      const d = new Date(rel.published_at).toLocaleDateString("pt-BR");
+      const el = document.getElementById("rel");
+      el.textContent = "";
+      const a = document.createElement("a");
+      a.href = rel.html_url; a.textContent = rel.name || rel.tag_name;
+      el.append("Versão mais recente: ", a, " · " + d);
+    } catch (e) {}
+  })();
+  document.querySelectorAll(".copy").forEach(b => b.addEventListener("click", async () => {
+    const t = document.getElementById(b.dataset.copy).textContent.trim();
+    b.dataset.rotulo ??= b.textContent;
+    try { await navigator.clipboard.writeText(t); b.textContent = "Copiado!"; clearTimeout(b._t); b._t = setTimeout(() => b.textContent = b.dataset.rotulo, 1500); } catch (e) {}
+  }));
+</script>
+</body>
+</html>

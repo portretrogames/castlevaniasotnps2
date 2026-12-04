@@ -1,0 +1,44 @@
+[
+ {
+  "arquivo": "01 Entrada do castelo.png",
+  "legenda": "Entrada do castelo",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "02 Tela de título.png",
+  "legenda": "Tela de título",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "03 Biblioteca.png",
+  "legenda": "Biblioteca",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "04 Galeria de mármore.png",
+  "legenda": "Galeria de mármore",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "05 Coliseu.png",
+  "legenda": "Coliseu",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "06 Torre do relógio.png",
+  "legenda": "Torre do relógio",
+  "largura": 1024,
+  "altura": 768
+ },
+ {
+  "arquivo": "07 Laboratório num PS2 de verdade (480p).png",
+  "legenda": "Laboratório num PS2 de verdade (480p)",
+  "largura": 1024,
+  "altura": 768
+ }
+]

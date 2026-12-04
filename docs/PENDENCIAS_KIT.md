@@ -28,5 +28,11 @@ Não há 240p 16:9: o 16:9 só existe no 480p (kit 0.9.6). O ELF de verdade não
    ```
    Ele roda os 4 modos e mostra a tabela.
 
+**Feito (V137–V139, 04/12/2026):** `KIT_TESTE_VIDEO` no `ps2_compilar.sh` → `ps2_tela.c` (o SOTN ainda não tem
+AJUSTES: não há confirmação nem gravação a pular), nome do modo no log, `ferramentas/bancada_video.sh` para o
+`matriz_video.sh`. Bancada: 480p 4:3, 480p 16:9 e 240p passaram (59,7–60/s no nz0). **Falta a foto do 480i**:
+depois do 240p a captura ficou preta (catálogo de erros, 04/12); com a placa de volta,
+`kit/ferramentas/bancada/matriz_video.sh -m "480i43 480p43" -- bash ferramentas/bancada_video.sh`.
+
 **No SOTN:** as telas são do kit (`ps2/psyz_ps2/ps2_telas.c`); o `kit_teste_video` entra onde o port escolhe o
 modo e grava os ajustes.

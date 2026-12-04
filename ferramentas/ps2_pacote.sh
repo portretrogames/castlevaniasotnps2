@@ -24,26 +24,24 @@ if [ "${1:-}" = --sem-compilar ]; then
     shift
 fi
 RAIZ_PEN="${1:-}"
+# shellcheck source=ferramentas/comum_pacote.sh
+source "$AQUI/ferramentas/comum_pacote.sh"
 
 if [ "$COMPILAR" = 1 ]; then
     # ambiente fixo: uma variável de teste exportada no terminal (AUTO_START,
     # ESTAGIO...) não pode ir parar no ELF do pendrive
     TMPD=$(mktemp -d)
     trap 'rm -rf "$TMPD"' EXIT
-    LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0 SUJAR_RAM=0 CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 TRAPACAS=0 ESTAGIO= SAVE=)
-    "${LIMPO[@]}" LOG=0 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/jogo.log" 2>&1 ||
-        { grep -E " error|ERRO|FAILED" "$TMPD/jogo.log" | head -20; tail -20 "$TMPD/jogo.log"; exit 1; }
-    "${LIMPO[@]}" LOG=1 bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/log.log" 2>&1 ||
-        { grep -E " error|ERRO|FAILED" "$TMPD/log.log" | head -20; tail -20 "$TMPD/log.log"; exit 1; }
+    compilar_limpo 0 "$TMPD/jogo.log" || exit 1
+    compilar_limpo 1 "$TMPD/log.log" || exit 1
 fi
 
-# o ps2_pacote_teste.sh compila no mesmo lugar: com --sem-compilar, um ELF da
-# edição de teste não pode virar o pacote. Marcador: a pasta do cartão dela
-# ("SOTNTST", ps2_cartao.c), que toda edição de teste usa.
+# o ps2_pacote_teste.sh compila no mesmo lugar: com --sem-compilar, um ELF de
+# teste ou diagnóstico não pode virar o pacote (marca do ps2_main.c)
 for e in "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
     [ -f "$e" ] || { echo "ERRO: falta $e"; exit 1; }
-    if LC_ALL=C grep -q -a -e "SOTNTST" -e "== TRAPACAS ==" "$e"; then
-        echo "ERRO: $(basename "$e") é da edição de teste (TRAPACAS): rode sem --sem-compilar"
+    if elf_de_teste "$e"; then
+        echo "ERRO: $(basename "$e") é de um build de teste ou diagnóstico: rode sem --sem-compilar"
         exit 1
     fi
 done
@@ -51,16 +49,11 @@ mkdir -p "$PACOTE"
 # sotn.elf vai comprimido (boot mais rápido do pendrive) e, ao lado, o mesmo
 # ELF sem compressão como sotn_dados.elf, de onde o jogo relê o .data dos
 # overlays. O sotn_log.elf (teste) vai sem compressão e relê de si mesmo.
-bash "$AQUI/ferramentas/ps2_comprimir.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
-"${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip" \
-    -o "$PACOTE/sotn_dados.elf" "$AQUI/ps2/teste/sotn.elf"
+bash "$AQUI/kit/ferramentas/comprimir_elf.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
+tirar_simbolos "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn_dados.elf"
 cp "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
 # versão gravada no ELF pelo ps2_main.c ("SOTN-PS2 V19 (abc1234)"); no
 # comprimido o texto não aparece, então vale a do sotn_dados.elf
-versao_de() {
-    { LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$1" || true; } |
-        sed 's/^SOTN-PS2 //' | sort -u | head -1
-}
 VERSAO=$(versao_de "$PACOTE/sotn_dados.elf")
 VERSAO_LOG=$(versao_de "$PACOTE/sotn_log.elf")
 if [ "$VERSAO" != "$VERSAO_LOG" ]; then

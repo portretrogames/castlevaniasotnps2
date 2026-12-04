@@ -92,8 +92,10 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
    PsyZ/kit antes de usar.
 14. **Flags de diagnóstico** (`LOG_IMEDIATO`, `SUJAR_RAM`, `CHECA_ALINHAMENTO`, `SEM_XA`,
     `SEM_SOM`, `PS2_SOFTWARE`, `FORCAR_IOP`, `TRAPACAS`, `AUTO_START`, `ESTAGIO`, `SAVE`) nunca no
-    pacote: o `ps2_pacote.sh` e o `check.sh` zeram todas (lista `LIMPO` nos dois); flag
-    nova entra nas duas listas.
+    pacote: os empacotadores e o `check.sh` zeram todas pela lista `OPCOES_TESTE` do
+    `ferramentas/comum_pacote.sh` (opção nova do `ps2_compilar.sh` fora da lista = erro), e
+    recusam ELF com a marca "SOTN-PS2 BUILD DE TESTE" (`ps2_main.c`, posta por qualquer uma
+    delas; flag nova entra também no `#if` de lá).
 
 ## Comandos (dentro de `Codigo/`)
 - Antes, uma vez: `bash ferramentas/pc_compilar.sh console`.
@@ -106,7 +108,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
   (+ 30 s no PCSX2: nenhum aviso `rc: ` do runtime e o jogo ainda desenhando no fim).
 - **PCSX2:** `bash ferramentas/ps2_pcsx2.sh [segundos] [rótulo]` → log e fotos em
   `../ELF OU ISO TESTE/resultados_logs/pcsx2/`. Chefes: `ferramentas/ps2_chefes.sh`.
-- **Comprimir:** `bash ferramentas/ps2_comprimir.sh <entrada.elf> <saida.elf>`.
+- **Comprimir:** `bash kit/ferramentas/comprimir_elf.sh <entrada.elf> <saida.elf>` (a do kit; a `ferramentas/ps2_comprimir.sh` antiga não é mais usada).
 - **Edição de teste (menu de trapaças, saves dos chefes):** `bash ferramentas/ps2_pacote_teste.sh`
   → `../ELF OU ISO TESTE/APPS/SOTN_TESTE/` (nunca no pacote de release).
 - **Pacote (depois de cada commit):** `bash ferramentas/ps2_pacote.sh`

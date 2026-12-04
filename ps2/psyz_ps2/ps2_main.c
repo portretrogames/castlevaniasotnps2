@@ -187,6 +187,16 @@ static void SemBarraFinal(char* p) {
 // used: o pacote lê a linha do ELF mesmo que um dia o printf saia
 static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
 
+// Marca de build de teste ou diagnóstico: os empacotadores recusam um ELF com
+// ela (ferramentas/comum_pacote.sh, MARCA_TESTE). Antes procuravam o nome da
+// pasta do cartão de teste.
+#if defined(PS2_AUTO_START) || defined(PS2_TRAPACAS) || defined(PS2_CARTAO_TESTE) ||       \
+    defined(PS2_ESTAGIO) || defined(PS2_FORCAR_IOP) || defined(PS2_SUJAR_RAM) ||           \
+    defined(PS2_CHECA_ALINHAMENTO) || defined(PS2_SEM_XA) || defined(PS2_SEM_SOM) ||        \
+    defined(PS2_LOG_IMEDIATO) || defined(PS2_SOFTWARE) || defined(PS2_MONITOR)
+static const char g_Ps2MarcaTeste[] __attribute__((used)) = "SOTN-PS2 BUILD DE TESTE";
+#endif
+
 int g_Ps2SemAbertura; // ps2_interno.h
 
 // "SOTN-PS2 V115 (abc1234)+" -> "V115+" (abertura do kit)

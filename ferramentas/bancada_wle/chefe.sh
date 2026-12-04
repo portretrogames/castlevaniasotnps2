@@ -8,7 +8,7 @@
 #
 # Antes, uma vez por build de teste (no pendrive, com enviar.sh):
 #   - o build: LOG=1 AUTO_START=1 bash ferramentas/ps2_compilar.sh, comprimido
-#     (ferramentas/ps2_comprimir.sh) como sotn.elf + o sotn_dados.elf dele;
+#     (kit/ferramentas/comprimir_elf.sh) como sotn.elf + o sotn_dados.elf dele;
 #   - roteiro.txt com FORTE e DEUS (o do ps2_chefes.sh serve);
 #   - os saves (../saves_teste/*.mcr) que forem usados.
 # O build normal (pacote) ignora estagio.txt, roteiro.txt e os .mcr.

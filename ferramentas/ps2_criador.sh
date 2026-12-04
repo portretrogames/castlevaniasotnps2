@@ -34,19 +34,18 @@ for a in "$@"; do
 done
 command -v node >/dev/null || { echo "precisa do Node 20 ou mais novo (criador do kit)"; exit 1; }
 
+# shellcheck source=ferramentas/comum_pacote.sh
+source "$AQUI/ferramentas/comum_pacote.sh"
 TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
 if [ "$COMPILAR" = 1 ]; then
     # ambiente fixo (igual ao ps2_pacote.sh): nada de teste no ELF do jogador
-    env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0 SUJAR_RAM=0 CHECA_ALINHAMENTO=0 \
-        SEM_XA=0 SEM_SOM=0 TRAPACAS=0 ESTAGIO= SAVE= LOG=0 \
-        bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/jogo.log" 2>&1 ||
-        { grep -E " error|ERRO|FAILED" "$TMPD/jogo.log" | head -20; tail -20 "$TMPD/jogo.log"; exit 1; }
+    compilar_limpo 0 "$TMPD/jogo.log" || exit 1
 fi
 ELF_TESTE="$AQUI/ps2/teste/sotn.elf"
 [ -f "$ELF_TESTE" ] || { echo "ERRO: falta $ELF_TESTE"; exit 1; }
-if LC_ALL=C grep -q -a -e "SOTNTST" -e "== TRAPACAS ==" -e "estagio.txt" "$ELF_TESTE"; then
-    echo "ERRO: ps2/teste/sotn.elf é de um build de teste: rode sem --sem-compilar"
+if elf_de_teste "$ELF_TESTE"; then
+    echo "ERRO: ps2/teste/sotn.elf é de um build de teste ou diagnóstico: rode sem --sem-compilar"
     exit 1
 fi
 # ELF de antes da V114 não acha o disco dentro da ISO (cdrom0:\DISK1.CUE;1)
@@ -54,9 +53,8 @@ if ! LC_ALL=C grep -q -a "DISK1.CUE;1" "$ELF_TESTE"; then
     echo "ERRO: ps2/teste/sotn.elf é antigo (não roda de dentro da ISO): rode sem --sem-compilar"
     exit 1
 fi
-"${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip" -o "$TMPD/sotn.elf" "$ELF_TESTE"
-VERSAO=$({ LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$TMPD/sotn.elf" || true; } |
-         sed 's/^SOTN-PS2 //' | head -1)
+tirar_simbolos "$ELF_TESTE" "$TMPD/sotn.elf"
+VERSAO=$(versao_de "$TMPD/sotn.elf")
 VERSAO_CURTA="${VERSAO%% *}"
 [[ "$VERSAO" == *+ ]] && VERSAO_CURTA+="+"
 [ -n "$VERSAO_CURTA" ] || VERSAO_CURTA="sem-versao"

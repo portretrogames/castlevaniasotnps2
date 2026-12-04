@@ -19,13 +19,16 @@ if [ "$SEGUNDOS" -gt 0 ] && [ "$SEGUNDOS" -lt 20 ]; then
 fi
 LOG_BUILD=$(mktemp /tmp/sotn_check_build.XXXXXX)
 
-# as mesmas flags zeradas do ps2_pacote.sh (lista LIMPO de lá; flag nova entra
-# nas duas): uma variável de teste esquecida no terminal não vira o build daqui
-LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0 SUJAR_RAM=0
-       CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 TRAPACAS=0 ESTAGIO= SAVE= LOG=0)
+# as mesmas flags zeradas dos empacotadores (OPCOES_TESTE do comum_pacote.sh,
+# que também recusa uma opção nova do ps2_compilar.sh fora da lista): uma
+# variável de teste esquecida no terminal não vira o build daqui
+AQUI="$(pwd)"
+# shellcheck source=ferramentas/comum_pacote.sh
+source ferramentas/comum_pacote.sh
+conferir_opcoes || exit 1
 
 echo "=== 1. Build (sotn.elf normal) ==="
-if ! "${LIMPO[@]}" bash ferramentas/ps2_compilar.sh > "$LOG_BUILD" 2>&1; then
+if ! env "${OPCOES_TESTE[@]}" LOG=0 bash ferramentas/ps2_compilar.sh > "$LOG_BUILD" 2>&1; then
     awk '/ error|ERRO|FAILED/ { print; if (++n == 20) exit }' "$LOG_BUILD"
     tail -20 "$LOG_BUILD"
     echo "❌ build falhou (log completo em $LOG_BUILD)"

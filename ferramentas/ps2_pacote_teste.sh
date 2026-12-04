@@ -19,7 +19,8 @@ AQUI="$(cd "$(dirname "$0")/.." && pwd)"   # Codigo/
 RAIZ="$(cd "$AQUI/.." && pwd)"
 PACOTE="$RAIZ/ELF OU ISO TESTE/APPS/SOTN_TESTE"
 SAVES="$RAIZ/saves_teste"
-EE="${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin"
+# shellcheck source=ferramentas/comum_pacote.sh
+source "$AQUI/ferramentas/comum_pacote.sh"
 
 # os saves do cartão, na ordem do jogo (um por chefe/área)
 CARTAO=(02_muralha_doppelganger 04_capela 06_torre_relogio 07_coliseu_bo2
@@ -30,15 +31,8 @@ CARTAO=(02_muralha_doppelganger 04_capela 06_torre_relogio 07_coliseu_bo2
 TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
 # flags de diagnóstico zeradas (como no ps2_pacote.sh); só TRAPACAS ligado
-LIMPO=(env AUTO_START=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0 SUJAR_RAM=0
-       CHECA_ALINHAMENTO=0 SEM_XA=0 SEM_SOM=0 ESTAGIO= SAVE= TRAPACAS=1)
 for log in 0 1; do
-    if ! "${LIMPO[@]}" LOG=$log bash "$AQUI/ferramentas/ps2_compilar.sh" > "$TMPD/b$log.log" 2>&1; then
-        grep -E " error|ERRO|FAILED" "$TMPD/b$log.log" | head -20 || true
-        tail -20 "$TMPD/b$log.log"
-        echo "ERRO: build da edição de teste (LOG=$log) falhou"
-        exit 1
-    fi
+    compilar_limpo "$log" "$TMPD/b$log.log" TRAPACAS=1 || exit 1
 done
 
 # monta numa pasta nova ao lado e só troca no fim: uma falha no meio (save
@@ -51,8 +45,8 @@ if [ ! -d "$FINAL" ] && [ -d "$FINAL.velho" ]; then
 fi
 rm -rf "$PACOTE"
 mkdir -p "$PACOTE"
-bash "$AQUI/ferramentas/ps2_comprimir.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
-"$EE/mips64r5900el-ps2-elf-strip" -o "$PACOTE/sotn_dados.elf" "$AQUI/ps2/teste/sotn.elf"
+bash "$AQUI/kit/ferramentas/comprimir_elf.sh" "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn.elf"
+tirar_simbolos "$AQUI/ps2/teste/sotn.elf" "$PACOTE/sotn_dados.elf"
 cp "$AQUI/ps2/teste/sotn_log.elf" "$PACOTE/"
 
 ARQS=()
@@ -62,10 +56,6 @@ for s in "${CARTAO[@]}"; do
 done
 python3 "$AQUI/ferramentas/montar_cartao_chefes.py" "$PACOTE/SOTN_CHEFES.MCR" "${ARQS[@]}"
 
-versao_de() {
-    { LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$1" || true; } |
-        sed 's/^SOTN-PS2 //' | sort -u | head -1
-}
 VERSAO=$(versao_de "$PACOTE/sotn_dados.elf")
 [ -n "$VERSAO" ] || { echo "ERRO: sotn_dados.elf sem versão"; exit 1; }
 [ "$VERSAO" = "$(versao_de "$PACOTE/sotn_log.elf")" ] ||

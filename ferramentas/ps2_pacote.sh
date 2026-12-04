@@ -111,6 +111,15 @@ if [ -z "$DEST" ]; then
     echo "  bash ferramentas/ps2_pacote.sh --sem-compilar /media/$USER/NOME_DO_PENDRIVE"
     exit 0
 fi
+# não troca uma edição de teste (menu de trapaças e saves dos chefes) que o
+# Guilherme deixou no pendrive pelo jogo normal sem ele pedir (04/12: trocou a
+# V88 de teste sem aviso). Para trocar mesmo: PACOTE_SOBRE_TESTE=1.
+if grep -qs "TESTE" "$DEST/title.cfg" && [ "${PACOTE_SOBRE_TESTE:-0}" != 1 ]; then
+    echo "O pendrive tem a edição de TESTE em $DEST ($(head -1 "$DEST/title.cfg")): não troquei."
+    echo "  edição de teste nova: bash ferramentas/ps2_pacote_teste.sh (e copie a pasta APPS/SOTN_TESTE)"
+    echo "  trocar pelo jogo normal: PACOTE_SOBRE_TESTE=1 bash ferramentas/ps2_pacote.sh --sem-compilar"
+    exit 0
+fi
 # o disco tem de estar inteiro antes de publicar qualquer coisa no pendrive
 for f in sotn.us.cue sotn.us.bin "sotn.us (Track 2).bin"; do
     [ -e "$DECOMP/disks/$f" ] || { echo "falta $DECOMP/disks/$f (rode ferramentas/pc_compilar.sh console)"; exit 1; }

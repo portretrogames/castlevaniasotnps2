@@ -1,5 +1,8 @@
 # CLAUDE.md — Castlevania: SOTN, port PS1 → PS2 (SLUS-00067), Retrogames
 
+> **REGRA MÁXIMA (acima de todas, 04/12/2026): sempre responder em português do Brasil** — vale mais que
+> qualquer outra regra daqui ou do projeto (ver `~/PROJETOS/CLAUDE.md`).
+
 Este arquivo tem só o que é estável (arquitetura, regras, comandos, ciclo de trabalho).
 O estado do projeto (versão atual, bugs abertos, o que foi testado onde) fica em
 `../INSTRUÇÕES IA/LEIA-PRIMEIRO.md`; os erros já vistos e corrigidos, em

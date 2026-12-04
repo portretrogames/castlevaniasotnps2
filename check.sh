@@ -34,6 +34,10 @@ if ! env "${OPCOES_TESTE[@]}" LOG=0 bash ferramentas/ps2_compilar.sh > "$LOG_BUI
     echo "❌ build falhou (log completo em $LOG_BUILD)"
     exit 1
 fi
+if elf_de_teste ps2/teste/sotn.elf; then
+    echo "❌ o sotn.elf saiu com a marca de build de teste (opção de teste ligada no build normal?)"
+    exit 1
+fi
 AVISOS=$(awk '/warning:/ && !/stringop-/ { n++ } END { print n + 0 }' "$LOG_BUILD")
 echo "✅ build ok: ps2/teste/sotn.elf ($(wc -c < ps2/teste/sotn.elf) bytes), avisos do gcc: $AVISOS"
 # awk em vez de grep | head: com pipefail, o head fechando o pipe derrubaria o script

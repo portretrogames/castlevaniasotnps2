@@ -12,12 +12,13 @@ OPCOES_TESTE=(AUTO_START=0 TRAPACAS=0 PS2_SOFTWARE=0 FORCAR_IOP=0 LOG_IMEDIATO=0
 MARCA_TESTE="SOTN-PS2 BUILD DE TESTE"
 STRIP="${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip"
 
-# Toda opção ${X:-...} do ps2_compilar.sh (menos LOG) está em OPCOES_TESTE?
+# Toda opção ${X:-...} do ps2_compilar.sh (menos LOG e os caminhos do PS2SDK)
+# está em OPCOES_TESTE?
 conferir_opcoes() {
     local falta=() o
-    for o in $(grep -oE '\$\{[A-Z_]+:-' "$AQUI/ferramentas/ps2_compilar.sh" |
+    for o in $(grep -oE '\$\{[A-Z_][A-Z0-9_]*:-' "$AQUI/ferramentas/ps2_compilar.sh" |
                sed 's/^\${//;s/:-$//' | sort -u); do
-        [ "$o" = LOG ] && continue
+        case "$o" in LOG | PS2DEV | PS2SDK) continue ;; esac # não são de teste
         [[ " ${OPCOES_TESTE[*]} " == *" $o="* ]] || falta+=("$o")
     done
     if [ "${#falta[@]}" -gt 0 ]; then
@@ -40,8 +41,12 @@ compilar_limpo() {
     fi
 }
 
-# 0 se o ELF foi compilado com alguma opção de teste ou diagnóstico
-elf_de_teste() { LC_ALL=C grep -q -a -F "$MARCA_TESTE" "$1"; }
+# 0 se o ELF foi compilado com alguma opção de teste ou diagnóstico. As marcas
+# antigas (pasta do cartão de teste, título do menu de trapaças) pegam um ELF de
+# teste de antes da V120, que ainda não grava a MARCA_TESTE (revisão).
+elf_de_teste() {
+    LC_ALL=C grep -q -a -F -e "$MARCA_TESTE" -e "SOTNTST" -e "== TRAPACAS ==" "$1"
+}
 
 # "V119 (237cd9f)" (ou "V119 (237cd9f)+") da linha de versão gravada no ELF
 versao_de() {

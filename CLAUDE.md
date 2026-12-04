@@ -108,7 +108,7 @@ nunca apagar sem perguntar, bancada): `~/PROJETOS/CLAUDE.md`. Checklists por sub
   (+ 30 s no PCSX2: nenhum aviso `rc: ` do runtime e o jogo ainda desenhando no fim).
 - **PCSX2:** `bash ferramentas/ps2_pcsx2.sh [segundos] [rótulo]` → log e fotos em
   `../ELF OU ISO TESTE/resultados_logs/pcsx2/`. Chefes: `ferramentas/ps2_chefes.sh`.
-- **Comprimir:** `bash kit/ferramentas/comprimir_elf.sh <entrada.elf> <saida.elf>` (a do kit; a `ferramentas/ps2_comprimir.sh` antiga não é mais usada).
+- **Comprimir:** `bash kit/ferramentas/comprimir_elf.sh <entrada.elf> <saida.elf>` (a do kit; a cópia antiga do port foi apagada em 04/12).
 - **Edição de teste (menu de trapaças, saves dos chefes):** `bash ferramentas/ps2_pacote_teste.sh`
   → `../ELF OU ISO TESTE/APPS/SOTN_TESTE/` (nunca no pacote de release).
 - **Pacote (depois de cada commit):** `bash ferramentas/ps2_pacote.sh`

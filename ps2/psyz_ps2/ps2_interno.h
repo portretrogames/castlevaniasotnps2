@@ -38,6 +38,18 @@ void Ps2Telas_Erro(const char* arquivo, const char* detalhe);
 // O mesmo para a ISO do criador sem o disco dentro: "faça a ISO de novo" (não
 // há pasta para copiar nada)
 void Ps2Telas_ErroIso(void);
+// Lista de trapaças do kit, modal (o jogo para): X liga/desliga, O/START volta.
+// 1 = alguma mudou. Volta só com todos os botões soltos. 'trapacas' é o
+// Trapacas do kit/trapacas.h (struct sem nome: não dá para declarar aqui sem
+// puxar o kit para o alvo do jogo).
+int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar);
+
+// ps2_trapacas.c: trapaças GameShark (kit 0.14.0) pela tabela gerada no build.
+// Iniciar: depois do cartão (pasta do ELF, ou cdrom0:\ na ISO); Quadro: a cada
+// VSync, depois de mostrar (abre a lista com L2+R2+SELECT e aplica as ligadas).
+void Ps2Trapacas_Iniciar(const char* pasta, int no_cd);
+void Ps2Trapacas_Quadro(void);
+
 // ps2_gpu.c: a tela do PS2 pronta (o InitPlatform do PsyZ; sem efeito na 2ª vez)
 void Ps2Gpu_IniciarTela(void);
 // ps2_main.c: 1 = pular a abertura (build de teste com AUTO_START/ESTAGIO)

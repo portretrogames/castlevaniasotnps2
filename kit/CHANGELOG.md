@@ -1,5 +1,15 @@
 # Changelog — ps2-port-kit
 
+## 0.14.0 — 04/12/2026 (trapaças em port nativo, K14)
+- **`kit/trapacas.h`:** `trapacas_aplica_cb(t, ler, escrever, ctx)` aplica as trapaças por funções do port, que
+  traduzem o endereço do código (PS1 0–0x1FFFFF, SNES 0–0x1FFFF) para a variável dele: serve para port nativo, sem
+  a RAM do console num bloco só (o SOTN é o primeiro). `trapacas_confere_cb(t, conhece, ctx)` tira inteira a
+  trapaça com algum endereço que o port não sabe ler (condições) ou escrever (80/30); ela fica inválida na lista. Condição D0/D1/E0/E1 que o port não sabe ler pula o
+  código seguinte. O `trapacas_aplica(t, ram)` de sempre virou o caso da RAM contígua (mesmo resultado; Tekken,
+  Mario e RnRR não mudam nada).
+- **`ferramentas/testar_trapacas.c`:** teste no PC (RAM contígua, port nativo, conferência, SNES).
+- Testado: host (gcc, o teste novo) e EE (compilado sem aviso); no SOTN, ver o LEIA-PRIMEIRO de lá.
+
 ## 0.13.3 — 03/12/2026 (2ª rodada da revisão do criador)
 - `nucleo.js`: `elf`, `title.cfg` e `leia_me` com nomes diferentes; nomes repetidos conferidos em cada destino (pasta
   APPS e raiz da ISO), não juntos; o campo de sistema do PVD também só em ASCII.

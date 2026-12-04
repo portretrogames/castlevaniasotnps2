@@ -515,6 +515,7 @@ int Psyz_VideoVSync(int mode) {
     // da varredura da TV rasgaria a imagem. No GS a cópia é de memória do GS
     // para memória do GS e cabe folgada no VBlank.
     Mostrar();
+    Ps2Trapacas_Quadro(); // GameShark do kit: L2+R2+SELECT abre a lista; aplica as ligadas
     Ps2Cartao_Quadro(); // gravação do memory card, uma etapa por quadro
     vsync_anterior_us = Psyz_OsNowUs();
     conta.quadros++;

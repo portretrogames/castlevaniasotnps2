@@ -358,6 +358,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
     Ps2Cartao_Iniciar(pasta, aceitar_teste);
+    Ps2Trapacas_Iniciar(pasta, no_cd); // TRAPACAS.TXT ao lado do ELF ou a lista padrão
     Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)

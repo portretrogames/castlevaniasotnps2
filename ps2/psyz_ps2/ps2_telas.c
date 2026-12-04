@@ -14,6 +14,7 @@
 #include "kit/ajustes.h"
 #include "kit/controle.h"
 #include "kit/som.h"
+#include "kit/trapacas.h"
 #include "ps2_interno.h"
 #include "psyz/os.h" // Psyz_OsNowUs
 
@@ -158,6 +159,61 @@ static void TelaDeErro(const Erro* e) {
     memset(q, 0, sizeof(uint32_t) * W * H);
     Mostra(NULL, q, 128); // sai com a tela em preto
     free(q);
+}
+
+int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar) {
+    enum { W = KIT_ABERTURA_W, H = KIT_ABERTURA_H };
+    Trapacas* t = trapacas;
+    static FormatoTrapaca itens[TRAPACA_MAX];
+    uint32_t* q = memalign(64, sizeof(uint32_t) * W * H);
+    if (!q) {
+        return 0;
+    }
+    JogoDoKit();
+    int marcada = 0, mudou = 0;
+    unsigned antes = Segurando(); // o L2+R2+SELECT que abriu continua apertado
+    uint32_t parado = Psyz_OsNowUs();
+    for (int f = 0;; f++) {
+        unsigned b = Segurando(), novos = b & ~antes;
+        antes = b;
+        if (novos) {
+            parado = Psyz_OsNowUs();
+        }
+        if (novos & (KIT_BOTAO_START | KIT_BOTAO_CIRCULO)) {
+            break; // a tela diz "O: volta ao jogo"
+        }
+        if (Psyz_OsNowUs() - parado > 60000000u) {
+            break; // um minuto sem tocar em nada: volta ao jogo
+        }
+        if ((novos & KIT_BOTAO_CIMA) && marcada > 0) {
+            marcada--;
+        }
+        if ((novos & KIT_BOTAO_BAIXO) && marcada < t->n - 1) {
+            marcada++;
+        }
+        if ((novos & KIT_BOTAO_X) && marcada < t->n && t->t[marcada].codigos > 0) {
+            t->t[marcada].ligada = !t->t[marcada].ligada;
+            mudou = 1;
+        }
+        for (int i = 0; i < t->n; i++) {
+            itens[i].nome = t->t[i].nome;
+            itens[i].ligada = t->t[i].ligada;
+            itens[i].valida = t->t[i].codigos > 0;
+        }
+        ListaTrapacas l = {itens, t->n, marcada, 0,
+                           lugar[0] ? lugar : "lista padrao (troque com o TRAPACAS.TXT)", true};
+        // sem Silencio(): no jogo a thread do ps2_som.c manda o silêncio
+        // (Ps2Som_Pausar) e ela usa o envio sem esperar, que não se mistura
+        kit_ajustes_trapacas(q, msx, &l, f, NULL);
+        Mostra(NULL, q, 128);
+    }
+    // o jogo não pode receber o O/START que fechou a lista: espera soltar (até 2 s)
+    uint32_t t0 = Psyz_OsNowUs();
+    while (Segurando() && Psyz_OsNowUs() - t0 < 2000000u) {
+        Mostra(NULL, q, 128);
+    }
+    free(q);
+    return mudou;
 }
 
 void Ps2Telas_Erro(const char* arquivo, const char* detalhe) {

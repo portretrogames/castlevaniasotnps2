@@ -118,6 +118,18 @@ for par in st/rno4:strno4 boss/bo0:bobo0 boss/bo2:bobo2 boss/bo4:bobo4 \
     fi
 done
 
+# trapaças GameShark (kit 0.14.0): tabela endereço do PS1 -> variável do port
+# (ps2/ferramentas/trapacas_mapa.py). Sem ELF ainda, sai vazia; depois de
+# ligar ela é refeita com os símbolos do ELF (abaixo).
+MAPA="$B/trapacas_mapa.c"
+NM="$PS2DEV/ee/bin/mips64r5900el-ps2-elf-nm"
+mkdir -p "$B"
+if [ ! -f "$MAPA" ]; then
+    r=0
+    python3 "$AQUI/ps2/ferramentas/trapacas_mapa.py" . "$MAPA" || r=$?
+    [ "$r" = 0 ] || [ "$r" = 10 ] || { echo "ERRO: trapacas_mapa.py"; exit 1; }
+fi
+
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \
@@ -129,6 +141,17 @@ cmake -B "$B" -G Ninja \
     -DPS2_CARTAO_TESTE="$([ -n "${SAVE:-}" ] && echo ON || echo OFF)" \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
+# a tabela das trapaças com os símbolos do ELF ligado; se mudou, liga de novo
+# (na 2ª vez ela já confere: religar muda o endereço das variáveis, não o
+# tamanho nem quais existem)
+for passo in 1 2; do
+    r=0
+    python3 "$AQUI/ps2/ferramentas/trapacas_mapa.py" . "$MAPA" "$B/sotn" "$NM" || r=$?
+    [ "$r" = 0 ] && break
+    [ "$r" = 10 ] || { echo "ERRO: trapacas_mapa.py"; exit 1; }
+    [ "$passo" = 2 ] && { echo "ERRO: a tabela das trapaças não estabiliza"; exit 1; }
+    cmake --build "$B" -j"$(nproc)" -- -k 0
+done
 
 # código recompilado: apelidos de símbolos do PS1 e funções C chamadas
 # (ps2/ferramentas/recomp/conferir.py; falha = corrigir no apelidos.txt)

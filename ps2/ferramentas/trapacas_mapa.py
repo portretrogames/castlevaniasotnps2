@@ -8,7 +8,7 @@ do PS1 vêm do decomp (config/symbols.us*.txt, comentário "size:").
 
   gerar:    trapacas_mapa.py <pasta do decomp> <saida.c>          (antes de ligar; sai 0 = igual, 10 = mudou)
   conferir: trapacas_mapa.py <pasta do decomp> --conferir <elf> <nm>
-            (depois de ligar: cada variável existe no ELF com pelo menos o tamanho do PS1; senão sai 1)
+            (depois de ligar: cada variável existe no ELF com o mesmo tamanho do PS1; senão sai 1)
 """
 import os
 import re
@@ -67,6 +67,8 @@ def gerar(base, saida):
     txt += ["extern unsigned char %s[];" % n for _, _, n in e]
     txt.append("const Ps2MapaTrapaca g_Ps2MapaTrapacas[] = {")
     txt += ["    {0x%06Xu, 0x%Xu, %s}," % (a, t, n) for a, t, n in e]
+    if not e:  # C não aceita vetor vazio (revisão)
+        txt.append("    {0u, 0u, 0},")
     txt += ["};", "const unsigned g_Ps2MapaTrapacasN = %du;" % len(e), ""]
     novo = "\n".join(txt)
     velho = open(saida, encoding="utf-8").read() if os.path.exists(saida) else None
@@ -91,8 +93,9 @@ def conferir(base, elf, nm):
         if n not in ps2:
             print("trapacas_mapa: ERRO: %s não é variável global gravável no ELF" % n)
             erro = 1
-        elif ps2[n] < t:
-            print("trapacas_mapa: ERRO: %s tem 0x%X bytes no PS2, menos que os 0x%X do PS1 (layout mudou?)"
+        elif ps2[n] != t:
+            # igual, não "pelo menos": um campo a mais no meio deslocaria os de depois (revisão)
+            print("trapacas_mapa: ERRO: %s tem 0x%X bytes no PS2 e 0x%X no PS1 (layout mudou?)"
                   % (n, ps2[n], t))
             erro = 1
     return erro

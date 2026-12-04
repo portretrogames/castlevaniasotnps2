@@ -185,7 +185,8 @@ void Ps2Trapacas_Quadro(void) {
                 if (trap.t[k].ligada && trap.t[k].codigos > 0) {
                     uint16_t v = 0;
                     uint32_t a = trap.t[k].codigo[0].ram;
-                    int bytes = trap.t[k].codigo[0].tipo == 0x30 ? 1 : 2;
+                    uint8_t tipo = trap.t[k].codigo[0].tipo; // 30/E0/E1: 8 bits
+                    int bytes = (tipo == 0x30 || tipo == 0xE0 || tipo == 0xE1) ? 1 : 2;
                     int ok = Ler(NULL, a, bytes, &v);
                     printf("ps2: trapacas: '%s' 0x%06lX = %u%s\n", trap.t[k].nome,
                            (unsigned long)a, (unsigned)v, ok ? "" : " (fora do mapa)");

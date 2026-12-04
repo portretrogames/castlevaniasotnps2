@@ -18,3 +18,13 @@ ISO para o OPL (aba de jogos de CD): CD/SOTN_000.01.Castlevania SOTN (port nativ
 O jogo salva no memory card (mc0), como no PS1.
 
 Controles: os do PS1. Erros e sugestões: veja o site do port.
+
+Trapaças (GameShark): no jogo, L2+R2+SELECT abre a lista (o jogo para).
+Cima/baixo escolhe, X liga/desliga, O volta. Vem uma lista pronta (vida,
+MP, corações, ouro, experiência, atributos). Para usar a sua, ponha um
+TRAPACAS.TXT na pasta do jogo, uma trapaça por linha:
+  Nome = 80097BA0 270F + 80097BA2 0000
+(códigos do Castlevania SOTN americano para o PS1). Só valem os códigos
+dos dados do Alucard (status, itens, relíquias, de 80097964 a 80097C97);
+os outros aparecem na lista como inválidos. As ligadas ficam guardadas
+no TRAPACAS.LIG, ao lado (no pendrive; na ISO valem até desligar).

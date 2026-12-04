@@ -13,15 +13,19 @@
 
 #define TAXA 48000 // a mesma do ps2_som.c (SAIDA_HZ): o kit_som_iniciar vale uma vez
 
-// O quadro e espera a TV (um quadro por chamada, como o kit pede)
+uint32_t Psyz_OsNowUs(void); // ps2_os.c
+
+// Um quadro por VBlank, como o kit pede: espera o próximo VBlank e só então
+// manda o quadro (tela de buffer único: desenhar no meio da varredura rasga).
+// O contador cai no relógio do EE sem a interrupção; 50 ms de prazo para um
+// contador parado não segurar o boot (revisão).
 static void Mostra(void* ctx, uint32_t* q, int brilho) {
     (void)ctx;
     unsigned v = Ps2Tela_VBlanks();
-    Ps2Tela_MostrarRgb(q, KIT_ABERTURA_W, KIT_ABERTURA_H, brilho);
-    if (Ps2Tela_TemVBlank()) {
-        while (Ps2Tela_VBlanks() == v) {
-        }
+    uint32_t t0 = Psyz_OsNowUs();
+    while (Ps2Tela_VBlanks() == v && Psyz_OsNowUs() - t0 < 50000u) {
     }
+    Ps2Tela_MostrarRgb(q, KIT_ABERTURA_W, KIT_ABERTURA_H, brilho);
 }
 
 // Botões seguros agora nos dois controles (o kit_controle dá ativo em 0)

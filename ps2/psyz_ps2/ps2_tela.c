@@ -233,7 +233,10 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
 // brilho 0..128, esticado na tela inteira. Vai como textura CT32 no lugar da
 // textura de 16 bits (cabe: 320x224x4 < 640x512x2), sem perder cor.
 void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho) {
-    if (!gs || !q || w <= 0 || h <= 0 || (size_t)w * (size_t)h * 4u > sizeof(imagem)) {
+    // no GS a textura CT32 ocupa páginas de 64x32: confere o tamanho arredondado
+    // (cabe na área da textura de 16 bits, que tem o tamanho de 'imagem')
+    if (!gs || !q || w <= 0 || h <= 0 || w > TEX_W_MAX ||
+        (size_t)((w + 63) & ~63) * (size_t)((h + 31) & ~31) * 4u > sizeof(imagem)) {
         return;
     }
     if (g_gsr_ativo) {

@@ -235,7 +235,7 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
 void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho) {
     // no GS a textura CT32 ocupa páginas de 64x32: confere o tamanho arredondado
     // (cabe na área da textura de 16 bits, que tem o tamanho de 'imagem')
-    if (!gs || !q || w <= 0 || h <= 0 || w > TEX_W_MAX ||
+    if (!gs || !q || w <= 0 || h <= 0 || w > TEX_W_MAX || h > TEX_H_MAX ||
         (size_t)((w + 63) & ~63) * (size_t)((h + 31) & ~31) * 4u > sizeof(imagem)) {
         return;
     }

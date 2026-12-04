@@ -42,9 +42,8 @@ fi
 # com a trava da bancada (revisão: não derrubar a captura de outro teste que esteja rodando)
 if [ "${KIT_SEM_FOTO:-0}" != 1 ] && command -v usbreset >/dev/null; then
     flock -w "${ESPERA:-1800}" /tmp/ps2_bancada.lock sh -c \
-        'ps2tela --parar 2>/dev/null; usbreset 345f:2131 >/dev/null 2>&1 || echo "aviso: usbreset da captura falhou"' ||
+        'ps2tela --parar 2>/dev/null; usbreset 345f:2131 >/dev/null 2>&1 || echo "aviso: usbreset da captura falhou"; sleep 3' ||
         echo "aviso: bancada ocupada, captura não recomeçada"
-    sleep 3
 fi
 rgforge console "$AQUI/ps2/teste/sotn_log.elf" --pasta --seg "${SEG:-60}" --saida "$D/tela.png" |
     tee "$D/rgforge.txt" | tail -3
@@ -56,8 +55,8 @@ LOGJ="$D/tela.log"
 falha=()
 grep -aq "modo de teste $MODO (" "$LOGJ" || falha+=("o log não diz 'modo de teste $MODO'")
 # a linha do tratador do sotn_log.elf (ps2_excecao.c) e os erros do port
-if grep -aqE "ps2: EXCECAO|ps2: ERRO" "$LOGJ"; then
-    falha+=("exceção ou erro no log: $(grep -aE "ps2: EXCECAO|ps2: ERRO" "$LOGJ" | head -1 | cut -c1-120)")
+if grep -aqE "ps2: EXCECAO|ps2: ERRO|EXCEPTION" "$LOGJ"; then
+    falha+=("exceção ou erro no log: $(grep -aE "ps2: EXCECAO|ps2: ERRO|EXCEPTION" "$LOGJ" | head -1 | cut -c1-120)")
 fi
 # relatórios de quadro (a cada 2 s): pelo menos 10 (o jogo andou uns 20 s, não parou logo depois
 # do primeiro) e os 5 últimos a 59/s ou mais

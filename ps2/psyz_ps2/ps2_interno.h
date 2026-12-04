@@ -32,10 +32,19 @@ void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho);
 // ps2_telas.c: telas comuns do kit 0.11 (abertura da Retrogames antes do jogo).
 // Chamado uma vez pelo InitPlatform (ps2_gpu.c), com a tela pronta.
 void Ps2Telas_Abertura(void);
+// Tela de erro do kit ("não achei o jogo": onde pôr 'arquivo'), até X/START ou
+// ~60 s; quem chama volta ao carregador. Inicia a tela se ainda não estiver.
+void Ps2Telas_Erro(const char* arquivo, const char* detalhe);
+// ps2_gpu.c: a tela do PS2 pronta (o InitPlatform do PsyZ; sem efeito na 2ª vez)
+void Ps2Gpu_IniciarTela(void);
 // ps2_main.c: 1 = pular a abertura (build de teste com AUTO_START/ESTAGIO)
 extern int g_Ps2SemAbertura;
 // ps2_main.c: "V115" (ou "V115+", "sem versão"), para as telas
 const char* Ps2_VersaoCurta(void);
+
+// Taxa da saída de som (audsrv). Uma só para o jogo (ps2_som.c) e as telas do
+// kit (ps2_telas.c): o kit_som_iniciar só vale na primeira chamada.
+#define PS2_SOM_HZ 48000u
 
 // ps2_som.c: som (SPU do PsyZ -> audsrv), thread acordada a cada VBlank
 int Ps2Som_Iniciar(void); // 1 = som ligado

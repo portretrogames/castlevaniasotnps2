@@ -26,6 +26,7 @@
 #include "kit/controle.h"
 #include "kit/diagnostico.h"
 #include "ps2_interno.h"
+#include "psyz/os.h" // Psyz_OsNowUs (ps2_os.c)
 
 int Main(int argc, char* argv[]); // src/pc/main.c
 
@@ -40,7 +41,6 @@ static char est_fase[32], est_save[64];
 
 // Grava o log no pendrive na hora (sotn_log.elf): os passos do boot até a
 // tela, para um travamento ali deixar rastro (V30: tela preta sem log).
-uint32_t Psyz_OsNowUs(void); // ps2_os.c
 void Ps2_LogAgora(void) {
 #ifdef PS2_LOG
     printf("ps2: t=%lu ms\n", (unsigned long)(Psyz_OsNowUs() / 1000u));
@@ -194,6 +194,7 @@ static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
     defined(PS2_ESTAGIO) || defined(PS2_FORCAR_IOP) || defined(PS2_SUJAR_RAM) ||           \
     defined(PS2_CHECA_ALINHAMENTO) || defined(PS2_SEM_XA) || defined(PS2_SEM_SOM) ||        \
     defined(PS2_LOG_IMEDIATO) || defined(PS2_SOFTWARE) || defined(PS2_MONITOR)
+#define PS2_BUILD_TESTE 1
 static const char g_Ps2MarcaTeste[] __attribute__((used)) = "SOTN-PS2 BUILD DE TESTE";
 #endif
 
@@ -309,20 +310,9 @@ int main(int argc, char* argv[]) {
     if (arm == KIT_ARM_OK && !no_cd) { // o disco não se grava
         // versão no nome (sotn_log_V21.txt): um log por versão, sem confundir
         // (só o "V21", mais o "+" de código sem commit)
-        static const char prefixo[] = "SOTN-PS2 ";
-        char num[24];
-        const char* v = strncmp(g_Ps2Versao, prefixo, sizeof(prefixo) - 1) == 0
-                            ? g_Ps2Versao + sizeof(prefixo) - 1
-                            : "";
-        size_t k = strcspn(v, " +");
-        if (v[0] != 'V' || k + 2 > sizeof(num)) {
-            strcpy(num, "sem_versao");
-        } else {
-            memcpy(num, v, k);
-            if (v[strlen(v) - 1] == '+') { // "V21 (abc1234)+" -> V21+
-                num[k++] = '+';
-            }
-            num[k] = 0;
+        const char* num = Ps2_VersaoCurta(); // "V21" ou "V21+" (código sem commit)
+        if (num[0] != 'V') {
+            num = "sem_versao"; // sem espaço no nome do arquivo
         }
         snprintf(caminho, sizeof(caminho), "%ssotn_log_%s.txt", pasta, num);
         if (kit_log_iniciar(caminho)) {
@@ -401,6 +391,12 @@ int main(int argc, char* argv[]) {
         } else {
             printf("ps2: AVISO: nem o ELF nem um %s deste build têm os overlays: "
                    "reabrir uma fase não reinicia o .data dela\n", PS2_ELF_DADOS);
+#ifndef PS2_BUILD_TESTE
+            // no jogo de entrega isso estraga as fases revisitadas: o jogador
+            // fica sabendo agora, não no meio do castelo (desembaraçar 4.3)
+            Ps2Telas_Erro(PS2_ELF_DADOS, "o sotn.elf comprimido precisa dele ao lado");
+            return 1;
+#endif
             guardar = "";
         }
     }
@@ -424,7 +420,14 @@ int main(int argc, char* argv[]) {
     Ps2_LogAgora();
     g_Ps2Passo = "Ps2Iso_Montar";
     if (!Ps2Iso_Montar(cue)) {
+#ifdef PS2_BUILD_TESTE
         printf("ps2: usando a pasta extraída disks/us (a imagem não abriu)\n");
+#else
+        // jogo de entrega: sem o disco, a tela do kit diz o que pôr e onde, em
+        // vez de seguir para uma tela preta (desembaraçar 4.1)
+        Ps2Telas_Erro("disk1.bin", "disk1.cue + disk1.bin + disk1_2.bin (o seu disco)");
+        return 1;
+#endif
     }
 
     // argumentos do jogo (src/pc/main.c): o disco sempre; o resto, se vier

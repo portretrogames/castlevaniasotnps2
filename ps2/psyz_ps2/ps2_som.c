@@ -33,7 +33,7 @@
 void Psyz_SpuPullSamples(short* out, int numFrames); // psyz/spu.h
 extern void* _gp;
 
-#define SAIDA_HZ 48000u
+#define SAIDA_HZ PS2_SOM_HZ // ps2_interno.h (a abertura usa a mesma)
 #define ENTRADA_HZ 44100u
 // VBlank do NTSC: 60000/1001 Hz. Quadros de 48 kHz por VBlank = 48000*1001/60000
 // (a malha fechada corrige a diferença real entre os relógios)

@@ -95,9 +95,13 @@ bool InitPlatform(void) {
         Ps2Telas_Abertura(); // kit 0.11: vinheta da Retrogames antes do jogo
         vblank_anterior = Ps2Tela_VBlanks();
         vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();
+        // a abertura não é um quadro do jogo: o log começa do zero depois dela
+        memset(&conta, 0, sizeof(conta));
     }
     return true;
 }
+
+void Ps2Gpu_IniciarTela(void) { InitPlatform(); } // ps2_interno.h (tela de erro)
 
 // ---- estado ------------------------------------------------------------------
 void Draw_Reset(void) {

@@ -229,6 +229,46 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h, int
     gsr_estado_perdido(); // o gsKit mexeu nos registradores do GS
 }
 
+// Telas do kit (abertura, AJUSTES): quadro 0x00RRGGBB feito pela CPU, com o
+// brilho 0..128, esticado na tela inteira. Vai como textura CT32 no lugar da
+// textura de 16 bits (cabe: 320x224x4 < 640x512x2), sem perder cor.
+void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho) {
+    if (!gs || !q || w <= 0 || h <= 0 || (size_t)w * (size_t)h * 4u > sizeof(imagem)) {
+        return;
+    }
+    if (g_gsr_ativo) {
+        gsr_flush();
+        dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    }
+    unsigned b = brilho < 0 ? 0u : brilho > 128 ? 128u : (unsigned)brilho;
+    u32* d = (u32*)imagem;
+    for (int i = 0; i < w * h; i++) {
+        uint32_t c = q[i];
+        unsigned r = (c >> 16) & 255u, g = (c >> 8) & 255u, bl = c & 255u;
+        if (b < 128u) {
+            r = r * b >> 7;
+            g = g * b >> 7;
+            bl = bl * b >> 7;
+        }
+        d[i] = r | (g << 8) | (bl << 16) | 0x80000000u; // CT32 do GS: R no byte baixo
+    }
+    GSTEXTURE t32 = tex;
+    t32.PSM = GS_PSM_CT32;
+    t32.Width = (u32)w;
+    t32.Height = (u32)h;
+    t32.TBW = (u32)((w + 63) / 64);
+    FlushCache(0);
+    gsKit_texture_upload(gs, &t32);
+    float mu = 0.5f * (float)w / (float)TELA_W;
+    float mv = 0.5f * (float)h / (float)TELA_H;
+    gsKit_prim_sprite_texture(gs, &t32, 0.0f, 0.0f, mu, mv, (float)TELA_W, (float)TELA_H,
+                              (float)w + mu, (float)h + mv, 0,
+                              GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
+    gsKit_queue_exec(gs);
+    dmaKit_wait_fast();
+    gsr_estado_perdido();
+}
+
 // Desenho no GS: copia a área mostrada da VRAM do PS1 (na memória do GS) para
 // a tela, sem passar pela RAM.
 void Ps2Tela_MostrarGs(int x, int y, int w, int h) {

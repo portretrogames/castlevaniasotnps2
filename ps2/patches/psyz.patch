@@ -66,7 +66,7 @@ index d1af7e2..b993747 100644
      if (mode & CdlModeStream) {
          if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..9995b52 100644
+index f218b34..c633552 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -78,7 +78,7 @@ index f218b34..9995b52 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,27 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,29 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -102,11 +102,13 @@ index f218b34..9995b52 100644
 +    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
 +    list(APPEND PSYZ_INC ${PSYZ_PS2_DIR}/../kit/include)
 +    # eedebug: tratador de exceção do sotn_log.elf (ps2_excecao.c)
-+    list(APPEND PSYZ_LIBS gskit dmakit pad mc fileXio patches audsrv eedebug)
++    # -ldebug: a fonte 8x8 msx das telas do kit (abertura); "debug" sozinho é
++    # palavra do target_link_libraries
++    list(APPEND PSYZ_LIBS gskit dmakit pad mc fileXio patches audsrv eedebug -ldebug)
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +347,7 @@ else()
+@@ -326,7 +349,7 @@ else()
      endif()
  endif()
  
@@ -115,7 +117,7 @@ index f218b34..9995b52 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +362,97 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +364,101 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -169,6 +171,10 @@ index f218b34..9995b52 100644
 +        ${PS2_KIT}/src/iop.c
 +        ${PS2_KIT}/src/cartao.c
 +        ${PS2_KIT}/src/diagnostico.c
++        # telas comuns do kit 0.11 (abertura da Retrogames; fonte msx: -ldebug)
++        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_telas.c
++        ${PS2_KIT}/src/abertura.c
++        ${PS2_KIT}/src/logo3d.c
 +        ${PS2_IRX_C})
 +    # como opção (não include_directories): o CMake descarta diretórios que
 +    # considera "implícitos" do compilador, e o ps2sdk entra nessa lista

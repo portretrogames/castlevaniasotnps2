@@ -187,6 +187,25 @@ static void SemBarraFinal(char* p) {
 // used: o pacote lê a linha do ELF mesmo que um dia o printf saia
 static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
 
+int g_Ps2SemAbertura; // ps2_interno.h
+
+// "SOTN-PS2 V115 (abc1234)+" -> "V115+" (abertura do kit)
+const char* Ps2_VersaoCurta(void) {
+    static char v[24];
+    if (!v[0]) {
+        const char* s = g_Ps2Versao + sizeof("SOTN-PS2 ") - 1;
+        size_t k = strcspn(s, " +");
+        if (s[0] != 'V' || k + 2 > sizeof(v)) {
+            snprintf(v, sizeof(v), "sem versão");
+        } else {
+            memcpy(v, s, k);
+            v[k] = s[strlen(s) - 1] == '+' ? '+' : 0;
+            v[k + 1] = 0;
+        }
+    }
+    return v;
+}
+
 #ifdef PS2_SUJAR_RAM
 // Diagnóstico (ps2_compilar.sh SUJAR_RAM=1): o PCSX2 começa com a RAM zerada,
 // o console não (restos do wLaunchELF/OPL). Enche a RAM livre (acima do heap
@@ -416,7 +435,11 @@ int main(int argc, char* argv[]) {
         estagio = est_fase;
     }
 #endif
+#ifdef PS2_AUTO_START
+    g_Ps2SemAbertura = 1; // teste automático: direto ao jogo
+#endif
     if (estagio) {
+        g_Ps2SemAbertura = 1;
         args[n++] = strchr(estagio, '-') ? "--spawn-point" : "--stage";
         args[n++] = (char*)estagio;
     }

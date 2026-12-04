@@ -26,6 +26,16 @@ void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h,
 void Ps2Tela_MostrarGs(int x, int y, int w, int h);
 
 int Ps2Tela_TemVBlank(void); // 1 = interrupção de VBlank instalada
+// quadro 0x00RRGGBB das telas do kit, brilho 0..128, na tela inteira
+void Ps2Tela_MostrarRgb(const uint32_t* q, int w, int h, int brilho);
+
+// ps2_telas.c: telas comuns do kit 0.11 (abertura da Retrogames antes do jogo).
+// Chamado uma vez pelo InitPlatform (ps2_gpu.c), com a tela pronta.
+void Ps2Telas_Abertura(void);
+// ps2_main.c: 1 = pular a abertura (build de teste com AUTO_START/ESTAGIO)
+extern int g_Ps2SemAbertura;
+// ps2_main.c: "V115" (ou "V115+", "sem versão"), para as telas
+const char* Ps2_VersaoCurta(void);
 
 // ps2_som.c: som (SPU do PsyZ -> audsrv), thread acordada a cada VBlank
 int Ps2Som_Iniciar(void); // 1 = som ligado

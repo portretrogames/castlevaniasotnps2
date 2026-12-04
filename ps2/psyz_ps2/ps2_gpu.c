@@ -91,6 +91,11 @@ bool InitPlatform(void) {
     vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();
     INFOF("ps2: desenho %s, tela %s", usa_gs ? "no GS (gs_render)" : "por software",
           tela_ok ? "no GS" : "FALHOU (sem imagem)");
+    if (tela_ok) {
+        Ps2Telas_Abertura(); // kit 0.11: vinheta da Retrogames antes do jogo
+        vblank_anterior = Ps2Tela_VBlanks();
+        vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();
+    }
     return true;
 }
 

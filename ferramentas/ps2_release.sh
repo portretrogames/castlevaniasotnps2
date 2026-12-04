@@ -140,4 +140,8 @@ if [ "$PUBLICAR" = 1 ]; then
     [ -f "$NOTAS" ] || { echo "ERRO: escreva as notas em $NOTAS"; exit 1; }
     gh release create "$V" --repo "$REPO" --verify-tag --prerelease \
         --title "Castlevania SOTN PS2 $V beta" --notes-file "$NOTAS" "$OUT"/*
+    # o run do site do push da main pode terminar depois do run da release e publicar sem o
+    # criador (04/12): mais um run do site no fim, com a release já criada
+    sleep 90
+    gh workflow run pages.yml --repo "$REPO" --ref main && echo "site: publicando de novo com o criador da $V"
 fi

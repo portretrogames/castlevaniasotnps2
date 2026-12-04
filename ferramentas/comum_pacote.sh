@@ -42,10 +42,12 @@ compilar_limpo() {
 }
 
 # 0 se o ELF foi compilado com alguma opção de teste ou diagnóstico. As marcas
-# antigas (pasta do cartão de teste, título do menu de trapaças) pegam um ELF de
-# teste de antes da V120, que ainda não grava a MARCA_TESTE (revisão).
+# antigas (pasta do cartão de teste, título do menu de trapaças, o estagio.txt
+# que só o AUTO_START lê) pegam um ELF de teste de antes da V120, que ainda não
+# grava a MARCA_TESTE (revisão).
 elf_de_teste() {
-    LC_ALL=C grep -q -a -F -e "$MARCA_TESTE" -e "SOTNTST" -e "== TRAPACAS ==" "$1"
+    LC_ALL=C grep -q -a -F -e "$MARCA_TESTE" -e "SOTNTST" -e "== TRAPACAS ==" \
+        -e "estagio.txt" "$1"
 }
 
 # "V119 (237cd9f)" (ou "V119 (237cd9f)+") da linha de versão gravada no ELF

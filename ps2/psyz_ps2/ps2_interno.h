@@ -35,6 +35,9 @@ void Ps2Telas_Abertura(void);
 // Tela de erro do kit ("não achei o jogo": onde pôr 'arquivo'), até X/START ou
 // ~60 s; quem chama volta ao carregador. Inicia a tela se ainda não estiver.
 void Ps2Telas_Erro(const char* arquivo, const char* detalhe);
+// O mesmo para a ISO do criador sem o disco dentro: "faça a ISO de novo" (não
+// há pasta para copiar nada)
+void Ps2Telas_ErroIso(void);
 // ps2_gpu.c: a tela do PS2 pronta (o InitPlatform do PsyZ; sem efeito na 2ª vez)
 void Ps2Gpu_IniciarTela(void);
 // ps2_main.c: 1 = pular a abertura (build de teste com AUTO_START/ESTAGIO)

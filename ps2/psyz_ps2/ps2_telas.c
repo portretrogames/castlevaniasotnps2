@@ -118,9 +118,19 @@ void Ps2Telas_Abertura(void) {
     Ps2_LogAgora();
 }
 
-void Ps2Telas_Erro(const char* arquivo, const char* detalhe) {
+// A tela de erro do kit até X/START; sem controle, volta sozinha ao carregador
+// depois de 60 s pelo relógio (como no Tekken; contar quadros esticaria com o
+// contador de VBlank parado)
+typedef struct {
+    const char* arquivo; // erro de arquivo (kit_ajustes_erro_disco)...
+    const char* detalhe;
+    const char* titulo;  // ...ou título e linhas (kit_ajustes_erro)
+    const char* const* linhas;
+    int n;
+} Erro;
+
+static void TelaDeErro(const Erro* e) {
     enum { W = KIT_ABERTURA_W, H = KIT_ABERTURA_H };
-    printf("ps2: tela de erro: falta %s (%s)\n", arquivo, detalhe ? detalhe : "-");
     Ps2_LogAgora();
     Ps2Gpu_IniciarTela();
     uint32_t* q = memalign(64, sizeof(uint32_t) * W * H);
@@ -128,20 +138,44 @@ void Ps2Telas_Erro(const char* arquivo, const char* detalhe) {
         return;
     }
     JogoDoKit();
-    // só vale o botão apertado depois que a tela apareceu; sem controle, volta
-    // sozinha ao carregador depois de ~60 s (como no Tekken)
+    // só vale o botão apertado depois que a tela apareceu
     unsigned antes = 0xFFFFu;
-    for (int f = 0; f < 60 * 60; f++) {
+    uint32_t t0 = Psyz_OsNowUs();
+    for (int f = 0; Psyz_OsNowUs() - t0 < 60000000u; f++) {
         unsigned b = Segurando();
         if ((b & ~antes) & (KIT_BOTAO_START | KIT_BOTAO_X)) {
             break;
         }
         antes = b;
         Silencio();
-        kit_ajustes_erro_disco(q, msx, 0, arquivo, detalhe, f);
+        if (e->arquivo) {
+            kit_ajustes_erro_disco(q, msx, 0, e->arquivo, e->detalhe, f);
+        } else {
+            kit_ajustes_erro(q, msx, e->titulo, e->linhas, e->n, f);
+        }
         Mostra(NULL, q, 128);
     }
     memset(q, 0, sizeof(uint32_t) * W * H);
     Mostra(NULL, q, 128); // sai com a tela em preto
     free(q);
+}
+
+void Ps2Telas_Erro(const char* arquivo, const char* detalhe) {
+    printf("ps2: tela de erro: falta %s (%s)\n", arquivo, detalhe ? detalhe : "-");
+    Erro e = {arquivo, detalhe, NULL, NULL, 0};
+    TelaDeErro(&e);
+}
+
+void Ps2Telas_ErroIso(void) {
+    static const char* const linhas[] = {
+        "Esta ISO nao tem o disco do jogo",
+        "(DISK1.CUE, DISK1.BIN, DISK1_2.BIN).",
+        "",
+        "Faca a ISO de novo pelo Criador do port",
+        "com o seu disco do Castlevania (USA).",
+        "X ou START: volta",
+    };
+    printf("ps2: tela de erro: ISO sem o disco\n");
+    Erro e = {NULL, NULL, "ISO SEM O JOGO", linhas, (int)(sizeof(linhas) / sizeof(linhas[0]))};
+    TelaDeErro(&e);
 }

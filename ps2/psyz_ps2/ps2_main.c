@@ -425,7 +425,11 @@ int main(int argc, char* argv[]) {
 #else
         // jogo de entrega: sem o disco, a tela do kit diz o que pôr e onde, em
         // vez de seguir para uma tela preta (desembaraçar 4.1)
-        Ps2Telas_Erro("disk1.bin", "disk1.cue + disk1.bin + disk1_2.bin (o seu disco)");
+        if (no_cd) {
+            Ps2Telas_ErroIso(); // a ISO veio sem o disco: refazer pelo Criador
+        } else {
+            Ps2Telas_Erro("disk1.bin", "disk1.cue + disk1.bin + disk1_2.bin (o seu disco)");
+        }
         return 1;
 #endif
     }

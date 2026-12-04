@@ -160,6 +160,12 @@ rm -f "$T/data"                       # antigo (etapas 2-3)
 ln -sfn "$DECOMP/disks" "$T/disks"    # jeito antigo (e a pasta extraída, reserva)
 ln -sfn "$DECOMP/disks/sotn.us.bin" "$T/disk1.bin"
 ln -sfn "$DECOMP/disks/sotn.us (Track 2).bin" "$T/disk1_2.bin"
+# o disco do decomp é link para ../../../../ROM: se a pasta mudar, o link
+# quebra e o jogo cai calado na pasta extraída (de 27/11 a 04/12 a bancada e o
+# PCSX2 rodaram assim, sem a imagem e sem a música do disco)
+for f in "$T/disk1.bin" "$T/disk1_2.bin"; do
+    [ -e "$f" ] || { echo "ERRO: $f não leva a um arquivo (link de $DECOMP/disks quebrado?)" >&2; exit 1; }
+done
 bash "$AQUI/ferramentas/cue_disk1.sh" "$DECOMP/disks/sotn.us.cue" > "$T/disk1.cue.novo" &&
     mv -f "$T/disk1.cue.novo" "$T/disk1.cue"
 mips64r5900el-ps2-elf-size "$T/$NOME"

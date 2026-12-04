@@ -23,7 +23,7 @@ EXTENSOES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 def ordem(nome):
     """Ordem natural: "2 x" antes de "10 x"."""
-    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", nome)]
+    return [int(p) if p.isdecimal() else p.lower() for p in re.split(r"(\d+)", nome)]
 
 
 def legenda(arquivo):

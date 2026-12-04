@@ -315,7 +315,8 @@
       if (!r.ok) return;
       const rel = (await r.json())[0];
       if (!rel) return;
-      const zip = (rel.assets || []).find(a => /\.zip$/i.test(a.name));
+      const zips = (rel.assets || []).filter(a => /\.zip$/i.test(a.name));
+      const zip = zips.find(a => !/depura/i.test(a.name)) || zips[0];   // o de jogar, não o de depuração
       if (zip) document.getElementById("dl").href = zip.browser_download_url;
       const d = new Date(rel.published_at).toLocaleDateString("pt-BR");
       const el = document.getElementById("rel");

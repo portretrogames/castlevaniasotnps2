@@ -35,8 +35,9 @@ V="${VCOMPLETA%% *}"
 [[ "$V" =~ ^V[0-9]+$ ]] || { echo "ERRO: versão estranha: '$VCOMPLETA'"; exit 1; }
 [ "$(versao_de "$AQUI/ps2/teste/sotn_log.elf")" = "$VCOMPLETA" ] || { echo "ERRO: versões diferentes"; exit 1; }
 
-OUT="$RAIZ/RELEASE/$V"
-rm -rf "$OUT"
+# monta em $TMPD/saida e só no fim troca a pasta da versão (falha no meio não apaga a anterior)
+FINAL="$RAIZ/RELEASE/$V"
+OUT="$TMPD/saida"
 J="$TMPD/jogar" D="$TMPD/depuracao"
 mkdir -p "$OUT" "$J/APPS/SOTN" "$J/Licencas" "$D/APPS/SOTN"
 
@@ -117,6 +118,10 @@ for z in "$OUT"/*.zip; do
         echo "ERRO: $z tem arquivo do jogo"; exit 1
     fi
 done
+mkdir -p "$RAIZ/RELEASE"
+rm -rf "$FINAL"
+mv "$OUT" "$FINAL"
+OUT="$FINAL"
 ls -la "$OUT"
 echo "release: $V ($VCOMPLETA) em $OUT"
 
@@ -125,8 +130,14 @@ if [ "$PUBLICAR" = 1 ]; then
     git -C "$AQUI" fetch -q origin main
     [ "$(git -C "$AQUI" rev-parse HEAD)" = "$(git -C "$AQUI" rev-parse origin/main)" ] ||
         { echo "ERRO: envie a main antes (git push origin main)"; exit 1; }
+    # a tag não pode existir: o gh reusaria a tag velha e ignoraria o --target
+    if git -C "$AQUI" ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null 2>&1; then
+        echo "ERRO: a tag $V já existe no GitHub (faça um commit novo para a versão subir)"; exit 1
+    fi
+    git -C "$AQUI" tag -f "$V" HEAD
+    git -C "$AQUI" push -q origin "refs/tags/$V"
     NOTAS="$RAIZ/RELEASE/notas_${V}.md"
     [ -f "$NOTAS" ] || { echo "ERRO: escreva as notas em $NOTAS"; exit 1; }
-    gh release create "$V" --repo "$REPO" --target main --prerelease \
+    gh release create "$V" --repo "$REPO" --verify-tag --prerelease \
         --title "Castlevania SOTN PS2 $V beta" --notes-file "$NOTAS" "$OUT"/*
 fi

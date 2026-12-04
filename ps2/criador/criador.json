@@ -1,0 +1,12 @@
+{
+  "titulo": "Castlevania: Symphony of the Night",
+  "title_cfg": "Castlevania SOTN (port nativo)",
+  "nome_arquivo": "CastlevaniaSOTN",
+  "pasta": "SOTN",
+  "elf": "sotn.elf",
+  "iso_id": "SOTN_000.01",
+  "iso_nome": "Castlevania SOTN (port nativo)",
+  "iso_volume": "SOTN_PS2",
+  "leia_me": "LEIA-ME.txt",
+  "aviso_legal": "Castlevania: Symphony of the Night © Konami. Este arquivo não contém o jogo: ele usa a sua cópia. Projeto de fãs, gratuito, sem ligação com a Konami. Feito sobre o sotn-decomp (AGPL-3.0)."
+}

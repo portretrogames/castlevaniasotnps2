@@ -136,6 +136,39 @@ static void LerEstagio(const char* pasta) {
 }
 #endif
 
+// ISO do criador comum (kit 0.13): o OPL roda o ELF como cdrom0:\SOTN_000.01;1
+// e os arquivos do jogo estão na raiz do disco com o nome ISO9660 (maiúsculas,
+// ";1"). Ver ps2_interno.h.
+int Ps2_CaminhoCd(char* c, size_t tam) {
+    if (strncmp(c, "cdrom", 5) != 0) {
+        return 1;
+    }
+    char* nome = strrchr(c, '\\');
+    char* b = strrchr(c, '/');
+    if (!nome || (b && b > nome)) {
+        nome = b;
+    }
+    if (!nome) {
+        nome = strchr(c, ':');
+    }
+    if (!nome) {
+        return 1;
+    }
+    for (char* p = nome + 1; *p; p++) {
+        if (*p >= 'a' && *p <= 'z') {
+            *p -= 'a' - 'A';
+        }
+    }
+    if (!strchr(nome, ';')) {
+        size_t n = strlen(c);
+        if (n + 3 > tam) {
+            return 0;
+        }
+        memcpy(c + n, ";1", 3);
+    }
+    return 1;
+}
+
 // pasta do ELF sem a barra final: "mass:/APPS/SOTN/" -> "mass:/APPS/SOTN",
 // "host:" fica "host:" (chdir quer o dispositivo com os dois pontos)
 static void SemBarraFinal(char* p) {
@@ -175,6 +208,9 @@ int main(int argc, char* argv[]) {
     SujarRam();
 #endif
     const char* elf = argc > 0 && argv[0] ? argv[0] : "host:sotn.elf";
+    // de dentro da ISO do criador (OPL, aba de jogos): o disco está no cdrom0:,
+    // não há pendrive para esperar nem pasta para gravar
+    const int no_cd = strncmp(elf, "cdrom", 5) == 0;
     SifInitRpc(0);
     printf("ps2: Castlevania SOTN port (Retrogames) %s, compilado em %s %s\n",
            g_Ps2Versao, __DATE__, __TIME__);
@@ -190,7 +226,9 @@ int main(int argc, char* argv[]) {
 #endif
     int arm = kit_arm_preparar(elf, forcar);
     int achou = 0;
-    if (arm == KIT_ARM_OK) {
+    if (arm == KIT_ARM_OK && no_cd) {
+        achou = 1; // pasta = "cdrom0:\" (kit_arm_pasta_do_elf)
+    } else if (arm == KIT_ARM_OK) {
         // O pendrive leva alguns segundos para montar. Se o carregador não
         // passou a pasta no argv[0] (ou passou host: com FORCAR_IOP), tenta
         // também a pasta padrão do OPL no USB.
@@ -239,7 +277,7 @@ int main(int argc, char* argv[]) {
 #endif
     }
 #ifdef PS2_LOG
-    if (arm == KIT_ARM_OK) {
+    if (arm == KIT_ARM_OK && !no_cd) { // o disco não se grava
         // versão no nome (sotn_log_V21.txt): um log por versão, sem confundir
         // (só o "V21", mais o "+" de código sem commit)
         static const char prefixo[] = "SOTN-PS2 ";
@@ -304,8 +342,9 @@ int main(int argc, char* argv[]) {
     Ps2_LogAgora();
 
     // pasta atual = pasta do ELF (o jogo abre "disks/..." relativo)
+    // (no cdrom0: os caminhos vão completos, sem chdir)
     SemBarraFinal(pasta);
-    int mudou = chdir(pasta) == 0;
+    int mudou = !no_cd && chdir(pasta) == 0;
     printf("ps2: chdir('%s') %s\n", pasta, mudou ? "ok" : "FALHOU");
     Ps2_LogAgora();
     // Caminho do ELF para reler os overlays: com dispositivo ("host:", "mass:")
@@ -323,10 +362,13 @@ int main(int argc, char* argv[]) {
     // O próprio ELF tem os overlays? O comprimido (ps2-packer) não: os
     // segmentos dele são o stub e os dados comprimidos. O pacote leva ao lado
     // o ELF sem compressão (sotn_dados.elf), só para reler os .data.
+    // Na ISO do criador vai o ELF sem compressão (confere sozinho); o
+    // SOTN_DADOS.ELF no disco fica para quando o criador levar os dois.
+    const char* dados = no_cd ? "cdrom0:\\SOTN_DADOS.ELF;1" : PS2_ELF_DADOS;
     if (!Ps2_ElfConfere(guardar)) {
-        if (mudou && Ps2_ElfConfere(PS2_ELF_DADOS)) {
-            guardar = PS2_ELF_DADOS;
-            printf("ps2: overlays relidos de %s\n", PS2_ELF_DADOS);
+        if ((mudou || no_cd) && Ps2_ElfConfere(dados)) {
+            guardar = dados;
+            printf("ps2: overlays relidos de %s\n", dados);
         } else {
             printf("ps2: AVISO: nem o ELF nem um %s deste build têm os overlays: "
                    "reabrir uma fase não reinicia o .data dela\n", PS2_ELF_DADOS);
@@ -344,7 +386,11 @@ int main(int argc, char* argv[]) {
     printf("ps2: procurando o .cue\n");
     Ps2_LogAgora();
     g_Ps2Passo = "AcharCue";
-    AcharCue(mudou ? pasta : ".", cue, sizeof(cue));
+    if (no_cd) {
+        snprintf(cue, sizeof(cue), "%sDISK1.CUE;1", pasta); // cdrom0:\DISK1.CUE;1
+    } else {
+        AcharCue(mudou ? pasta : ".", cue, sizeof(cue));
+    }
     printf("ps2: disco: %s\n", cue);
     Ps2_LogAgora();
     g_Ps2Passo = "Ps2Iso_Montar";

@@ -1,0 +1,20 @@
+Castlevania: Symphony of the Night — port nativo para PS2 (Retrogames)
+=====================================================================
+
+O jogo roda nativo no PS2 (não é emulador). Precisa da SUA cópia do disco
+americano (SLUS-00067) em .bin/.cue: o Criador confere e monta tudo.
+
+Pasta no pendrive (OPL, aba Aplicativos, ou wLaunchELF):
+
+  APPS/SOTN/
+    sotn.elf      o jogo
+    title.cfg     nome no OPL
+    LEIA-ME.txt   este arquivo
+    disk1.cue     o seu disco, no padrão do port
+    disk1.bin       faixa 1 (dados)
+    disk1_2.bin     faixa 2 (áudio)
+
+ISO para o OPL (aba de jogos de CD): CD/SOTN_000.01.Castlevania SOTN (port nativo).iso
+O jogo salva no memory card (mc0), como no PS1.
+
+Controles: os do PS1. Erros e sugestões: veja o site do port.

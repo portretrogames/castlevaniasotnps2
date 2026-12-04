@@ -288,10 +288,17 @@ int Ps2Iso_Montar(const char* cue) {
     }
     char caminho[PS2_CAMINHO_MAX * 2];
     const char* barra = strrchr(cue, '/');
+    if (!barra) {
+        barra = strrchr(cue, '\\'); // cdrom0:\DISK1.CUE;1 (ISO do criador)
+    }
     if (barra) {
-        snprintf(caminho, sizeof(caminho), "%.*s/%s", (int)(barra - cue), cue, nome);
+        snprintf(caminho, sizeof(caminho), "%.*s%s", (int)(barra - cue) + 1, cue, nome);
     } else {
         snprintf(caminho, sizeof(caminho), "%s", nome);
+    }
+    if (!Ps2_CaminhoCd(caminho, sizeof(caminho))) {
+        printf("ps2: iso: caminho longo demais: %s\n", caminho);
+        return 0;
     }
     printf("ps2: iso: abrindo %s\n", caminho);
     Ps2_LogAgora();

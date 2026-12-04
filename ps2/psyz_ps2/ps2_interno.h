@@ -148,6 +148,12 @@ int Ps2Iso_Montado(void);
 FILE* Ps2Iso_Abrir(const char* caminho);
 unsigned Ps2Iso_Leituras(void); // idas ao pendrive (só cresce)
 
+// ps2_main.c: rodando de dentro da ISO do criador comum (o ELF é
+// cdrom0:\SOTN_000.01;1), os arquivos do jogo estão na raiz do disco com o
+// nome ISO9660: "cdrom0:\disk1.bin" -> "cdrom0:\DISK1.BIN;1". Outros caminhos
+// (mass:, host:, relativos) ficam como estão. 0 = não coube em 'tam'.
+int Ps2_CaminhoCd(char* caminho, size_t tam);
+
 // ps2_modulos.c: caminho do ELF, para reler o .data dos overlays ao reabrir.
 // Preenchido pelo ps2_main.c depois do chdir (ajusta caminho relativo).
 extern char g_Ps2CaminhoElf[PS2_CAMINHO_MAX];

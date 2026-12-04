@@ -81,8 +81,12 @@ function discoSintetico(cnf) {
       'b=io.BytesIO();c.get_file_from_iso_fp(b,iso_path="/SYSTEM.CNF;1");print(b.getvalue().decode())\n' +
       'b=io.BytesIO();c.get_file_from_iso_fp(b,iso_path="/DISK1.CUE;1");print(len(b.getvalue()))';
     let saida = null;
-    try { saida = execFileSync('python3', ['-c', py, iso]).toString(); }
-    catch (e) { console.log('(pycdlib ausente: conferência da ISO pulada)'); }
+    try { saida = execFileSync('python3', ['-c', py, iso], { stdio: ['ignore', 'pipe', 'pipe'] }).toString(); }
+    catch (e) {
+      const err = String(e.stderr || e.message);
+      if (/No module named .?pycdlib/.test(err)) console.log('(pycdlib ausente: conferência da ISO pulada)');
+      else ok(false, 'ISO não abriu no pycdlib: ' + err.trim().split('\n').pop());
+    }
     if (saida) {
       for (const n of ['SYSTEM.CNF;1', 'SOTN_000.01;1', 'DISK1.BIN;1', 'DISK1_2.BIN;1', 'DISK1.CUE;1'])
         ok(saida.includes(n), 'na ISO: ' + n);

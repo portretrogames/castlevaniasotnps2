@@ -49,6 +49,11 @@ if LC_ALL=C grep -q -a -e "SOTNTST" -e "== TRAPACAS ==" -e "estagio.txt" "$ELF_T
     echo "ERRO: ps2/teste/sotn.elf é de um build de teste: rode sem --sem-compilar"
     exit 1
 fi
+# ELF de antes da V114 não acha o disco dentro da ISO (cdrom0:\DISK1.CUE;1)
+if ! LC_ALL=C grep -q -a "DISK1.CUE;1" "$ELF_TESTE"; then
+    echo "ERRO: ps2/teste/sotn.elf é antigo (não roda de dentro da ISO): rode sem --sem-compilar"
+    exit 1
+fi
 "${PS2DEV:-$HOME/ps2dev/ps2dev}/ee/bin/mips64r5900el-ps2-elf-strip" -o "$TMPD/sotn.elf" "$ELF_TESTE"
 VERSAO=$({ LC_ALL=C grep -a -o -E 'SOTN-PS2 V[0-9]+ \([0-9a-f]+\)\+?' "$TMPD/sotn.elf" || true; } |
          sed 's/^SOTN-PS2 //' | head -1)

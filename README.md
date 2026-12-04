@@ -3,7 +3,7 @@
 Port nativo de **Castlevania: Symphony of the Night** (PS1, versão americana SLUS-00067) para
 o PlayStation 2, sem emulador: o jogo em C da decompilação
 [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) (AGPL-3.0), com as bibliotecas do PS1
-reescritas pela [PsyZ](https://github.com/Xeeynamo/psyz) (MIT), é compilado para o EE do PS2 e
+reescritas pela [PsyZ](https://github.com/Xeeynamo/psyz) (MPL-2.0), é compilado para o EE do PS2 e
 desenhado pelo GS.
 
 Projeto gratuito, feito por fãs, pela Retrogames Patos de Minas. **O jogo não vem junto:** é
@@ -75,7 +75,7 @@ Em 1 ou 2 minutos o site se atualiza sozinho.
 
 - Port: Retrogames Patos de Minas (Guilherme Soti), com o Claude.
 - [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) — Xeeynamo e a comunidade (AGPL-3.0).
-- [PsyZ](https://github.com/Xeeynamo/psyz) — MIT. PS2SDK, gsKit, audsrv, ps2-packer e ps2dev.
+- [PsyZ](https://github.com/Xeeynamo/psyz) — MPL-2.0 (bibliotecas) e MIT. PS2SDK, gsKit, audsrv, ps2-packer e ps2dev.
 
 O port é distribuído sob a **AGPL-3.0** (`LICENSE`); terceiros em `THIRD-PARTY-NOTICES.txt`.
 Castlevania: Symphony of the Night © 1997 Konami: o disco e os conteúdos do jogo não fazem parte

@@ -17,11 +17,13 @@ As funções que o sotn-decomp ainda deixa em assembly são traduzidas para C no
 build, a partir do disco de quem compila (ps2/ferramentas/recomp/); esse código
 gerado não fica no repositório.
 
-2. PsyZ (bibliotecas do PS1 em C) — MIT
----------------------------------------
+2. PsyZ (bibliotecas do PS1 em C) — MPL-2.0 / MIT
+-------------------------------------------------
 https://github.com/Xeeynamo/psyz (commit 35c673ecf1c4ba799a812d701918c2c52935475b),
-com as mudanças do port em ps2/patches/psyz.patch. Licença em
-ps2/licencas/PsyZ-MIT.txt.
+com as mudanças do port em ps2/patches/psyz.patch (o código-fonte dos arquivos
+MPL mudados está aqui e no repositório da PsyZ). A licença é por pasta: as
+bibliotecas (psyz/src/platform, psyz/src/psyz) são MPL-2.0; ver
+ps2/licencas/PsyZ-LICENSE.txt e ps2/licencas/MPL-2.0.txt.
 
 3. Camada do PS2
 ----------------

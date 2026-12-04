@@ -1,0 +1,18 @@
+PsyZ (https://github.com/Xeeynamo/psyz) — licenças por pasta, conforme o LICENSE do repositório:
+
+MIT License
+    nugget/
+    psyq2elf/
+    samples/
+    ztest/
+
+MPL 2.0
+    psyz/src/platform/
+    psyz/src/psyz/
+
+Unlicensed
+    psyz/include
+    psyz/src/psyq
+
+O port usa psyz/src/platform e psyz/src/psyz (MPL-2.0, texto em MPL-2.0.txt; as
+mudanças estão em ps2/patches/psyz.patch) e psyz/include e psyz/src/psyq (sem licença declarada).

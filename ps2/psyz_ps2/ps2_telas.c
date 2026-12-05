@@ -500,7 +500,8 @@ int Ps2Telas_Ajustes(int* larga) {
         contagem = 0;
         aviso = NULL;
         // o vídeo que esta TV já mostrou entra direto; um novo pergunta
-        if (conhecido && e.video == salvo.video) {
+        // (depois de um modo recusado nesta vez, todo modo pergunta: a TV pode ser outra)
+        if (conhecido && e.video == salvo.video && !recusou[0] && !recusou[1]) {
             e.confirmado = 1;
             break;
         }
@@ -522,6 +523,7 @@ int Ps2Telas_Ajustes(int* larga) {
             // gravado; no próximo boot a tela AJUSTES pergunta de novo)
             printf("ps2: ajustes: a TV nao mostrou 240p nem 480p: jogo no 480i\n");
             atual = e;
+            atual.confirmado = 0; // o L2+R2+X do jogo não grava um modo que falhou
             Ps2_LogAgora();
             return PS2_TELA_MENU;
         }

@@ -40,6 +40,7 @@ static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
 static volatile unsigned int vblanks;
 static int vblank_ok; // a interrupção de VBlank foi instalada
 static int modo_atual = PS2_TELA_MENU;
+static int modo_ok;        // a última Ps2Tela_AbrirModo terminou bem
 static int desenho_pronto; // a VRAM do PS1 já está no GS: o modo não muda mais
 
 static int AoVBlank(int causa) {
@@ -95,7 +96,7 @@ static void AjustarPcrtc(void) {
     *(volatile uint64_t*)0x120000A0 = d; // DISPLAY2
 }
 
-int Ps2Tela_Modo(void) { return modo_atual; }
+int Ps2Tela_Modo(void) { return modo_ok ? modo_atual : -1; } // -1: nenhum modo aberto
 
 // Uma vez: DMA do GS e a interrupção de VBlank (valem para todos os modos)
 static int Base(void) {
@@ -141,6 +142,7 @@ int Ps2Tela_AbrirModo(int modo, int larga) {
     if (Base() < 0) {
         return -1;
     }
+    modo_ok = 0;
     if (gs) {
         gsKit_vram_clear(gs);
         gsKit_deinit_global(gs);
@@ -199,6 +201,7 @@ int Ps2Tela_AbrirModo(int modo, int larga) {
     tex24 = tex;
     tex24.PSM = GS_PSM_CT24;
     Limpar();
+    modo_ok = 1;
     static const char* const nomes[] = {"480i (telas)", "240p", "480p", "480i com o quadro do 240p"};
     printf("ps2: tela: modo %s, GS %dx%d, imagem %d+%d\n",
            modo_atual >= 0 && modo_atual <= PS2_TELA_480I_240 ? nomes[modo_atual] : "?", TELA_W,
@@ -227,7 +230,7 @@ int Ps2Tela_EhLarga(void) { return img_w < TELA_W; }
 // texturas de 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken
 // (video_gs.c). Depois disso o modo de vídeo fica.
 int Ps2Tela_IniciarDesenho(const unsigned short* sombra, int usar_gs) {
-    if (!gs) {
+    if (!gs || !modo_ok) {
         return -1;
     }
     desenho_pronto = 1;

@@ -386,12 +386,27 @@ static int Confirma(int video) {
     return 0;
 }
 
+// Linha cinza do rodapé: onde ficam os ajustes, no idioma da tela
+static const char* Situacao(int idioma) {
+    static char s[96];
+    if (aj_arquivo[0]) {
+        snprintf(s, sizeof(s), "%s: %s", idioma ? "Settings" : "Ajustes", aj_arquivo);
+    } else if (aj_mc) {
+        snprintf(s, sizeof(s), "%s", idioma ? "Settings: memory card (" AJ_PASTA_MC ")"
+                                            : "Ajustes: memory card (" AJ_PASTA_MC ")");
+    } else {
+        snprintf(s, sizeof(s), "%s",
+                 idioma ? "Nowhere to save the settings." : "Sem lugar para salvar os ajustes.");
+    }
+    return s;
+}
+
 // A tela AJUSTES até X/START em JOGAR (ou o fim da contagem). Muda 'e'.
-static void Tela(Escolha* e, int contagem, const char* aviso, const char* situacao) {
+static void Tela(Escolha* e, int contagem, const char* aviso) {
     uint32_t* q = Ps2Tela_QuadroRgb();
     int tot = 0, lig = Ps2Trapacas_Ligadas(&tot);
     Ajustes a = {contagem ? AJUSTE_JOGAR : AJUSTE_VIDEO, e->video, e->tela, e->idioma, -1, lig, tot,
-                 aviso, situacao};
+                 aviso, Situacao(e->idioma)};
     unsigned antes = Segurando();
     int saindo = -1;
     for (int f = 0;; f++) {
@@ -417,6 +432,8 @@ static void Tela(Escolha* e, int contagem, const char* aviso, const char* situac
                 }
                 if (a.linha == AJUSTE_IDIOMA) {
                     a.idioma = !a.idioma;
+                    atual.idioma = a.idioma; // a lista de trapaças abre no idioma novo
+                    a.situacao = Situacao(a.idioma);
                 }
                 a.aviso = NULL;
             }
@@ -451,12 +468,15 @@ int Ps2Telas_Ajustes(int* larga) {
         *larga = t;
         return entrelacado ? PS2_TELA_480I_240 : v ? PS2_TELA_480P : PS2_TELA_240P;
     }
+    if (sem_ajustes) {
+        return PS2_TELA_MENU; // tela de erro: sempre no 480i, que toda TV mostra
+    }
     Escolha salvo = {0, 0, 0, 0};
     int tem = aj_pronta && Ler(&salvo);
     atual = salvo;
     const int conhecido = tem && salvo.confirmado;
-    if (!aj_pronta || sem_ajustes || g_Ps2SemAbertura || (aj_host && !tem)) {
-        // tela de erro, teste automático (AUTO_START/ESTAGIO) ou a bancada sem
+    if (!aj_pronta || g_Ps2SemAbertura || (aj_host && !tem)) {
+        // antes do main, teste automático (AUTO_START/ESTAGIO) ou a bancada sem
         // AJUSTES.TXT: sem tela; o modo salvo e confirmado, ou o 480i de sempre
         printf("ps2: ajustes: sem a tela (%s)\n", conhecido ? "modo salvo" : "480i");
         if (conhecido) {
@@ -466,25 +486,16 @@ int Ps2Telas_Ajustes(int* larga) {
         return PS2_TELA_MENU;
     }
     JogoDoKit();
-    char situacao[96], aviso_txt[64];
-    if (aj_arquivo[0]) {
-        snprintf(situacao, sizeof(situacao), "%s: %s", atual.idioma ? "Settings" : "Ajustes", aj_arquivo);
-    } else if (aj_mc) {
-        snprintf(situacao, sizeof(situacao), "%s",
-                 atual.idioma ? "Settings: memory card (" AJ_PASTA_MC ")"
-                              : "Ajustes: memory card (" AJ_PASTA_MC ")");
-    } else {
-        snprintf(situacao, sizeof(situacao), "%s",
-                 atual.idioma ? "Nowhere to save the settings." : "Sem lugar para salvar os ajustes.");
-    }
+    char aviso_txt[64];
     const char* aviso = NULL;
+    int recusou[2] = {0, 0}; // 240p, 480p que a TV não mostrou nesta vez
     int contagem = conhecido;
     Escolha e = salvo;
     printf("ps2: ajustes: %s (video %s, tela %s)\n", tem ? "lidos" : "sem arquivo",
            salvo.video ? "480p" : "240p", salvo.tela ? "16:9" : "4:3");
     Ps2_LogAgora();
     for (;;) {
-        Tela(&e, contagem, aviso, situacao);
+        Tela(&e, contagem, aviso);
         atual.idioma = e.idioma;
         contagem = 0;
         aviso = NULL;
@@ -502,7 +513,18 @@ int Ps2Telas_Ajustes(int* larga) {
                  e.video ? "480p" : "240p");
         aviso = aviso_txt;
         printf("ps2: ajustes: %s nao confirmado\n", e.video ? "480p" : "240p");
-        Ps2Tela_AbrirModo(PS2_TELA_MENU, 0);
+        recusou[e.video] = 1;
+        if (Ps2Tela_AbrirModo(PS2_TELA_MENU, 0) != 0) {
+            return PS2_TELA_MENU; // sem tela: o InitPlatform tenta de novo e desiste
+        }
+        if (recusou[0] && recusou[1]) {
+            // nem 240p nem 480p apareceram: joga no 480i destas telas (nada é
+            // gravado; no próximo boot a tela AJUSTES pergunta de novo)
+            printf("ps2: ajustes: a TV nao mostrou 240p nem 480p: jogo no 480i\n");
+            atual = e;
+            Ps2_LogAgora();
+            return PS2_TELA_MENU;
+        }
     }
     atual = e;
     if (!tem || e.video != salvo.video || e.tela != salvo.tela || e.idioma != salvo.idioma ||
@@ -523,6 +545,10 @@ void Ps2Telas_TrocarTela(void) {
     atual.tela = !Ps2Tela_EhLarga();
     Ps2Tela_Larga(atual.tela);
     if (aj_arquivo[0] && atual.confirmado) {
-        Gravar(&atual); // na ISO o memory card fica para a tela AJUSTES (o jogo usa o cartão)
+        // na ISO o memory card fica para a tela AJUSTES (o jogo usa o cartão).
+        // Som parado enquanto grava no pendrive, como o TRAPACAS.LIG (revisão)
+        Ps2Som_Pausar(1);
+        Gravar(&atual);
+        Ps2Som_Pausar(0);
     }
 }

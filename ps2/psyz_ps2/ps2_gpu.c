@@ -90,8 +90,10 @@ bool InitPlatform(void) {
     tela_ok = Ps2Tela_AbrirModo(PS2_TELA_MENU, 0) == 0;
     if (tela_ok) {
         int larga = 0, modo = Ps2Telas_Ajustes(&larga);
-        if (modo != PS2_TELA_MENU || Ps2Tela_Modo() != PS2_TELA_MENU) {
+        if (modo != Ps2Tela_Modo()) {
             tela_ok = Ps2Tela_AbrirModo(modo, larga) == 0;
+        } else {
+            Ps2Tela_Larga(larga); // o modo já está aberto (o "apareceu?"): só a largura (revisão)
         }
     }
     tela_ok = tela_ok && Ps2Tela_IniciarDesenho(SoftwareRasterizer_GetVram(), pedir_gs) == 0;

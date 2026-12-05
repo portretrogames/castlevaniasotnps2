@@ -85,7 +85,16 @@ bool InitPlatform(void) {
 #else
     const int pedir_gs = 1;
 #endif
-    tela_ok = Ps2Tela_Iniciar(SoftwareRasterizer_GetVram(), pedir_gs) == 0;
+    // telas no 480i (toda TV mostra), a tela AJUSTES escolhe o modo do jogo e
+    // só então a VRAM do PS1 vai para o GS (a memória do GS muda com o modo)
+    tela_ok = Ps2Tela_AbrirModo(PS2_TELA_MENU, 0) == 0;
+    if (tela_ok) {
+        int larga = 0, modo = Ps2Telas_Ajustes(&larga);
+        if (modo != PS2_TELA_MENU || Ps2Tela_Modo() != PS2_TELA_MENU) {
+            tela_ok = Ps2Tela_AbrirModo(modo, larga) == 0;
+        }
+    }
+    tela_ok = tela_ok && Ps2Tela_IniciarDesenho(SoftwareRasterizer_GetVram(), pedir_gs) == 0;
     usa_gs = tela_ok && pedir_gs && g_gsr_ativo;
     vblank_anterior = Ps2Tela_VBlanks();
     vsync_anterior_us = log_anterior_us = Psyz_OsNowUs();

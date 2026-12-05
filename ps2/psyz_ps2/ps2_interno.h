@@ -14,10 +14,20 @@
 extern unsigned int g_Ps2QuadrosTotal;
 
 // ps2_tela.c (gsKit): tela do PS2 e VBlank de verdade
+// Modos: as telas (AJUSTES) no 480i de 448 linhas; o jogo em 240p ou 480p
+// (16:9 com faixas pretas só no 480p); o 480i com o quadro do 240p é só do
+// teste da bancada (kit/teste_video.h)
+enum { PS2_TELA_MENU = 0, PS2_TELA_240P = 1, PS2_TELA_480P = 2, PS2_TELA_480I_240 = 3 };
+// Abre o modo (a 1ª vez também o DMA e o VBlank). Só antes de IniciarDesenho.
+int Ps2Tela_AbrirModo(int modo, int larga); // 0 = ok
+int Ps2Tela_Modo(void);
 // sombra: VRAM do PS1 na RAM (fonte das texturas de 4/8 bits do gs_render)
-// usar_gs 0: só a tela (desenho por software); 1: também a VRAM no GS
-int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs); // 0 = ok
-unsigned int Ps2Tela_VBlanks(void); // VBlanks desde Ps2Tela_Iniciar
+// usar_gs 0: só a tela (desenho por software); 1: também a VRAM no GS.
+// Depois dele o modo não muda mais (a memória do GS fica repartida).
+int Ps2Tela_IniciarDesenho(const unsigned short* sombra, int usar_gs); // 0 = ok
+void Ps2Tela_Larga(int larga); // 16:9 com faixas pretas (no 480p; senão 4:3)
+int Ps2Tela_EhLarga(void);
+unsigned int Ps2Tela_VBlanks(void); // VBlanks desde a 1ª Ps2Tela_AbrirModo
 // mostra o retângulo (x, y, w, h) da VRAM do PS1 (1024x512, 16 bits) na tela
 // inteira; vram NULL = tela preta. cor24: a área é de 24 bits (vídeos)
 void Ps2Tela_Mostrar(const unsigned short* vram, int x, int y, int w, int h,
@@ -45,13 +55,27 @@ void Ps2Telas_ErroIso(void);
 // 1 = alguma mudou. Volta só com todos os botões soltos. 'trapacas' é o
 // Trapacas do kit/trapacas.h (struct sem nome: não dá para declarar aqui sem
 // puxar o kit para o alvo do jogo).
-int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar);
+// no_jogo: aberta com L2+R2+SELECT (1) ou pela tela AJUSTES (0)
+int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar, int no_jogo);
+// Tela AJUSTES (kit/ajustes.h): Pasta = de onde vem/para onde vai o AJUSTES.TXT
+// (pasta do ELF; na ISO, o memory card), chamada pelo main antes do jogo.
+// Ajustes: chamada pelo InitPlatform com a tela no modo das telas; devolve o
+// modo do jogo (PS2_TELA_*) e se é 16:9. Sem tela no ELF de teste da bancada
+// (KIT_TESTE_VIDEO), na tela de erro, no AUTO_START/ESTAGIO e no host: sem o
+// AJUSTES.TXT (o 480i de sempre).
+void Ps2Telas_Pasta(const char* pasta, int no_cd);
+int Ps2Telas_Ajustes(int* larga);
+int Ps2Telas_Idioma(void); // 0 = português, 1 = inglês (as telas do port)
+void Ps2Telas_TrocarTela(void); // L2+R2+X no jogo: 4:3 <-> 16:9 (só no 480p)
 
 // ps2_trapacas.c: trapaças GameShark (kit 0.14.0) pela tabela gerada no build.
 // Iniciar: depois do cartão (pasta do ELF, ou cdrom0:\ na ISO); Quadro: a cada
 // VSync, depois de mostrar (abre a lista com L2+R2+SELECT e aplica as ligadas).
 void Ps2Trapacas_Iniciar(const char* pasta, int no_cd);
 void Ps2Trapacas_Quadro(void);
+int Ps2Trapacas_Ligadas(int* total); // ligadas (e o total da lista)
+void Ps2Trapacas_AbrirLista(void);   // a lista pela tela AJUSTES
+
 
 // ps2_gpu.c: a tela do PS2 pronta (o InitPlatform do PsyZ; sem efeito na 2ª vez)
 void Ps2Gpu_IniciarTela(void);

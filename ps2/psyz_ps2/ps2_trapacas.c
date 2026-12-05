@@ -150,11 +150,27 @@ static void Guardar(void) {
     }
 }
 
-// ---- a cada quadro (Psyz_VideoVSync, depois de mostrar) -----------------------
-void Ps2Trapacas_Quadro(void) {
+// Para a tela AJUSTES (ps2_telas.c): quantas ligadas e quantas na lista
+int Ps2Trapacas_Ligadas(int* total) {
+    if (total) {
+        *total = trap.n;
+    }
+    return ligadas;
+}
+
+// A lista aberta pela linha Trapaças da tela AJUSTES (antes do jogo)
+void Ps2Trapacas_AbrirLista(void) {
     if (!trap.n) {
         return;
     }
+    if (Ps2Telas_ListaTrapacas(&trap, lugar, 0)) {
+        Guardar();
+    }
+    ligadas = trapacas_ligadas(&trap);
+}
+
+// ---- a cada quadro (Psyz_VideoVSync, depois de mostrar) -----------------------
+void Ps2Trapacas_Quadro(void) {
     kit_controle_estado e;
     unsigned b = 0;
     for (int p = 0; p < 2; p++) {
@@ -162,10 +178,15 @@ void Ps2Trapacas_Quadro(void) {
             b |= 0xFFFFu & ~(unsigned)e.botoes;
         }
     }
+    // L2+R2+X: 4:3 <-> 16:9 no 480p (o rodapé da tela AJUSTES do kit ensina)
+    const unsigned larga = KIT_BOTAO_L2 | KIT_BOTAO_R2 | KIT_BOTAO_X;
+    if ((b & larga) == larga && (antes & larga) != larga) {
+        Ps2Telas_TrocarTela();
+    }
     const unsigned combo = KIT_BOTAO_L2 | KIT_BOTAO_R2 | KIT_BOTAO_SELECT;
-    if ((b & combo) == combo && (antes & combo) != combo) {
+    if (trap.n && (b & combo) == combo && (antes & combo) != combo) {
         Ps2Som_Pausar(1);
-        if (Ps2Telas_ListaTrapacas(&trap, lugar)) {
+        if (Ps2Telas_ListaTrapacas(&trap, lugar, 1)) {
             Guardar();
         }
         Ps2Som_Pausar(0);
@@ -174,7 +195,7 @@ void Ps2Trapacas_Quadro(void) {
         b = 0xFFFFu; // o combo segue apertado: não reabre no quadro seguinte
     }
     antes = b;
-    if (ligadas) {
+    if (trap.n && ligadas) {
         trapacas_aplica_cb(&trap, Ler, Escrever, NULL);
 #ifdef PS2_LOG
         // sotn_log.elf: a cada ~30 s, o valor lido de volta no 1º endereço da

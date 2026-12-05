@@ -9,12 +9,14 @@
 // Mostrar: direto da VRAM no GS (gsr_exibir) ou, no desenho por software e
 // nos vídeos de 24 bits, como textura CT16 enviada da RAM.
 //
-// Modos de vídeo do teste na bancada (kit 0.17.0, kit/teste_video.h): só o ELF
-// compilado com KIT_TESTE_VIDEO (ps2_compilar.sh) troca o modo; o jogo de
-// verdade continua no 480i de 448 linhas. 480p: 640x480 (as 240 linhas do PS1
-// dobradas, sem sobra); 16:9: a imagem 4:3 no meio, 480 de largura, com faixas
-// pretas (a TV larga estica de volta); 240p e o 480i do teste: 640x240, o
-// quadro do PS1 linha por linha (no 480i cada linha aparece nos dois campos).
+// Modos (Ps2Tela_AbrirModo): as telas (AJUSTES, "a imagem apareceu?") no 480i
+// de 448 linhas, que toda TV mostra; o jogo no que o jogador escolheu nos
+// AJUSTES (ps2_telas.c) ou no do teste da bancada (kit/teste_video.h). 480p:
+// 640x480 (as 240 linhas do PS1 dobradas, sem sobra); 16:9: a imagem 4:3 no
+// meio, 480 de largura, com faixas pretas (a TV larga estica de volta); 240p e
+// o 480i do teste: 640x240, o quadro do PS1 linha por linha (no 480i cada linha
+// aparece nos dois campos). O modo é escolhido antes de a VRAM do PS1 ir para o
+// GS (Ps2Tela_IniciarDesenho): a memória do GS muda com a altura da tela.
 #include <kernel.h>
 #include <dmaKit.h>
 #include <gsKit.h>
@@ -22,7 +24,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <timer.h>
-#include <kit/teste_video.h>
 #include "gs_render.h"
 #include "ps2_interno.h"
 
@@ -38,6 +39,8 @@ static GSTEXTURE tex24; // vídeos: 24 bits de verdade (CT24), no mesmo lugar do
 static u16 imagem[TEX_W_MAX * TEX_H_MAX] __attribute__((aligned(128)));
 static volatile unsigned int vblanks;
 static int vblank_ok; // a interrupção de VBlank foi instalada
+static int modo_atual = PS2_TELA_MENU;
+static int desenho_pronto; // a VRAM do PS1 já está no GS: o modo não muda mais
 
 static int AoVBlank(int causa) {
     (void)causa;
@@ -92,38 +95,80 @@ static void AjustarPcrtc(void) {
     *(volatile uint64_t*)0x120000A0 = d; // DISPLAY2
 }
 
-int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
+int Ps2Tela_Modo(void) { return modo_atual; }
+
+// Uma vez: DMA do GS e a interrupção de VBlank (valem para todos os modos)
+static int Base(void) {
+    static int pronta;
+    if (pronta) {
+        return 0;
+    }
     if (dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
                     D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1u << DMA_CHANNEL_GIF) < 0 ||
         dmaKit_chan_init(DMA_CHANNEL_GIF) < 0) {
         printf("ps2: tela: falha no DMA do GS\n");
         return -1;
     }
+    if (AddIntcHandler(INTC_VBLANK_S, AoVBlank, 0) >= 0) {
+        EnableIntc(INTC_VBLANK_S);
+        vblank_ok = 1;
+    } else {
+        printf("ps2: tela: sem interrupção de VBlank, usando o relógio do EE\n");
+    }
+    pronta = 1;
+    return 0;
+}
+
+static void Limpar(void) {
+    if (g_gsr_ativo) {
+        gsr_flush(); // o que o gs_render tem na fila vai antes do gsKit
+        dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    }
+    gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
+    gsKit_queue_exec(gs);
+    dmaKit_wait_fast();
+    gsr_estado_perdido();
+}
+
+// Abre o modo de vídeo (PS2_TELA_*, ps2_interno.h). Antes do desenho do GS
+// (Ps2Tela_IniciarDesenho) dá para trocar quantas vezes quiser: a memória do
+// GS é refeita do zero (como o video_abre do RnRR). Depois, não.
+int Ps2Tela_AbrirModo(int modo, int larga) {
+    if (desenho_pronto) {
+        printf("ps2: tela: modo não muda depois do desenho no GS\n");
+        return -1;
+    }
+    if (Base() < 0) {
+        return -1;
+    }
+    if (gs) {
+        gsKit_vram_clear(gs);
+        gsKit_deinit_global(gs);
+        gs = NULL;
+    }
     gs = gsKit_init_global();
     if (!gs) {
         printf("ps2: tela: falha no gsKit\n");
         return -1;
     }
-    int video = 0, larga = 0, entrelacado = 0;
-    const int teste = kit_teste_video(&video, &larga, &entrelacado);
+    modo_atual = modo;
     gs->Mode = GS_MODE_NTSC;
     gs->Interlace = GS_INTERLACED;
     gs->Field = GS_FIELD;
-    if (teste && video) { // 480p
+    tela_h = 448;
+    if (modo == PS2_TELA_480P) {
         gs->Mode = GS_MODE_DTV_480P;
         gs->Interlace = GS_NONINTERLACED;
         gs->Field = GS_FRAME;
         tela_h = 480;
-        if (larga) {
-            img_w = TELA_W * 3 / 4;
-            img_x = (TELA_W - img_w) / 2;
-        }
-    } else if (teste) { // 240p, ou o 480i com o quadro do 240p
-        if (!entrelacado) {
-            gs->Interlace = GS_NONINTERLACED;
-            gs->Field = GS_FRAME;
-        }
+    } else if (modo == PS2_TELA_240P) {
+        gs->Interlace = GS_NONINTERLACED;
+        gs->Field = GS_FRAME;
         tela_h = 240;
+    } else if (modo == PS2_TELA_480I_240) {
+        tela_h = 240;
+    } else {
+        modo_atual = PS2_TELA_MENU;
     }
     gs->Width = TELA_W;
     gs->Height = tela_h;
@@ -132,10 +177,15 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     gs->ZBuffering = GS_SETTING_OFF;
     gsKit_init_screen(gs);
     gsKit_mode_switch(gs, GS_ONESHOT);
-    if (teste) {
-        AjustarPcrtc(); // o 480i normal fica como o gsKit põe (testado no console)
+    if (modo_atual != PS2_TELA_MENU) {
+        AjustarPcrtc(); // o 480i de 448 linhas fica como o gsKit põe (testado no console)
     }
-
+    img_x = 0;
+    img_w = TELA_W;
+    if (larga && modo_atual == PS2_TELA_480P) { // 16:9 só no 480p (kit 0.9.6)
+        img_w = TELA_W * 3 / 4;
+        img_x = (TELA_W - img_w) / 2;
+    }
     memset(&tex, 0, sizeof(tex));
     tex.PSM = GS_PSM_CT16;
     tex.Filter = GS_FILTER_NEAREST;
@@ -148,8 +198,39 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
     }
     tex24 = tex;
     tex24.PSM = GS_PSM_CT24;
-    // VRAM do PS1 (1 MB, alinhada a página de 8 KB) + cache de texturas de
-    // 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken (video_gs.c)
+    Limpar();
+    static const char* const nomes[] = {"480i (telas)", "240p", "480p", "480i com o quadro do 240p"};
+    printf("ps2: tela: modo %s, GS %dx%d, imagem %d+%d\n",
+           modo_atual >= 0 && modo_atual <= PS2_TELA_480I_240 ? nomes[modo_atual] : "?", TELA_W,
+           tela_h, img_x, img_w);
+    return 0;
+}
+
+// 16:9 com faixas pretas (só no 480p): no jogo também (L2+R2+X)
+void Ps2Tela_Larga(int larga) {
+    if (!gs) {
+        return;
+    }
+    int w = larga && modo_atual == PS2_TELA_480P ? TELA_W * 3 / 4 : TELA_W;
+    if (w == img_w) {
+        return;
+    }
+    img_w = w;
+    img_x = (TELA_W - w) / 2;
+    Limpar(); // as faixas ficam pretas (a tela não é limpa a cada quadro)
+    printf("ps2: tela: %s\n", w < TELA_W ? "16:9 (faixas pretas)" : "4:3");
+}
+
+int Ps2Tela_EhLarga(void) { return img_w < TELA_W; }
+
+// Reserva no GS a VRAM do PS1 (1 MB, alinhada a página de 8 KB) e o cache de
+// texturas de 4/8 bits (fatias de 64 KB) para o gs_render, como no Tekken
+// (video_gs.c). Depois disso o modo de vídeo fica.
+int Ps2Tela_IniciarDesenho(const unsigned short* sombra, int usar_gs) {
+    if (!gs) {
+        return -1;
+    }
+    desenho_pronto = 1;
     uint32_t a = usar_gs ? gsKit_vram_alloc(gs, 1024u * 1024u + 8192u, GSKIT_ALLOC_USERBUFFER)
                          : GSKIT_ALLOC_ERROR;
     if (!usar_gs) {
@@ -182,23 +263,7 @@ int Ps2Tela_Iniciar(const unsigned short* sombra, int usar_gs) {
                    fatias);
         }
     }
-    if (AddIntcHandler(INTC_VBLANK_S, AoVBlank, 0) >= 0) {
-        EnableIntc(INTC_VBLANK_S);
-        vblank_ok = 1;
-    } else {
-        printf("ps2: tela: sem interrupção de VBlank, usando o relógio do EE\n");
-    }
-    gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
-    gsKit_queue_exec(gs);
-    dmaKit_wait_fast();
-    gsr_estado_perdido();
-#ifdef KIT_TESTE_VIDEO
-    printf("ps2: tela: modo de teste %s (kit/teste_video.h)\n", kit_teste_video_nome(KIT_TESTE_VIDEO));
-#endif
-    printf("ps2: tela: GS %dx%d %s, imagem %d+%d, textura CT16\n", TELA_W, tela_h,
-           gs->Mode == GS_MODE_DTV_480P ? "480p"
-           : gs->Interlace == GS_INTERLACED ? "NTSC entrelaçado" : "NTSC 240p",
-           img_x, img_w);
+    Limpar();
     return 0;
 }
 

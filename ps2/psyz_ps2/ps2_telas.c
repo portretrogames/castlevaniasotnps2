@@ -79,7 +79,7 @@ static void Silencio(void) {
 // O que muda de port para port nas telas do kit (nome, pasta do pendrive e do
 // memory card; o SOTN não tem 16:9)
 static void JogoDoKit(void) {
-    static const KitAjustesJogo j = {"CASTLEVANIA SOTN", "SOTN", "SOTNPS2", 1};
+    static const KitAjustesJogo j = {"CASTLEVANIA SOTN", "SOTN", "SOTNPS2", 1, 1};
     kit_ajustes_jogo(&j);
 }
 

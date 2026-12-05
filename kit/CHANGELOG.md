@@ -1,5 +1,15 @@
 # Changelog — ps2-port-kit
 
+## 0.20.0 — 04/12/2026 (AJUSTES: idioma só das telas; textos para os ports de PS1)
+Pedido do Guilherme: a tela AJUSTES no SOTN, que ainda não tem tradução.
+- **`KitAjustesJogo.idioma_so_telas`** (campo novo no fim; 0 = como antes): 1 = a linha Idioma diz "Telas do port em
+  português/inglês" e "O jogo ainda é em inglês." no lugar de "Jogo e menus em ...". Quem inicia a struct na ordem
+  com 4 valores continua igual (o 5º fica 0), mas com `-Wextra` o gcc avisa `missing initializer`: ponha `, 0`.
+- Textos: o 240p dizia "O mais nítido, igual ao SNES." também nos ports de PS1 → "como no original." /
+  "like the original."; "16:9: faixas pretas dos lados." passava da caixa do painel → "16:9: com faixas pretas." /
+  "16:9: black side bars.".
+- Testado no PC (as quatro telas em PPM, com a fonte msx): os textos cabem na caixa.
+
 ## 0.19.0 — 04/12/2026 (kit/ps1 conferido contra um PS1 de verdade: ps1-tests)
 Pedido do Guilherme: a mesma conferência do SNES para o PS1. A referência são resultados gravados num console pelo
 ps1-tests (github.com/JaCzekanski/ps1-tests, MIT). Relatório: `Playstation 2/_ESTUDO/estudos/teste-ps1-tests-2026-12-04.md`.

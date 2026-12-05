@@ -23,7 +23,7 @@ static uint32_t *px;
 static const unsigned char *fonte;
 
 /* 0.11.0: o que antes vinha do jogo_snes.h (titulo, pastas) e o que muda de port para port */
-static KitAjustesJogo jogo = {"", "", "", 0};
+static KitAjustesJogo jogo = {"", "", "", 0, 0};
 void kit_ajustes_jogo(const KitAjustesJogo *j) {
   if (j) jogo = *j;
 }
@@ -177,7 +177,8 @@ static void seta(int x, int cy, int dir, uint32_t cor) {
 
 typedef struct {
   const char *titulo, *jogar, *rotulo[4], *idioma[2], *rodape, *contagem, *video_txt[2][2],
-      *tela_txt[2], *redondo[2], *so_480p[2], *so_43[2], *idioma_txt[2], *idioma_tela, *trap_txt[3], *trap_nenhuma,
+      *tela_txt[2], *redondo[2], *so_480p[2], *so_43[2], *idioma_txt[2], *idioma_tela, *idioma_so_telas[2],
+      *idioma_jogo, *trap_txt[3], *trap_nenhuma,
       *trap_ligadas, *trap_sem, *jogar_txt[3], *aplica;
 } Textos;
 
@@ -185,13 +186,14 @@ static const Textos kTextos[2] = {
   {
     "AJUSTES", "JOGAR", {"Vídeo", "Tela", "Idioma", "Trapaças"}, {"Português", "English"},
     "Direcional: escolhe e muda  -  X: joga", "Começa em %d s. Aperte um botão para mudar.",
-    {{"240p: cabo AV, em qualquer TV.", "O mais nítido, igual ao SNES."},
+    {{"240p: cabo AV, em qualquer TV.", "O mais nítido, como no original."},
      {"480p: cabo componente ou adaptador HDMI.", "No cabo AV não aparece; volta sozinho."}},
-    {"4:3: TV de tubo ou em 4:3.", "16:9: faixas pretas dos lados."},
+    {"4:3: TV de tubo ou em 4:3.", "16:9: com faixas pretas."},
     {"O círculo fica redondo", "com a TV no modo certo."},
     {"O 16:9 é só no 480p.", "No 240p a imagem fica 4:3."},
     {"Este jogo é só 4:3.", "Use a TV em 4:3."},
     {"Jogo e menus em português.", "Jogo e menus em inglês."}, "Esta tela também muda.",
+    {"Telas do port em português.", "Telas do port em inglês."}, "O jogo ainda é em inglês.",
     {"Códigos do arquivo TRAPACAS.TXT (ao lado", "do save). X abre a lista.",
      "No jogo: L2+R2+SELECT."},
     "nenhuma", "%d ligada%s", "sem arquivo",
@@ -202,13 +204,14 @@ static const Textos kTextos[2] = {
   {
     "SETTINGS", "PLAY", {"Video", "Screen", "Language", "Cheats"}, {"Português", "English"},
     "D-pad: choose and change  -  X: play", "Starts in %d s. Press a button to change.",
-    {{"240p: AV cable, any TV.", "The sharpest, like the SNES."},
+    {{"240p: AV cable, any TV.", "The sharpest, like the original."},
      {"480p: component cable or HDMI adapter.", "Not on the AV cable; it comes back."}},
-    {"4:3: CRT or TV set to 4:3.", "16:9: black bars on the sides."},
+    {"4:3: CRT or TV set to 4:3.", "16:9: black side bars."},
     {"The circle is round", "in the right TV mode."},
     {"16:9 is only for 480p.", "On 240p the picture is 4:3."},
     {"This game is 4:3 only.", "Set the TV to 4:3."},
     {"Game and menus in Portuguese.", "Game and menus in English."}, "This screen changes too.",
+    {"Port screens in Portuguese.", "Port screens in English."}, "The game is still in English.",
     {"Codes from the TRAPACAS.TXT file (next", "to the save). X opens the list.",
      "In game: L2+R2+SELECT."},
     "none", "%d on%s", "no file",
@@ -292,8 +295,13 @@ static void painel(const Textos *t, const Ajustes *a) {
     break;
   }
   case AJUSTE_IDIOMA:
-    texto(tx, l1, t->idioma_txt[a->idioma], BRANCO, 1);
-    texto(tx, l2, t->idioma_tela, TEXTO, 1);
+    if (jogo.idioma_so_telas) {   /* 0.20.0: jogo sem tradução ainda */
+      texto(tx, l1, t->idioma_so_telas[a->idioma == 1], BRANCO, 1);
+      texto(tx, l2, t->idioma_jogo, TEXTO, 1);
+    } else {
+      texto(tx, l1, t->idioma_txt[a->idioma], BRANCO, 1);
+      texto(tx, l2, t->idioma_tela, TEXTO, 1);
+    }
     break;
   case AJUSTE_TRAPACAS:
     texto(tx, l1, t->trap_txt[0], BRANCO, 1);

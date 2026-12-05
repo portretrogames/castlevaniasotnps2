@@ -20,8 +20,9 @@ as armas, com a música do CD, os efeitos, os vídeos e o save no Memory Card do
 `SOTNPS2`, ícone 3D próprio). Trapaças GameShark com L2+R2+SELECT (`TRAPACAS.TXT`). Abre pelo
 OPL (pasta `APPS` ou ISO) e pelo wLaunchELF.
 
-Ainda falta: a tela AJUSTES (por enquanto só 480i; 240p, 480p e 16:9 já existem nas builds de
-teste da bancada) e a tradução para o português do Brasil.
+Tela AJUSTES no começo (kit): 240p ou 480p, 4:3 ou 16:9 (faixas pretas, no 480p), idioma das
+telas e trapaças; modo novo pergunta "a imagem apareceu?" e tudo fica em `AJUSTES.TXT` (na ISO, no
+Memory Card). Ainda falta a tradução para o português do Brasil.
 
 ## Como compilar
 

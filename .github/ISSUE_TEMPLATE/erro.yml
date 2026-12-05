@@ -35,8 +35,10 @@ body:
     attributes:
       label: Modo de vídeo
       options:
-        - 480i (o padrão desta versão)
-        - Outro / não sei
+        - 240p
+        - 480p 4:3
+        - 480p 16:9
+        - Não sei
     validations:
       required: true
   - type: dropdown

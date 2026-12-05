@@ -19,6 +19,11 @@ O jogo salva no memory card (mc0), como no PS1.
 
 Controles: os do PS1. Erros e sugestões: veja o site do port.
 
+AJUSTES (no começo): vídeo 240p (cabo AV) ou 480p (componente/HDMI), tela 4:3
+ou 16:9 (no 480p), idioma das telas e trapaças. Modo novo pergunta "a imagem
+apareceu?" (sem resposta em 10 s, volta). Fica em AJUSTES.TXT na pasta do jogo
+(na ISO, no memory card, junto do save). No jogo, L2+R2+X troca 4:3/16:9.
+
 Trapaças (GameShark): no jogo, L2+R2+SELECT abre a lista (o jogo para).
 Cima/baixo escolhe, X liga/desliga, O volta. Vem uma lista pronta (vida,
 MP, corações, ouro, experiência, atributos). Para usar a sua, ponha um

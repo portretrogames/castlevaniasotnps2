@@ -131,7 +131,7 @@
   <div>
     <div class="tag pix">PORT NATIVO · 60 Q/S · GRÁTIS · BETA</div>
     <h1>Castlevania: Symphony of the Night <span>no PlayStation 2</span></h1>
-    <p class="lead">Não é emulador do PS1: o código do jogo, em C, foi compilado para o processador do PS2. Roda pelo OPL ou pelo wLaunchELF, a 60 quadros por segundo, com música do CD, vídeos e save no Memory Card do PS2.</p>
+    <p class="lead">Não é emulador do PS1: o código do jogo, em C, foi compilado para o processador do PS2. Roda pelo OPL ou pelo wLaunchELF, a 60 quadros por segundo, em 240p ou 480p (4:3 ou 16:9), com música do CD, vídeos e save no Memory Card do PS2.</p>
     <div class="btns">
       <a class="btn" id="dl" href="https://github.com/portretrogames/castlevaniasotnps2/releases">⬇ Baixar o pacote</a>
       <a class="btn ghost" id="criar" href="criador.html" hidden>Montar no pendrive pelo navegador</a>
@@ -145,7 +145,7 @@
   <h2><small>O que tem</small>Feito para o PS2, não emulado</h2>
   <p class="sub">O castelo inteiro roda direto no Emotion Engine, na velocidade do PS1, e é desenhado pelo GS do PS2. Gráficos, músicas e vídeos são lidos da sua própria cópia do disco.</p>
   <div class="feat">
-    <div class="card"><div class="ic">60 Q/S</div><h3>O jogo inteiro, liso</h3><p>Todas as áreas, os dois castelos, todos os chefes e todas as armas, a 60 quadros por segundo num PS2 de verdade.</p></div>
+    <div class="card"><div class="ic">240p · 480p</div><h3>Para qualquer TV</h3><p>Tela AJUSTES no começo: 240p pelo cabo AV (o mais nítido) ou 480p por componente e HDMI, com 4:3 ou 16:9 no 480p. O castelo inteiro a 60 quadros por segundo.</p></div>
     <div class="card"><div class="ic">SOM</div><h3>Música do CD e efeitos</h3><p>A trilha do disco (XA e a faixa de áudio) e os efeitos sonoros do PS1, reproduzidos no PS2.</p></div>
     <div class="card"><div class="ic">VÍDEOS</div><h3>As cenas do disco</h3><p>Os vídeos da abertura e do jogo são decodificados no próprio PS2, com som.</p></div>
     <div class="card"><div class="ic">SAVE</div><h3>Memory Card do PS2</h3><p>O jogo salva no Memory Card do PS2 (pasta <code>SOTNPS2</code>), com ícone 3D próprio no navegador do console.</p></div>
@@ -201,8 +201,10 @@
     <h2><small>Atalhos</small>Durante o jogo</h2>
     <ul class="k">
       <li><kbd>L2</kbd> + <kbd>R2</kbd> + <kbd>SELECT</kbd> lista de trapaças (o jogo pausa). Cima/baixo escolhe, <kbd>✕</kbd> liga ou desliga, <kbd>○</kbd> volta.</li>
+      <li><kbd>L2</kbd> + <kbd>R2</kbd> + <kbd>✕</kbd> troca entre 4:3 e 16:9 (no 480p)</li>
+      <li>No começo, a tela <b>AJUSTES</b> escolhe vídeo, tela, idioma das telas e trapaças (fica salva; começa sozinha em 5 s)</li>
     </ul>
-    <div class="note">Projeto em beta: por enquanto a imagem sai só em 480i (a tela AJUSTES com 240p, 480p e 16:9 vem depois) e o jogo está em inglês (a tradução para o português do Brasil está planejada). Achou um erro? <a href="#erro">Reporte aqui</a>.</div>
+    <div class="note">Projeto em beta: o jogo está em inglês (a tradução para o português do Brasil está planejada; o idioma da tela AJUSTES muda só as telas do port). Achou um erro? <a href="#erro">Reporte aqui</a>.</div>
   </div>
 </div></section>
 
@@ -214,7 +216,7 @@
       <h3>Como mandar um bom relato</h3>
       <ol>
         <li>Tire uma <b>foto da tela</b> com o erro (ou grave um vídeo curto).</li>
-        <li>Anote em qual área do castelo estava e o que apertou. Se puder, rode o <b>pacote de depuração</b> (pelo wLaunchELF): ele grava o <code>sotn_log_&lt;versão&gt;.txt</code> na pasta do jogo — mande junto.</li>
+        <li>Anote em qual área do castelo estava, o que apertou e o modo de vídeo (240p ou 480p). Se puder, rode o <b>pacote de depuração</b> (pelo wLaunchELF): ele grava o <code>sotn_log_&lt;versão&gt;.txt</code> na pasta do jogo — mande junto.</li>
         <li>Clique em <b>Reportar erro</b>, preencha o formulário e <b>arraste</b> as fotos e os vídeos para a última caixa.</li>
       </ol>
     </div>

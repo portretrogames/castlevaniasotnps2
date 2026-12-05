@@ -72,6 +72,11 @@ disk1_2.bin. Sem o disco certo, o port mostra na tela o que falta.
 
 O jogo salva no Memory Card do PS2 (mc0, pasta SOTNPS2), como no PS1.
 
+AJUSTES (no começo): vídeo 240p (cabo AV) ou 480p (componente/HDMI), tela 4:3
+ou 16:9 (no 480p), idioma das telas e trapaças. Modo novo pergunta "a imagem
+apareceu?" (sem resposta em 10 s, volta). Fica em AJUSTES.TXT nesta pasta (na
+ISO, no Memory Card, junto do save). No jogo, L2+R2+X troca 4:3/16:9.
+
 Trapaças (GameShark): no jogo, L2+R2+SELECT abre a lista (o jogo pausa).
 Cima/baixo escolhe, X liga/desliga, O volta. Vem uma lista pronta (vida,
 MP, corações, ouro, experiência, atributos). Para usar a sua, ponha um

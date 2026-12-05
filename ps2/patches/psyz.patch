@@ -66,7 +66,7 @@ index d1af7e2..b993747 100644
      if (mode & CdlModeStream) {
          if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..a3d664b 100644
+index f218b34..0d28a36 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -78,7 +78,7 @@ index f218b34..a3d664b 100644
      set(SDL_SHARED OFF CACHE BOOL "" FORCE)
      set(SDL_STATIC ON CACHE BOOL "" FORCE)
      set(SDL_TEST OFF CACHE BOOL "" FORCE)
-@@ -288,6 +288,29 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+@@ -288,6 +288,30 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
          message(FATAL_ERROR "UIKit framework not found for iOS target")
      endif()
      list(APPEND PSYZ_LIBS ${PSYZ_UIKIT_FRAMEWORK})
@@ -94,6 +94,7 @@ index f218b34..a3d664b 100644
 +    # PsyZ (sem SDL) mantém a VRAM-sombra e é o caminho de referência
 +    list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_fonte_pt.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_iso.c)
@@ -108,7 +109,7 @@ index f218b34..a3d664b 100644
  elseif(PSP)
      # The pspdev toolchain provides the SDK include/link paths; the GE, the
      # display, the controller and the audio channel are driven directly, so
-@@ -326,7 +349,7 @@ else()
+@@ -326,7 +350,7 @@ else()
      endif()
  endif()
  
@@ -117,7 +118,7 @@ index f218b34..a3d664b 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +364,117 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +365,117 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)

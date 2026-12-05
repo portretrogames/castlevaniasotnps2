@@ -1780,3 +1780,30 @@ index 2e8549a..fee3405 100644
      u8 toPrint[64];
      Primitive* prim;
      s32 i;
+diff --git a/tools/sotn_str/src/main.rs b/tools/sotn_str/src/main.rs
+index 696324c..8444d79 100644
+--- a/tools/sotn_str/src/main.rs
++++ b/tools/sotn_str/src/main.rs
+@@ -171,6 +171,8 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
+         } else {
+             if let Some(index) = table_index(&char){
+                 bytes.push(index as u8);
++            } else if let Some(index) = pt_index(char) {
++                bytes.push(index);
+             }
+         }
+     }
+@@ -182,6 +184,13 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
+     out2
+ }
+ 
++// Port PS2 (tradução PT-BR): letras acentuadas que o port desenha nas células
++// 0xB1..0xCB da fonte 8x8 (ps2/psyz_ps2/ps2_fonte_pt.c, docs/TRADUCAO.md).
++fn pt_index(c: char) -> Option<u8> {
++    const PT: &str = "áàâãéêíóôõúçüÁÀÂÃÉÊÍÓÔÕÚÇºª";
++    PT.chars().position(|x| x == c).map(|i| 0xB1 + i as u8)
++}
++
+ // cutscene actor names: one u16 per glyph, dakuten and handakuten as high bits
+ fn utf8_to_u16_list(input_str: &str) -> String {
+     let input_str = input_str.trim();

@@ -31,6 +31,20 @@ deles no `.s` gerado do disco (o recompilador precisa de uma tabela de troca), e
   no texto americano — conferir com a tabela do `tools/sotn_str`) por á à â ã é ê í ó ô õ ú ç (e as
   maiúsculas que couberem), aplicando a troca na memória quando o `F_GAME.BIN` é lido (`ps2_iso.c`). O texto
   traduzido usa esses códigos.
+  **Feito (05/12):** `ps2/psyz_ps2/ps2_fonte_pt.c` desenha 27 letras nas células 0xB1–0xCB (hiragana, sem uso
+  no texto americano) quando o jogo carrega o bloco da fonte (LoadImage 896,256 32x128; confere a célula 'A'
+  antes). Tabela única, na ordem: `áàâãéêíóôõúçüÁÀÂÃÉÊÍÓÔÕÚÇºª` → 0xB1… Ela está repetida no sotn_str (patch,
+  `fn pt_index`: os `_S("...")` do C) e em `ferramentas/traducao/pt8x8.py` (cenas: byte = célula + 0x20).
+  Conferido no PCSX2 com a tela de status ("NÍVEL", "SITUAÇÃO", "CORAÇÃO"): as letras aparecem. As maiúsculas
+  acentuadas têm o corpo de 5 linhas (com 7 o acento colava na letra); a cedilha usa a linha 7.
+- **Cenas: o script não pode mudar de tamanho no lugar.** No port, `cutscene_script[]` de cada estágio é o
+  script **e** os eventos num bloco só (`src/pc/stages/stage_*.c`), registrado pelo endereço do PS1; o
+  `SET_EVENTS 0x80182c4a` aponta para os eventos depois do script. Com o texto maior, os eventos andam e a cena
+  não começa (teste de 05/12 no st0: Richter entra na sala do trono e nada acontece; o original funciona). Há
+  também entradas no meio do bloco (`cutscene_script + 0x129` no rcen, `*_script_ptr1`) e saltos. Solução
+  escolhida: o texto PT vira um **script separado** por estágio, e um mapa de posições EN→PT (gerado pelo
+  conversor, op por op) leva o ponteiro do script inglês para o mesmo ponto do português no `SetCutsceneScript`
+  (e nos saltos). Os eventos continuam os do bloco original. De quebra, isso deixa trocar PT/EN no AJUSTES.
 - **Fonte 12x16** (descrições de itens no menu, "obteve X" ao pegar item): Shift-JIS pela `Krom2RawAdd` (BIOS;
   no port, a `krom_font` da PsyZ). Códigos fora da tabela voltam -1 e o DRA procura em `g_CustomGlyphs`
   (`src/dra/66590.c`, glifos 16x15). Plano: acrescentar os acentos ali (patch do DRA) com códigos próprios

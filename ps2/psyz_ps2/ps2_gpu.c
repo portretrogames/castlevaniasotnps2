@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "gs_render.h"
+#include "ps2_fonte_pt.h"
 #include "psyz/os.h" // psyz/src/psyz/os.h
 #include "kit/diagnostico.h"
 #include "ps2_interno.h"
@@ -199,6 +200,15 @@ void Draw_LoadImage(PS1_RECT* r, u_long* p) {
     conta.carrega++;
     R.load_image(r, p);
     int x = r->x, y = r->y, w = r->w, h = r->h;
+    // fonte 8x8 do F_GAME.BIN: letras acentuadas da tradução (ps2_fonte_pt.c)
+    if (Ps2FontePt_EhAFonte(x, y, w, h)) {
+        static int avisou;
+        int ok = Ps2FontePt_Aplicar((uint16_t*)SoftwareRasterizer_GetVram());
+        if (!avisou) {
+            avisou = 1;
+            INFOF("fonte 8x8: acentos %s", ok ? "aplicados" : "NAO (fonte diferente)");
+        }
+    }
     // tela em 24 bits (vídeo): os quadros só são lidos da sombra (Mostrar);
     // mandar cada fatia também ao GS custava ~8 ms por quadro no console
     if (usa_gs && Recortar(&x, &y, &w, &h)) {

@@ -17,22 +17,27 @@ def celula(c):
     return None if i < 0 else PRIMEIRA + i
 
 
+def _aspas(t):
+    """Escalar YAML entre aspas duplas (aspas e barra escapadas)."""
+    return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def linhas_cena(texto, recuo="  "):
     """Um texto das cenas em linhas [TEXT, ...] / [BYTE, 0x..] do YAML."""
     linhas, trecho = [], ""
     for c in texto:
         cel = celula(c)
         if cel is None:
-            if ord(c) >= 0x80:
+            if ord(c) >= 0x80 or ord(c) < 0x20:
                 raise ValueError(f"letra sem lugar na fonte 8x8: {c!r} em {texto!r}")
             trecho += c
             continue
         if trecho:
-            linhas.append(f'{recuo}- [TEXT, "{trecho}"]')
+            linhas.append(f"{recuo}- [TEXT, {_aspas(trecho)}]")
             trecho = ""
         linhas.append(f"{recuo}- [BYTE, 0x{cel + 0x20:02x}]")
     if trecho:
-        linhas.append(f'{recuo}- [TEXT, "{trecho}"]')
+        linhas.append(f"{recuo}- [TEXT, {_aspas(trecho)}]")
     return linhas
 
 

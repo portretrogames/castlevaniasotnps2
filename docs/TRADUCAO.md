@@ -111,9 +111,21 @@ antes/depois. Linhas que o jogo recarrega por cima (paleta em 0x200..0x2FF, linh
 - Problema antigo, também no inglês: no PCSX2 a legenda do prólogo aparece num retângulo verde (usa a paleta 0
   = 0x200,0xF0; a cópia dela no GS parece velha durante a tela de 24 bits). A conferir no console.
 
-**Falta:** imagens do `F_GAME.BIN` (palavras pequenas da luta: GUARD, MISS!!, CRITICAL!!, CURSE, STONE,
-POISON, +UP/-DOWN, STRENGTH, INTELLIGENCE, LUCKY, DEFENCE, OFFENCE, PROTECTION FROM, FIRE, DARK, HOLY, ICE,
-THUNDER, PHYSICAL — retângulos em `7879C.c` `D_800ACFEC`, tpage 0x1A; "Now Loading"; ON/OFF; DEAD STONE);
+**Feito em 07/12 (5ª parte, commits aa088a8, 3506bea): imagens do `F_GAME.BIN` e menu.**
+- Palavras da luta (`EntityGuardText`, tabela `D_800ACFEC` do `7879C.c`): letras 3x5 tiradas da própria faixa
+  (B, Q, V, + e - desenhadas), acento = um ponto na linha do contorno. A faixa inteira (u 0x20..0x7F,
+  v 0x4A..0x7F de tpage 0x1A) é refeita e os retângulos novos saem em `guarda_pt.h`, que o `7879C.c` (patch)
+  usa no lugar da tabela. GUARD e CRITICAL!! ficam no lugar (o `st/entity_damage_display.h` das fases usa as
+  coordenadas fixas): DEFESA (E e F de 2 pontos) e CRÍTICO!!; FÍSICO também no lugar. Palavras: DEFESA,
+  VENENO, MALDIÇÃO, PEDRA, ERROU!, +SOBE, PROTEÇÃO CONTRA, -CAI, ATAQUE, SORTE, INTELIGÊNCIA, FORÇA, FOGO,
+  GELO, RAIO, SAGRADO, TREVAS. A faixa do `F_GAME2.BIN` (Richter) é igual.
+- "Now Loading" → "Carregando" (Liberation Serif itálica do sistema). Ainda não visto na tela.
+- Chave das relíquias ON/OFF → SIM/NÃO (letras 4 linhas desenhadas; visto no PCSX2).
+- ATT → ATQ no status: o menu desenha as letras 12x16 "ＡＴＤＥＦ" na abertura (`func_800F98AC`); com a
+  tradução vira "ＡＴＤＥＦＱ" e o ATT usa a 6ª (`menu.c`, patch). Visto no PCSX2.
+- Menu: "Relíquia" e "Familiar" (Relíquias/Familiares passavam da caixa).
+
+**Falta:** DEAD STONE (no `F_GAME.BIN`, uso não achado); ver na tela as palavras da luta e o Carregando;
 "GAME OVER" (F_GO, letras góticas próprias) fica em inglês; revisão do Guilherme; alinhar com a fandub;
 idioma PT/EN no AJUSTES; teste no console.
 

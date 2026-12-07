@@ -150,7 +150,9 @@ def sel_titulo(vr, base, texto):
             if c != " ":
                 cola(img, sel_glifo(vr, base, c), x, y)
             x += 8 if c == " " else 16
-        y += 16
+        # 2ª linha em 17: em v 0xE0 a linha 16 do título é a 0xF0 (PRESERVA,
+        # paleta); a última linha das letras góticas é vazia e pode sobrar
+        y += 17
     return img
 
 

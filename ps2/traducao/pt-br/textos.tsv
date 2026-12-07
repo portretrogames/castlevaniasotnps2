@@ -1,0 +1,1197 @@
+# Tradução PT-BR do Castlevania SOTN — textos do C (sotn_str, docs/TRADUCAO.md).
+# Cada linha: inglês<TAB>português. O inglês é o texto como está no C (sem as
+# aspas, com os espaços do começo). Sem português = fica em inglês.
+# Usado com TRADUCAO=1 no ps2_compilar.sh. Tradução própria do port.
+# Limites: nomes de itens até 14 letras, inimigos até 15, menus como o inglês
+# (o jogo não quebra linha). Letras com acento: áàâãéêíóôõúçü e maiúsculas, º ª.
+# Fonte 12x16 (relíquias, magias, descrições): fora letras e espaço, só sinais
+# largos (，．’！？１２３): o jogo lê os outros como Shift-JIS de 2 bytes.
+
+# ---- Tela de status (fonte 8x8, src/config_us.h) ----
+STR	FOR
+CON	CON
+INT	INT
+LCK	SOR
+EXP	EXP
+NEXT	PRÓX
+GOLD	OURO
+LEVEL	NÍVEL
+TIME	TEMPO
+ROOMS	SALAS
+BEAT	VENCEU
+KILLS	ABATES
+HEART	CORAÇÃO
+STATUS	ESTADO
+GOOD	BOM
+POISON	VENENO
+STONE	PEDRA
+CURSE	MALDIÇÃO
+
+# ---- Menu ----
+Equip	Equipar
+Spells	Magias
+Relics	Relíquias
+System	Sistema
+Familiars	Familiares
+Familiar List	Familiares
+Special Moves List	Golpes especiais
+Button settings	Botões
+Cloak lining	Forro da capa
+Cloak color	Cor da capa
+Lining	Forro
+Exterior	Fora
+Right hand	Mão direita
+Left hand	Mão esquerda
+ Left hand	 Mão esquerda
+   Head	   Cabeça
+   Body	   Corpo
+   Cloak	   Capa
+   Other	   Outro
+Jump	Pulo
+Special	Especial
+Wolf	Lobo
+Mist	Névoa
+Bat	Morcego
+Reverse	Invertido
+Sound	Som
+Stereo	Estéreo
+Window color	Cor da janela
+Time attack	Recordes
+Ghost	Fantasma
+Faerie	Fada
+Demon	Demônio
+Sword	Espada
+S.sword	Espada c.
+Throw 1	Arremesso 1
+Fist	Punho
+Club	Clava
+Two-hand	Duas mãos
+Food	Comida
+Bomb	Bomba
+Throw 2	Arremesso 2
+Shield	Escudo
+Medicine	Remédio
+
+# ---- Recordes (Time attack) ----
+Richter defeats Dracula	Richter vence Drácula
+Defeat Olrox	Vencer Olrox
+Defeat Doppleganger 10	Vencer Doppelganger 10
+Defeat Granfaloon	Vencer Granfaloon
+Defeat Minotaurus and Werewolf	Vencer Minotauro e Lobisomem
+Defeat Minotaur & Werewolf	Vencer Minotauro e Lobisomem
+Defeat Minotaur and Werewolf	Vencer Minotauro e Lobisomem
+Defeat Scylla	Vencer Cila
+Defeat Slogra & Gaibon	Vencer Slogra e Gaibon
+Defeat Slogra and Gaibon	Vencer Slogra e Gaibon
+Defeat Hippogryph	Vencer Hipogrifo
+Defeat Beezelbub	Vencer Belzebu
+Defeat Beelzebub	Vencer Belzebu
+Defeat Succubus	Vencer Súcubo
+Defeat Karasuman	Vencer Karasuman
+Defeat Trevor, Grant & Sypha	Vencer Trevor, Grant e Sypha
+Defeat Ralph, Grant & Sypha	Vencer Ralph, Grant e Sypha
+Defeat Death	Vencer a Morte
+Defeat Cerberos	Vencer Cérbero
+Defeat Cerberus	Vencer Cérbero
+Save Richter Belmont	Salvar Richter Belmont
+Defeat Medusa	Vencer Medusa
+Defeat the Creature	Vencer a Criatura
+Defeat Lesser Demon	Vencer o Demônio Menor
+Defeat Doppleganger 40	Vencer Doppelganger 40
+Defeat Akmodan II	Vencer Akmodan II
+Defeat Darkwing Bat	Vencer o Morcego Asa Negra
+Defeat Galamoth	Vencer Galamoth
+Final Save point	Último ponto de save
+Meeting with Death	Encontro com a Morte
+Get Holy Glasses from Maria	Óculos Sagrados com a Maria
+Meeting with Master Librarian	Encontro com o Bibliotecário
+First Maria meeting	1º encontro com a Maria
+
+# ---- Magias (fonte 12x16) ----
+Dark Metamorphosis	Metamorfose Sombria
+Heal HP by shedding blood	Recupera HP derramando sangue
+Summon Spirit	Invocar Espírito
+Summons a fierce spirit	Invoca um espírito feroz
+Hellfire	Fogo Infernal
+Transport and fireball attack	Teleporte e bola de fogo
+Tetra Spirit	Tetra Espírito
+Summons four spirits	Invoca quatro espíritos
+Wolf Charge	Investida do Lobo
+Powerful attack by Wolf	Ataque forte do Lobo
+Soul Steal	Roubo de Alma
+Steals HP from nearby enemies	Rouba HP dos inimigos perto
+Wing Smash	Golpe de Asas
+Powerful attack by Bat	Ataque forte do Morcego
+Sword Brothers	Irmãos Espada
+Summons Sword Brothers	Invoca os Irmãos Espada
+
+# ---- Relíquias (fonte 12x16; o espaço do começo é do jogo) ----
+ Soul of Bat	 Alma do Morcego
+Transform into Bat	Vira Morcego
+Fire of Bat	Fogo do Morcego
+Shoot fireballs as Bat	Bolas de fogo como Morcego
+ Echo of Bat	 Eco do Morcego
+Use radar as Bat	Radar como Morcego
+Force of Echo	Força do Eco
+Attack with radar waves	Ataca com ondas de radar
+ Soul of Wolf	 Alma do Lobo
+Transform into Wolf	Vira Lobo
+Power of Wolf	Poder do Lobo
+Run swiftly as Wolf	Corre rápido como Lobo
+ Skill of Wolf	 Técnica do Lobo
+Special move as Wolf	Golpe especial como Lobo
+Form of Mist	Forma de Névoa
+Transform into Mist	Vira Névoa
+ Power of Mist	 Poder da Névoa
+Extends Mist transform time	Mais tempo como Névoa
+Gas Cloud	Nuvem de Gás
+Transform into poisonous cloud	Vira nuvem venenosa
+ Cube of Zoe	 Cubo de Zoe
+Causes items to materialize	Faz itens aparecerem
+Spirit Orb	Orbe Espiritual
+Shows enemy damage	Mostra o dano nos inimigos
+ Gravity Boots	 Botas da Gravidade
+Wearer can jump high	Permite pular muito alto
+Leap Stone	Pedra do Salto
+Wearer can do double jump	Permite pulo duplo
+ Holy Symbol	 Símbolo Sagrado
+Protection while underwater	Proteção debaixo d’água
+Faerie Scroll	Pergaminho Fada
+Displays enemy’s name 	Mostra o nome do inimigo
+ Jewel of Open	 Joia da Abertura
+Can open locked blue doors	Abre as portas azuis
+Merman Statue	Estátua do Tritão
+Summons the oarsman	Chama o barqueiro
+ Bat Card	 Carta Morcego
+Summons ””Bat”” familiar	Invoca o familiar ””Morcego””
+Ghost Card	Carta Fantasma
+Summons ””Ghost”” familiar	Invoca o familiar ””Fantasma””
+ Faerie Card	 Carta Fada
+Summons ””Faerie”” familiar	Invoca o familiar ””Fada””
+Demon Card	Carta Demônio
+Summons ””Devil”” familiar	Invoca o familiar ””Demônio””
+ Sword Card	 Carta Espada
+Summons ””Sword”” familiar	Invoca o familiar ””Espada””
+Sprite Card	Carta Duende
+Summons ””Pixie”” familiar	Invoca o familiar ””Duende””
+ Nosedevil Card	 Carta Diabrete
+Summons ””Nose−devil”” familiar	Invoca o familiar ””Diabrete””
+Heart of Vlad	Coração de Vlad
+１ of ５ Treasures． Voide Curse．	１ de ５ Tesouros． Sem maldição
+１ of ５ Treasures． Avoid Curse．	１ de ５ Tesouros． Sem maldição
+ Tooth of Vlad	 Dente de Vlad
+１ of ５ Treasures． STR ＋１０	１ de ５ Tesouros． FOR ＋１０
+Rib of Vlad	Costela de Vlad
+１ of ５ Treasures． CON ＋１０	１ de ５ Tesouros． CON ＋１０
+ Ring of Vlad	 Anel de Vlad
+１ of ５ Treasures． INT ＋１０	１ de ５ Tesouros． INT ＋１０
+Eye of Vlad	Olho de Vlad
+１ of ５ Treasures． LCK ＋１０	１ de ５ Tesouros． SOR ＋１０
+
+# ---- Armas, escudos e itens de mão (nome 8x8 até 14 letras; descrição 12x16) ----
+Empty hand	Mão vazia
+No weapon （bare hands）	Sem arma （mãos nuas）
+Monster vial 1	Frasco monst.1
+Monster vial 2	Frasco monst.2
+Monster vial 3	Frasco monst.3
+Summons merman ally ［use］	Chama um tritão aliado ［usar］
+Summons bat ally ［use］	Chama um morcego aliado ［usar］
+Summons skeleton ally ［use］	Chama esqueleto aliado ［usar］
+Shield rod	Cetro-escudo
+Extra effective with shield	Mais forte com escudo
+Leather shield	Escudo couro
+Leather shield − low DEF	Escudo de couro − pouca DEF
+Knight shield	Escudo cavaler
+Armored knight’s shield	Escudo de cavaleiro de armadura
+Iron shield	Escudo ferro
+Hard iron shield	Escudo de ferro duro
+AxeLord shield	Escudo Machado
+Favorite shield of Axe Lords	O escudo dos Senhores Machado
+Herald shield	Escudo arauto
+Shield with heart crest	Escudo com brasão de coração
+Dark shield	Escudo sombrio
+Unholy dark shield	Escudo sombrio profano
+Goddess shield	Escudo deusa
+Engraved with goddess image	Gravado com a imagem da deusa
+Shaman shield	Escudo xamã
+Shield used in magic ritual	Escudo de ritual mágico
+Medusa shield	Escudo Medusa
+Gorgon headed shield	Escudo com cabeça de górgona
+Skull shield	Escudo caveira
+Shield with Knight’s crest	Escudo com brasão de cavaleiro
+Fire shield	Escudo de fogo
+Shield with fire properties	Escudo com poder de fogo
+Alucard shield	Escudo Alucard
+Strong vs． all attacks	Forte contra todo ataque
+Sword of Dawn	Espada Aurora
+Summons Dawn Warriors ［２］	Guerreiros da Aurora ［２］
+Basilard	Basilarda
+Basic short sword	Espada curta simples
+Short sword	Espada curta
+Common short sword	Espada curta comum
+Combat knife	Faca combate
+Flat combat dagger	Adaga de combate achatada
+Nunchaku	Nunchaku
+Strikes enemy twice ［２ hand］	Acerta duas vezes ［２ mãos］
+Were Bane	Mata-feras
+Effective against werebeasts	Forte contra homens−fera
+Rapier	Rapieira
+Long bladed sword	Espada de lâmina longa
+Karma Coin	Moeda carma
+Coin with ２ effects ［use］	Moeda com ２ efeitos ［usar］
+Magic Missile	Míssil mágico
+Shoots a magic arrow ［use］	Atira flecha mágica ［usar］
+Red Rust	Ferrugem
+Rusty red sword ［２ hand］	Espada enferrujada ［２ mãos］
+Takemitsu	Takemitsu
+Bamboo sword ［２ hand］	Espada de bambu ［２ mãos］
+Shotel	Shotel
+Abyssinian curved sword	Espada curva da Abissínia
+Orange	Laranja
+Japanese tangerine ［use］	Tangerina japonesa ［usar］
+Apple	Maçã
+Crunchy delicious apple ［use］	Maçã crocante e gostosa ［usar］
+Banana	Banana
+Best when nearly rotten ［use］	Melhor quase passando ［usar］
+Grapes	Uvas
+Juicy seedless grapes ［use］	Uvas sem semente ［usar］
+Strawberry	Morango
+Ripe red strawberry ［use］	Morango vermelho maduro ［usar］
+Pineapple	Abacaxi
+Tart southern fruit ［use］	Fruta azedinha do sul ［usar］
+Peanuts	Amendoim
+Difficult to eat ［use］	Difícil de comer ［usar］
+Toadstool	Cogumelo ruim
+Poisonous mushroom ［use］	Cogumelo venenoso ［usar］
+Shiitake	Shiitake
+Japanese mushroom ［use］	Cogumelo japonês ［usar］
+Cheesecake	Cheesecake
+With chocolate chips ［use］	Com gotas de chocolate ［usar］
+Shortcake	Bolo morango
+Strawberry shortcake ［use］	Bolo de morango ［usar］
+Tart	Torta
+Strawberry tart ［use］	Torta de morango ［usar］
+Parfait	Parfait
+With whipped cream ［use］	Com chantili ［usar］
+Pudding	Pudim
+A la mode ［use］	À la mode ［usar］
+Ice cream	Sorvete
+３−layer ice cream ［use］	Sorvete de ３ bolas ［usar］
+Frankfurter	Salsichão
+Local favorite ［use］	O preferido da região ［usar］
+Hamburger	Hambúrguer
+１００％ US Grade A ［use］	１００％ tipo A dos EUA ［usar］
+Pizza	Pizza
+New York style！ ［use］	Estilo Nova York！ ［usar］
+Cheese	Queijo
+Delicious cheese ［use］	Queijo delicioso ［usar］
+Ham and eggs	Ovos presunto
+Increases cholesterol ［use］	Aumenta o colesterol ［usar］
+Omelette	Omelete
+Western omelette ［use］	Omelete ocidental ［usar］
+Morning set	Café da manhã
+Eggs， toast and coffee ［use］	Ovos， torrada e café ［usar］
+Lunch A	Almoço A
+Lunch set A ［use］	Prato feito A ［usar］
+Lunch B	Almoço B
+Lunch set B ［use］	Prato feito B ［usar］
+Curry rice	Arroz curry
+Cooked with coconut milk ［use］	Feito com leite de coco ［usar］
+Gyros plate	Prato de gyros
+With fries ［use］	Com fritas ［usar］
+Spaghetti	Espaguete
+Spaghetti Carbonara ［use］	Espaguete à carbonara ［usar］
+Grape juice	Suco de uva
+Sparkling juice ［use］	Suco com gás ［usar］
+Barley tea	Chá de cevada
+Cool barley tea ［use］	Chá de cevada gelado ［usar］
+Green tea	Chá verde
+Japanese green tea ［use］	Chá verde japonês ［usar］
+Natou	Natto
+Smelly fermented soybean ［use］	Soja fermentada fedida ［usar］
+Ramen	Lámen
+Chinese ramen noodles ［use］	Lámen chinês ［usar］
+Miso soup	Sopa missô
+Japanese miso soup ［use］	Sopa de missô japonesa ［usar］
+Sushi	Sushi
+Toro， ebi， tamago ［use］	Toro， ebi， tamago ［usar］
+Pork bun	Pão de porco
+Chinese pork bun ［use］	Pão chinês de porco ［usar］
+Red bean bun	Pão de feijão
+Chinese red bean bun ［use］	Pão de feijão doce ［usar］
+Chinese bun	Pão chinês
+Vegetable steamed bun ［use］	Pão de legumes no vapor ［usar］
+Dim Sum set	Dim Sum
+３ Dim Sum dishes ［use］	３ pratos de dim sum ［usar］
+Pot roast	Carne panela
+Castlevania pot roast ［use］	Carne de panela ［usar］
+Sirloin	Contrafilé
+Sirloin steak ［use］	Bife de contrafilé ［usar］
+Turkey	Peru
+Roast turkey ［use］	Peru assado ［usar］
+Meal ticket	Vale-refeição
+Mystery food ticket ［use］	Vale de comida surpresa ［usar］
+Neutron bomb	Bomba nêutron
+Damages all enemies ［use］	Fere todos os inimigos ［usar］
+Power of Sire	Poder do Pai
+Pentagram	Pentagrama
+Bat Pentagram	Pentag.morcego
+Shuriken	Shuriken
+Japanese throwing star ［use］	Estrela de arremesso ［usar］
+Cross shuriken	Shuriken cruz
+Powerful throwing star ［use］	Estrela forte ［usar］
+Buffalo star	Estrela búfalo
+Razor−sharp master star ［use］	Estrela afiadíssima ［usar］
+Flame star	Estrela chama
+Flaming throwing star ［use］	Estrela em chamas ［usar］
+TNT	TNT
+Creates pillar of flame ［use］	Cria uma coluna de fogo ［usar］
+Bwaka knife	Faca Bwaka
+Bwaka throwing knife ［use］	Faca de arremesso Bwaka ［usar］
+Boomerang	Bumerangue
+Anti−aerial weapon ［use］	Arma antiaérea ［usar］
+Javelin	Dardo
+Throwing spear ［use］	Lança de arremesso ［usar］
+Tyrfing	Tyrfing
+Cursed dark sword	Espada sombria amaldiçoada
+Namakura	Namakura
+Poorly made sword ［２ hand］	Espada mal feita ［２ mãos］
+Knuckle duster	Soco-inglês
+Iron studded brass knuckles	Soco−inglês com cravos
+Gladius	Gládio
+Sword of ancient Rome	Espada da Roma antiga
+Scimitar	Cimitarra
+Single edged curved sword	Espada curva de um gume
+Cutlass	Alfanje
+Sword of the English Navy	Espada da Marinha inglesa
+Saber	Sabre
+Light cavalry sword	Espada leve de cavalaria
+Falchion	Falchion
+Norman curved sword	Espada curva normanda
+Broadsword	Espada larga
+Simple mercenary’s sword	Espada simples de mercenário
+Bekatowa	Bekatowa
+Plain， easy−to−use war sword 	Espada de guerra fácil de usar
+Damascus sword	Espada Damasco
+Fine sword honed to razor−edge	Espada fina， afiada ao máximo
+Hunter sword	Espada caçador
+Ivory handled hunting sword	Espada de caça， cabo de marfim
+Estoc	Estoque
+German thrust sword ［２ hand］	Estocada alemã ［２ mãos］
+Bastard sword	Espada bastard
+Standard sword	Espada padrão
+Jewel knuckles	Soco de joias
+Jewel reinforced knuckles	Soco−inglês com joias
+Claymore	Claymore
+Scotch two−handed sword 	Espada escocesa de duas mãos
+Talwar	Talwar
+Curved Indian sword	Espada curva indiana
+Katana	Katana
+Unsigned katana ［２ hand］	Katana sem assinatura ［２ mãos］
+Flamberge	Flamberge
+Flame−edged sword ［２ hand］	Gume ondulado ［２ mãos］
+Iron Fist	Punho de ferro
+Owned by Karate master	Era de um mestre de caratê
+Zwei hander	Montante
+German two−handed sword	Espada alemã de duas mãos
+Sword of Hador	Espada Hador
+House of Hador heirloom	Relíquia da Casa de Hador
+Luminus	Luminus
+Sword forged by elves	Forjada pelos elfos
+Harper	Harper
+The sword named Harper	A espada chamada Harper
+Obsidian sword	Espada obsid.
+Two−handed obsidian sword	Espada de obsidiana， ２ mãos
+Gram	Gram
+The sword named Gram	A espada chamada Gram
+Jewel sword	Espada de joia
+Transforms enemies into jewels	Transforma inimigos em joias
+Mormegil	Mormegil
+Black sword − strong vs． holy	Espada negra − forte c． sagrado
+Firebrand	Lâmina de fogo
+Fire sword of Oberon	Espada de fogo de Oberon
+Thunderbrand	Lâmina trovão
+Lightning sword of Indra	Espada do raio de Indra
+Icebrand	Lâmina de gelo
+Ice sword of Mim	Espada de gelo de Mim
+Stone sword	Espada pedra
+May ””petrify”” enemies．．．	Pode ””petrificar”” inimigos．．．
+Holy sword	Espada sagrada
+Cross hilt − strong vs． undead	Cabo em cruz − forte c． mortos
+Terminus Est	Terminus Est
+Poisoned executioner’s sword	Espada envenenada de carrasco
+Marsil	Marsil
+Powerful sword of flame	Espada poderosa de fogo
+Dark Blade	Lâmina sombria
+Heaven sword	Espada celeste
+Enchanted floating sword	Espada encantada que flutua
+Fist of Tulkas	Punho Tulkas
+Blessed by Tulkas the Valar	Abençoado pelo Valar Tulkas
+Gurthang	Gurthang
+Gets stronger when bloodied	Fica mais forte com sangue
+Mourneblade	Mourneblade
+Feeds upon enemy’s souls	Alimenta−se das almas inimigas
+Alucard sword	Espada Alucard
+Mother’s family heirloom	Herança da família da mãe
+Mablung Sword	Espada Mablung
+Spirit sword − improves DEF	Espada espiritual − mais DEF
+Badelaire	Badelaire
+Power increases with game play	Fica mais forte com o jogo
+Sword Familiar	Espada famil.
+Sentient sword familiar	Familiar espada consciente
+Great Sword	Espadão
+Greatsword of Aubec ［２］	O espadão de Aubec ［２］
+Mace	Maça
+Iron cudgel	Porrete de ferro
+Morningstar	Estrela-d'alva
+Spiked iron club	Clava de ferro com cravos
+Holy rod	Cetro sagrado
+Anointed rod   	Cetro ungido
+Star flail	Mangual estrel
+Flail with spiked balls 	Mangual de bolas com cravos
+Moon rod	Cetro lunar
+Rod with lunar markings	Cetro com marcas da lua
+Chakram	Chakram
+Sikh steel throwing ring	Aro sikh de aço para arremesso
+Fire boomerang	Bumerang. fogo
+Flaming boomerang ［use］	Bumerangue em chamas ［usar］
+Iron ball	Bola de ferro
+Plate Lord’s iron ball ［use］	Bola do Lorde Placa ［usar］
+Holbein dagger	Adaga Holbein
+Swift upper diagonal attack	Ataque rápido na diagonal
+Blue knuckles	Soco azul
+Knuckles for uppercut−use	Soco−inglês para gancho
+Dynamite	Dinamite
+Powerful！ Be careful．．． ［use］	Forte！ Cuidado．．． ［usar］
+Osafune katana	Katana Osafune
+Osafune−made katana ［２ hand］	Katana de Osafune ［２ mãos］
+Masamune	Masamune
+Legendary Masamune katana ［２］	A lendária katana Masamune ［２］
+Muramasa	Muramasa
+Bloodthirsty sword ［２ hand］	Sedenta de sangue ［２ mãos］
+Heart Refresh	Corações
+Restores ５００ hearts ［use］	Recupera ５００ corações ［usar］
+Runesword	Espada rúnica
+Flying rune−inscribed sword	Espada voadora com runas
+Antivenom	Antídoto
+Cures poisoning ［use］ 	Cura o veneno ［usar］
+Uncurse	Desmaldição
+Removes curse ［use］ 	Tira a maldição ［usar］
+Life apple	Maçã da vida
+Heals ［Familiar use only］	Cura ［só familiar］
+Hammer	Martelo
+Unpetrify ［Familiar use only］	Despetrifica ［só familiar］
+Str. potion	Poção força
+Temporarily raises STR ［use］	Aumenta FOR por um tempo ［usar］
+Luck potion	Poção sorte
+Temporarily raises LCK ［use］	Aumenta SOR por um tempo ［usar］
+Smart potion	Poção intel.
+Temporarily raises INT ［use］	Aumenta INT por um tempo ［usar］
+Attack potion	Poção ataque
+Temporarily raises ATT ［use］	Aumenta ATQ por um tempo ［usar］
+Shield potion	Poção defesa
+Temporarily raises DEF ［use］	Aumenta DEF por um tempo ［usar］
+Resist fire	Contra fogo
+Brief resistance to fire ［use］	Resiste ao fogo um tempo ［usar］
+Resist thunder	Contra raio
+Resistance to lightning ［use］	Resiste ao raio ［usar］
+Resist ice 	Contra gelo
+Brief resistance to ice ［use］	Resiste ao gelo um tempo ［usar］
+Resist stone	Contra pedra
+Resistance to stone ［use］	Resiste à petrificação ［usar］
+Resist holy	Contra sagrado
+Resistance to holy ［use］	Resiste ao sagrado ［usar］
+Resist dark	Contra trevas
+Resistance to darkness ［use］	Resiste às trevas ［usar］
+Potion	Poção
+Restores some HP ［use］	Recupera um pouco de HP ［usar］
+High potion	Poção forte
+Restores about half HP ［use］	Recupera metade do HP ［usar］
+Elixir	Elixir
+Restores all HP ［use］	Recupera todo o HP ［usar］
+Manna prism	Prisma de mana
+Restores all MP ［use］	Recupera todo o MP ［usar］
+Vorpal blade	Lâmina vorpal
+Slices cleanly through enemies	Corta os inimigos sem esforço
+Crissaegrim	Crissaegrim
+Countless blades dice enemy	Lâminas sem fim picam o inimigo
+Yasutsuna	Yasutsuna
+Yasutsuna−made katana ［２ hand］	Katana de Yasutsuna ［２ mãos］
+Library card	Cartão bibliot
+Enchanted library card ［use］	Cartão da biblioteca ［usar］
+Alucart shield	Escudo Alucart
+Resembles family shield	Parece o escudo da família
+Alucart sword	Espada Alucart
+Resembles family sword	Parece a espada da família
+
+# ---- Armaduras, elmos, capas e acessórios ----
+Unequip	Tirar
+Cloth tunic	Túnica de pano
+Simple cloth tunic	Túnica simples de pano
+Hide cuirass	Couraça couro
+Tanned leather cuirass	Couraça de couro curtido
+Bronze cuirass	Couraça bronze
+Iron cuirass	Couraça ferro
+Steel cuirass	Couraça aço
+Silver plate	Peitoral prata
+Silver breastplate	Peitoral de prata
+Gold plate	Peitoral ouro
+Gold breastplate	Peitoral de ouro
+Platinum mail	Malha platina
+Platinum breastplate	Peitoral de platina
+Diamond plate	Peitoral diam.
+Diamond breastplate	Peitoral de diamante
+Fire mail	Malha de fogo
+Strong vs． fire−based attacks	Forte contra ataques de fogo
+Lightning mail	Malha do raio
+Strong vs． lightning attacks	Forte contra ataques de raio
+Ice mail	Malha de gelo
+Strong vs． ice−based attacks	Forte contra ataques de gelo
+Mirror cuirass	Couraça espelh
+Polished to resist stoning	Polida para não petrificar
+Spike Breaker	Quebra-espinho
+Spike−breaking armor	Armadura que quebra espinhos
+Alucard mail	Malha Alucard
+Resists fire， lightning， ice	Resiste a fogo， raio e gelo
+Dark armor	Armadura negra
+Impervious to evil attacks	Imune a ataques malignos
+Healing mail	Malha cura
+Restores HP while walking	Recupera HP ao andar
+Holy mail	Malha sagrada
+Strong vs． holy attacks	Forte contra ataques sagrados
+Walk armor	Armadura andar
+DEF increases with map coverage	DEF sobe com o mapa explorado
+Brilliant mail	Malha brilhant
+Increases sub−weapon strength	Fortalece a arma secundária
+Mojo mail	Malha mojo
+Increases magic attack power	Aumenta o ataque mágico
+Fury plate	Peitoral fúria
+DEF goes up when damage taken	DEF sobe ao levar dano
+Dracula tunic	Túnica Drácula
+Embroidered nobleman’s tunic	Túnica bordada de nobre
+God's Garb	Traje divino
+Strongest of all armor	A armadura mais forte
+Axe Lord armor	Armad. Machado
+Wearer becomes an Axe Knight	Vira um Cavaleiro Machado
+Sunglasses	Óculos de sol
+Cool looking sunglasses	Óculos de sol estilosos
+Ballroom mask	Máscara baile
+Mask used at a ball	Máscara de baile
+Bandanna	Bandana
+Protects sensitive head parts	Protege a cabeça
+Felt hat	Chapéu feltro
+Velvet hat	Chapéu veludo
+Goggles	Óculos proteç.
+Comfortable eye protection	Protege os olhos com conforto
+Leather hat	Chapéu couro
+Tanned leather hat	Chapéu de couro curtido
+Holy glasses	Óculos sagrado
+Sees beyond magical curses	Vê através de feitiços
+Steel helm	Elmo de aço
+Standard adventurer’s helm	Elmo comum de aventureiro
+Stone mask	Máscara pedra
+Ancient ceremonial stone mask	Máscara cerimonial antiga
+Circlet	Tiara
+Gold circlet	Tiara de ouro
+Restores HP by holy damage	Dano sagrado recupera HP
+Ruby circlet	Tiara de rubi
+Restores HP by fire damage	Dano de fogo recupera HP
+Opal circlet	Tiara de opala
+Restores HP by ice damage	Dano de gelo recupera HP
+Topaz circlet	Tiara topázio
+Restores HP by poison damage	Dano de veneno recupera HP
+Beryl circlet	Tiara berilo
+Heals HP by lightning damage	Dano de raio recupera HP
+Cat-eye circl.	Tiara olhogato
+Big HP restore by cat damage	Dano de gato recupera muito HP
+Coral circlet 	Tiara de coral
+Immune to curses	Imune a maldição
+Dragon helm	Elmo dragão
+Frightens enemy， lowers DEF	Assusta o inimigo， baixa DEF
+Silver crown	Coroa de prata
+Increases Intelligence	Aumenta a inteligência
+Wizard hat	Chapéu de mago
+Wide−brimmed for protection	Aba larga para proteger
+Cloth cape	Capa de pano
+Well−made but shabby looking	Bem feita， mas surrada
+Reverse cloak	Capa reversív.
+Dual colored reversible cape	Capa reversível de duas cores
+Elven cloak	Capa élfica
+Perfect for forest camouflage	Ótima para se esconder na mata
+Crystal cloak	Capa cristal
+Enchanted semi−invisible cape 	Capa encantada quase invisível
+Royal cloak	Capa real
+Gorgeous blue cape	Linda capa azul
+Blood cloak	Capa de sangue
+Converts damage to hearts	Converte o dano em corações
+Joseph's cloak	Capa de Joseph
+Select color ［System Menu］	Escolha a cor ［Sistema］
+Twilight cloak	Capa crepúsc.
+Black cape for vampires	Capa negra para vampiros
+Moonstone	Pedra da lua
+Improves status after sunset	Melhora tudo após o pôr do sol
+Sunstone	Pedra do sol
+Improves status after sunrise	Melhora tudo após o amanhecer
+Bloodstone	Pedra sangue
+Improves blood−healing ability	Cura mais com sangue
+Staurolite	Estaurolita
+Strengthens power of cross	Fortalece o poder da cruz
+Ring of Pales	Anel de Pales
+Ring with holy powers	Anel com poderes sagrados
+Zircon	Zircônia
+Sparkling ring ［salable］	Anel brilhante ［vendável］
+Aquamarine	Água-marinha
+Fairly valuable ring ［salable］	Anel de algum valor ［vendável］
+Turquoise	Turquesa
+Onyx	Ônix
+Valuable ring ［salable］	Anel valioso ［vendável］
+Garnet	Granada
+Opal	Opala
+Diamond	Diamante
+Highly valuable ring ［salable］	Anel valiosíssimo ［vendável］
+Lapis lazuli	Lápis-lazúli
+Jewel which brings luck	Joia que traz sorte
+Ring of Ares	Anel de Ares
+Confers strength of ２４ men	Dá a força de ２４ homens
+Gold Ring	Anel de ouro
+Inscription ””Wear．．．Clock．．．””	Inscrição ””Use．．．Relógio．．．””
+Silver Ring	Anel de prata
+Inscription ””．．．in．．．Tower””	Inscrição ””．．．na．．．Torre””
+Ring of Varda	Anel de Varda
+Golden ring to rule over all！	Anel que reina sobre todos！
+Ring of Arcana	Anel Arcano
+Increases rare item appearance	Faz aparecer mais itens raros
+Mystic pendant	Pingente míst.
+Increases MP restoration rate	Recupera MP mais rápido
+Heart broach	Broche coração
+Reduces heart consumption	Gasta menos corações
+Necklace of J	Colar de J
+Gauntlet	Manopla
+Ankh of Life	Ankh da Vida
+Improves heal item power	Itens de cura curam mais
+Ring of Feanor	Anel de Feanor
+Increases overall strength	Aumenta toda a força
+Medal	Medalha
+Talisman	Talismã
+May absorb damage taken	Pode absorver o dano
+Duplicator	Duplicador
+Duplicates ［use］ items	Duplica itens de ［usar］
+King's stone	Pedra do Rei
+Gemstone buckle STR＋１０	Fivela de pedra FOR＋１０
+Covenant stone	Pedra Aliança
+Gemstone buckle STR＋１５	Fivela de pedra FOR＋１５
+Nauglamir	Nauglamír
+Dwarven necklace DEF＋１５ 	Colar anão DEF＋１５
+Secret boots	Botas secretas
+Discreetly increases height！	Aumenta a altura em segredo！
+Alucart mail	Malha Alucart
+Resists fire， lightning， ice？	Resiste a fogo， raio e gelo？
+DEF＋１ ATT ＋１	DEF＋１ ATQ ＋１
+ATT＋５	ATQ＋５
+
+# ---- Bestiário (8x8, até 15 letras; nomes próprios ficam) ----
+Axe Knight	Cav. Machado
+Sword Lord	Lorde Espada
+Skelerang	Esquelerangue
+Bloody Zombie	Zumbi Sangrento
+Flying Zombie	Zumbi Voador
+Diplocephalus	Diplocéfalo
+Owl Knight	Cav. Coruja
+Owl	Coruja
+Lesser Demon	Demônio Menor
+Merman	Tritão
+Gorgon	Górgona
+Armor Lord	Lorde Armadura
+Black Panther	Pantera Negra
+Dark Octopus	Polvo Sombrio
+Flea Man	Homem-Pulga
+Flea Armor	Pulga Armadura
+White Dragon	Dragão Branco
+Bone Ark	Arca de Ossos
+Flea Rider	Pulga Montada
+Marionette	Marionete
+Wereskeleton	Lobisqueleto
+Large Slime	Gosma Grande
+Slime	Gosma
+Phantom Skull	Crânio Fantasma
+Flail Guard	Guarda Mangual
+Blood Skeleton	Esq. Sangrento
+Hellfire Beast	Fera Infernal
+Skeleton	Esqueleto
+Discus Lord	Lorde Disco
+Fire Demon	Demônio de Fogo
+Spittle Bone	Osso Cuspidor
+Skeleton Ape	Macaco Esquel.
+Stone Rose	Rosa de Pedra
+Ectoplasm	Ectoplasma
+Bone Pillar	Pilar de Ossos
+Spear Guard	Guarda Lança
+Plate Lord	Lorde Placa
+Frozen Shade	Sombra Gélida
+Bone Musket	Osso Mosquete
+Dodo Bird	Dodô
+Bone Scimitar	Osso Cimitarra
+Toad	Sapo
+Frog	Rã
+Bone Archer	Osso Arqueiro
+Zombie	Zumbi
+Grave Keeper	Coveiro
+Tombstone	Lápide
+Blue Raven	Corvo Azul
+Black Crow	Gralha Negra
+Jack O'Bones	Jack O'Bones
+Bone Halberd	Osso Alabarda
+Yorick	Yorick
+Skull	Caveira
+Blade Master	Mestre Lâmina
+Blade Soldier	Soldado Lâmina
+Nova Skeleton	Esqueleto Nova
+Winged Guard	Guarda Alado
+Spectral Sword	Espada Espectr.
+Poltergeist	Poltergeist
+Lossoth	Lossoth
+Valhalla Knight	Cav. Valhalla
+Spectral Sword 	Espada Espectr.
+Puppet Sword	Espada Boneca
+Spear	Lança
+Orobourous	Ouroboros
+Oruburos	Ouroboros
+Oruburos Rider	Cav. Ouroboros
+Dragon Rider	Cav. Dragão
+Dhuron	Dhuron
+Fire Warg	Warg de Fogo
+Warg Rider	Cav. de Warg
+Cave Troll	Troll Caverna
+Thornweed	Erva Espinho
+Corpseweed	Erva Cadáver
+Venus Weed	Erva Vênus
+Bomb Knight	Cav. Bomba
+Rock Knight	Cav. Rocha
+Greater Demon	Demônio Maior
+Warg	Warg
+Slinger	Fundeiro
+Corner Guard	Guarda Canto
+Bitterfly	Mariposa Amarga
+Spiked Ball	Bola de Cravos
+Gurkha	Gurkha
+Blade	Lâmina
+Ouija Table	Mesa Ouija
+Sniper of Goth	Atirador Goth
+Galamoth	Galamoth
+Minotaurus	Minotauro
+Werewolf	Lobisomem
+Paranthropus	Parantropo
+Mudman	Homem de Lama
+Ghost Dancer	Dançarina Fant.
+Frozen Half	Meio Gélido
+Salem Witch	Bruxa de Salém
+Azaghal	Azaghal
+Gremlin	Gremlin
+Hunting Girl	Caçadora
+Vandal Sword	Espada Vândala
+Salome	Salomé
+Ctulhu	Cthulhu
+Malachi	Malaquias
+Harpy	Harpia
+Slogra	Slogra
+Spellbook	Grimório
+Magic Tome	Tomo Mágico
+Doppleganger10	Doppelganger10
+Gaibon	Gaibon
+Skull Lord	Lorde Caveira
+Lion	Leão
+Tin man	Homem de Lata
+Akmodan II	Akmodan II
+Cloaked knight	Cav. Encapuzado
+Darkwing Bat	Morcego Asa Neg
+Fishhead	Cabeça de Peixe
+Karasuman	Karasuman
+Imp	Diabinho
+Balloon pod	Balão
+Scylla	Cila
+Scylla wyrm	Serpe de Cila
+Granfaloon	Granfaloon
+Hippogryph	Hipogrifo
+Medusa Head	Cabeça Medusa
+Archer	Arqueiro
+Richter Belmont	Richter Belmont
+Scarecrow	Espantalho
+Schmoo	Schmoo
+Beezelbub	Belzebu
+Fake Trevor	Falso Trevor
+Fake Grant	Falso Grant
+Fake Sypha	Falsa Sypha
+Succubus	Súcubo
+Killer Fish	Peixe Assassino
+Death	Morte
+Cerberos	Cérbero
+Medusa	Medusa
+The Creature	A Criatura
+Doppleganger40	Doppelganger40
+Stone Skull	Caveira Pedra
+Minotaur	Minotauro
+Blue Venus Weed	Erva Vênus Azul
+Guardian	Guardião
+
+# ---- Tela de save/carregar (SEL, 8x8): o nome da área são 2 linhas; "A|B" =
+# par do src/st/sel/select.c, trocado junto (até 12 letras por linha) ----
+Marble|Gallery	Galeria de|Mármore
+Outer|Wall	Muralha|Externa
+Long|Library	Biblioteca|Longa
+Catacombs|	Catacumbas|
+Olrox's|Quarters	Aposentos|de Olrox
+Abandoned|Mine	Mina|Abandonada
+Royal|Chapel	Capela|Real
+Entrance|	Entrada|
+Underground|Caverns	Cavernas|Subterrâneas
+Colosseum|	Coliseu|
+Castle|Keep	Torre do|Castelo
+Alchemy|Laboratory	Laboratório|de Alquimia
+Black Marble|Gallery	Galeria de|Mármore Neg.
+Reverse|Outer Wall	Muralha Ext.|Invertida
+Forbidden|Library	Biblioteca|Proibida
+Floating|Catacombs	Catacumbas|Flutuantes
+Death Wing's|Lair	Covil da|Asa da Morte
+Cave|	Caverna|
+Anti-Chapel|	Anticapela|
+Reverse|Entrance	Entrada|Invertida
+Reverse|Caverns	Cavernas|Invertidas
+Reverse|Colosseum	Coliseu|Invertido
+Reverse|Keep	Torre|Invertida
+Reverce|Caverns	Cavernas|Invertidas
+Reverce|Colosseum	Coliseu|Invertido
+Reverce|Keep	Torre|Invertida
+Necromancy|Laboratory	Lab. de|Necromancia
+Select	Escolher
+Decide	Confirmar
+Cancel	Cancelar
+Input	Digitar
+Not for-	Não forma-
+Yes	Sim
+No	Não
+Confirm	Confirmar
+Error	Erro
+matted	tado
+Cansel	Cancelar
+Not initialized	Não iniciado
+
+# ---- Loja do Bibliotecário (src/st/lib/e_shop.c, 8x8) ----
+Number	Quantidade
+Equipped	Equipado
+Not equipped	Não equipado
+Jewel of Open	Joia Abertura
+Castle map	Mapa castelo
+Magic scroll 1	Pergaminho 1
+Magic scroll 2	Pergaminho 2
+Magic scroll 3	Pergaminho 3
+Magic scroll 4	Pergaminho 4
+Magic scroll 5	Pergaminho 5
+Minotaur&Werewolf	Minotauro&Lobis.
+Slogra&Gaibon	Slogra&Gaibon
+Beelzebub	Belzebu
+Trevor&Grant&Sypha	Trevor&Grant&Sypha
+Cerberus	Cérbero
+Lord Dracula	Lorde Drácula
+None	Nada
+Axe	Machado
+HOL	SAG
+DRK	TRV
+FIR	FOG
+THU	RAI
+ICE	GEL
+H2O	ÁGU
+STN	PED
+PSN	VEN
+CUR	MAL
+CUT	COR
+HIT	IMP
+LV	NV
+Exp	Exp
+Drop Items	Deixa cair
+No.	Nº
+Strong VS.	Resiste a
+Immune	Imune a
+Weak VS.	Fraco a
+Absorb	Absorve
+Metamorphosis 1	Metamorfose 1
+Prologue	Prólogo
+Dance of Illusions	Dança das Ilusões
+Moonlight Nocturne	Noturno ao Luar
+Prayer	Oração
+Dracula's Castle	Castelo de Drácula
+Dance of Gold	Dança do Ouro
+Marble Gallery	Galeria de Mármore
+Tower of Mist	Torre da Névoa
+Wood Carving Partita	Partita Entalhada
+Door of Holy Spirits	Porta dos Espíritos
+Festival of Servants	Festa dos Servos
+Land of Benediction	Terra da Bênção
+Requiem for the Gods	Réquiem aos Deuses
+Crystal Teardrop	Lágrima de Cristal
+Abandoned Pit	Poço Abandonado
+Rainbow Cemetery	Cemitério Arco-íris
+Silence	Silêncio
+Lost Painting	Quadro Perdido
+Dance of Pales	Dança Pálida
+Curse Zone	Zona Maldita
+Enchanted Banquet	Banquete Encantado
+Wandering Ghosts	Fantasmas Errantes
+The Tragic Prince	O Príncipe Trágico
+Door to the Abyss	Porta para o Abismo
+Heavenly Doorway	Portal Celestial
+Death Ballad	Balada da Morte
+Blood Relations	Laços de Sangue
+Metamorphosis 2	Metamorfose 2
+Finale Toccata	Tocata Final
+Black Banquet	Banquete Negro
+Metamorphosis 3	Metamorfose 3
+I am the wind	Eu sou o vento
+
+# ---- Nomes nas cenas (retrato, 8x8) ----
+Master Librarian	Bibliotecário
+Ferryman	Barqueiro
+Dracula	Drácula
+
+# ---- Salvar no jogo (src/dra/62DEC.c, 12x16; cada linha é um texto) ----
+Data saved．	Jogo salvo．
+Memory Card	Memory Card
+  not found．	  não achado．
+not detected．	não encontrado．
+is Defective．	com defeito．
+Memory Card is	O Memory Card
+not formatted．	não está formatado．
+Cannot	Não dá para
+overwrite file．	gravar por cima．
+overwrite．	gravar por cima．
+No game	Nenhum jogo
+data found．	salvo encontrado．
+   ０ memory	   ０ blocos
+blocks available．	blocos livres．
+No block	Nenhum bloco
+available．	livre．
+  Memory card	  Memory Card
+  format error．	  erro ao formatar．
+Failed	Falhou
+to format．	ao formatar．
+  Select the slot．	  Escolha a entrada．
+ Slot １	 Entrada １
+ Slot ２	 Entrada ２
+ Wish to format？	 Formatar？
+Format？	Formatar？
+ Overwrite data？	 Gravar por cima？
+Overwrite？	Gravar por cima？
+   Wish to save？	   Quer salvar？
+    Save？	    Salvar？
+Yes 	Sim 
+  No  	  Não 
+ No  	 Não 
+
+# ---- Menu Sistema (src/dra/menu.c, 12x16) ----
+Button set−up	Botões
+Select front／back of reversible cloak	Escolha o lado da capa reversível
+Custom cloak settings	Cores da capa
+Window color settings	Cor das janelas
+Sound settings	Som
+Time from game start	Tempo desde o começo
+Assign the function to each button．	Escolha a função de cada botão．
+
+# ---- Tela de arquivos / título (src/st/sel, 12x16) ----
+− New Game −	− Novo Jogo −
+− Change Name −	− Trocar Nome −
+− Copy File −	− Copiar Arquivo −
+− Erase File −	− Apagar Arquivo −
+Checking Memory Card．	Lendo o Memory Card．
+Do not remove Memory Card．	Não tire o Memory Card．
+You won’t be able to save	Você não vai poder salvar
+your game． Is that OK？	o jogo． Tudo bem？
+Select file to be loaded．	Escolha o jogo a carregar．
+Press Start button	Aperte START
+to bigin new game．	para um jogo novo．
+to begin new game．	para um jogo novo．
+Select New Game	Escolha Novo Jogo
+to start from beginning．	para começar do início．
+Input ””RICHTER”” to play	Digite ””RICHTER”” para jogar
+as Richter Belmont．	com Richter Belmont．
+No data found	Nenhum jogo salvo
+on this Memory Card．	neste Memory Card．
+Select the file	Escolha o arquivo
+you wish to rename．	para trocar o nome．
+Changing Name．	Trocando o nome．
+Name changed．	Nome trocado．
+Loading error．	Erro ao carregar．
+Save error．	Erro ao salvar．
+Select file	Escolha o arquivo
+to be copied．	para copiar．
+Where do you want	Para onde você
+to copy to？	quer copiar？
+OK to overwrite data？	Gravar por cima？
+Copying data．	Copiando．
+File copied．	Arquivo copiado．
+to be erased．	para apagar．
+Is it OK to erase file？	Apagar o arquivo？
+File erased．	Arquivo apagado．
+Delete error．	Erro ao apagar．
+Loading Memory Card．	Lendo o Memory Card．
+Version error．	Erro de versão．
+Format Memory Card	Formatar o Memory Card
+in slot １？	da entrada １？
+Formatting completed．	Formatado．
+Formatting error．	Erro ao formatar．
+in slot ２？	da entrada ２？
+SPECIAL     	ESPECIAL    
+
+# ---- Bibliotecário: menu e bestiário (src/st/lib/e_shop.c, 12x16; @ = nova linha, até ~28 por linha) ----
+Buy item	Comprar
+Tactics	Táticas
+Enemy list	Inimigos
+Sound test	Músicas
+Exit	Sair
+Sell gem	Vender joia
+Basic map of Dracula’s castle	Mapa básico do castelo
+Contains ””Dark Metamorphosis””	Ensina ””Metamorfose Sombria””
+Contains ””Summon Spirit””	Ensina ””Invocar Espírito””
+Contains ””Hellfire””	Ensina ””Fogo Infernal””
+Contains ””Tetra Spirits””	Ensina ””Tetra Espírito””
+Contains ””Soul Steal””	Ensina ””Roubo de Alma””
+Destroyed by Richter in １７９２．（５ years ago）	Vencido por Richter em １７９２．（５ anos atrás）
+Revives due to blood soaked@bones．	Revive pelos ossos@encharcados de sangue．
+Vampire bats．@Feared as servants of evil．	Morcegos vampiros．@Temidos servos do mal．
+Indestructible spinning skull．	Caveira giratória imortal．
+Fresh corpses．@Magically animated．	Cadáveres frescos．@Animados por magia．
+Legendary ””creature””．@Attacks all invaders．	A lendária ””criatura””．@Ataca todo invasor．
+Magically animated skeleton．	Esqueleto animado por magia．
+Wolves which guard castle @entrance．	Lobos que guardam a @entrada do castelo．
+Ferocious skeleton @swordsman．	Esqueleto espadachim @feroz．
+Fireball−spitting Merman．@Largest of merman kind．	Tritão que cospe fogo．@O maior dos tritões．
+４−legged skeleton．@Drips poison．	Esqueleto de ４ patas．@Pinga veneno．
+Low level axe knight．	Cavaleiro machado fraco．
+Eastern Church soldiers @dispatched ３００ years ago．	Soldados da Igreja do Leste@enviados há ３００ anos．
+Bone−hurling skeleton．	Esqueleto que atira ossos．
+Possessed Ouija table．	Mesa Ouija possuída．
+Boomerang wielding skeleton．	Esqueleto com bumerangue．
+Plant with razor−sharp @leaves．	Planta de folhas @afiadíssimas．
+Fire−breathing flying demon．	Demônio voador que solta fogo．
+Low level flaming ghosts．	Fantasmas de fogo fracos．
+Demonic puppet from Hell．	Boneco demoníaco do Inferno．
+Demon with enchanted spear．	Demônio de lança encantada．
+Nauseating two−headed @beast． Which is the head？	Fera nojenta de duas @cabeças． Qual é a cabeça？
+Strange human−like creature．@Jumps like a flea．	Criatura quase humana．@Pula como uma pulga．
+From Medusa’s hair．	Do cabelo da Medusa．
+Novice of twin−bladed @combat．	Novato no combate de @duas lâminas．
+Skeletons equipped with @rifles．	Esqueletos armados @com rifles．
+From Medusa’s hair．@Can petrify．	Do cabelo da Medusa．@Petrifica．
+Heavily armored knight with @iron ball．	Cavaleiro blindado com @bola de ferro．
+Mutated plant．@Seeds petrify．	Planta mutante．@As sementes petrificam．
+Well armored axe knight．	Cavaleiro machado blindado．
+Fire and ice demon．@Seems reluctant to fight．	Demônio de fogo e gelo．@Parece não querer lutar．
+Skeleton archer equipped @with bow．	Esqueleto arqueiro @armado de arco．
+Cannon built of white @dragon skulls．	Canhão feito de crânios @de dragão branco．
+Shape−shifting demon．	Demônio que muda de forma．
+Local barnyard owl Mutated @by castle’s influence．	Coruja do celeiro mudada @pelo poder do castelo．
+Executed soldier’s head．@Hunting for vengeance．	Cabeça de soldado executado．@Quer vingança．
+Snake living off Scylla．	Serpente que vive da Cila．
+Animated ape skeleton．@Hurls wooden barrels．	Esqueleto de macaco．@Atira barris de madeira．
+Armored warrior with @naginata．	Guerreiro de armadura @com naginata．
+Book of beginner’s spells．	Livro de feitiços básicos．
+Slow−flying skeleton warrior．	Esqueleto guerreiro voa lento．
+Physical manifestations of @bodiless tormented souls．	Forma física de almas @atormentadas sem corpo．
+Knight armed with @Greatsword．	Cavaleiro armado de @espadão．
+Toad magically enlarged by @demonic baptism．	Sapo aumentado por um @batismo demoníaco．
+Heavily armored undead @warrior．	Guerreiro morto−vivo @de armadura pesada．
+Armored guard．@Strong in perilous areas． 	Guarda de armadura．@Forte em lugares perigosos．
+Headless skeleton．@Wields a rapier．	Esqueleto sem cabeça．@Luta com rapieira．
+Cave−dwelling frog．	Rã das cavernas．
+Ice−wielding female spirit．	Espírito feminino do gelo．
+Book of ancient weapons．	Livro de armas antigas．
+Giant skull spirit．	Espírito de caveira gigante．
+Flesh−eating raven．	Corvo comedor de carne．
+Spirit of long−dead blue @raven．	Espírito de um corvo azul @morto há muito tempo．
+Skeleton equipped with @spiked iron flail．	Esqueleto armado com @mangual de ferro．
+Flea Man riding on specially @trained war−goose．	Homem−Pulga montado num @ganso de guerra treinado．
+Evil demon−sword． Causes @poltergeist phenomena．	Espada demoníaca． Causa @fenômenos poltergeist．
+Naginata−wielding skeleton．	Esqueleto com naginata．
+Mythological sea monster．	Monstro marinho mitológico．
+Invisible huntress spirit．	Espírito de caçadora invisível．
+Animated mud golem．	Golem de lama animado．
+Heavily armored knight @Attacks with trained owl．	Cavaleiro blindado． Ataca @com uma coruja treinada．
+Sword Lord wields sword @even when banished．	Lorde Espada luta com a @espada mesmo banido．
+Flea Man armed with axe and@shield．	Homem−Pulga com machado e@escudo．
+Part horse， lion and eagle．	Parte cavalo， leão e águia．
+Giant skeleton．	Esqueleto gigante．
+Monster made from gel．	Monstro feito de gel．
+Master of twin−bladed @combat．	Mestre no combate de @duas lâminas．
+Were panther skeleton．	Esqueleto de homem−pantera．
+Grave Keeper．@Master of unarmed combat．	Coveiro．@Mestre da luta sem armas．
+Pyromaniacal gremlin．	Gremlin piromaníaco．
+Creature with head of @woman and body of bird．	Criatura com cabeça de @mulher e corpo de pássaro．
+Bull−headed monster．	Monstro com cabeça de touro．
+Shape−shifting lycanthrope．	Licantropo que muda de forma．
+Portable skull shrine carried @by skeleton priests．	Altar de caveiras levado @por padres esqueletos．
+Bloodthirsty undead knight @who eternally seeks combat．	Cavaleiro morto−vivo que @busca a luta para sempre．
+Mysterious cloaked @swordsman．	Espadachim misterioso @de capa．
+Fish head guardian．	Guardião cabeça de peixe．
+Short magic−wielding demon．@Summons demonic allies．	Demônio baixinho e mágico．@Chama aliados demônios．
+Searches among graves and @knows much wise lore．	Anda entre túmulos e @sabe muitos segredos．
+Ghost witches from Salem．	Bruxas fantasmas de Salém．
+Eldest Giant brother．@Wields two huge daggers．	O irmão gigante mais velho．@Usa duas adagas enormes．
+Giant brother．@Wields a gurkha knife．	Irmão gigante．@Usa uma faca gurkha．
+Giant brother．@Uses huge steel hammer．	Irmão gigante．@Usa um martelo de aço．
+Discus−wielding armored @knight．	Cavaleiro de armadura @com disco．
+Demon Lord of Ravens．	Lorde Demônio dos Corvos．
+Monster created from slimy @gel substance．	Monstro feito de uma @gosma gelatinosa．
+Thunder−wielding demon．@Called ””Musician from Hell””．	Demônio do trovão．@O ””Músico do Inferno””．
+Watchdog of Hell．	O cão de guarda do Inferno．
+Master Fish−head．	Mestre Cabeça de Peixe．
+Magic−wielding vampire．@Rules upper part of castle．	Vampiro mago．@Manda no alto do castelo．
+Female demon．@Invades men’s dreams．	Demônio fêmea．@Invade o sonho dos homens．
+Gravestones possessed by @evil spirits of dead．	Lápides possuídas por @maus espíritos dos mortos．
+Watered with human blood．	Regada com sangue humano．
+The cowardly lion．	O leão covarde．
+Impaled man looking for brain．	Empalado atrás de um cérebro．
+Nightmarish creature．@Composed of many．	Criatura de pesadelo．@Feita de muitas．
+Monster nicknamed ””schmoo””．	Monstro apelidado ””schmoo””．
+Heartless tin man．	O homem de lata sem coração．
+Holds countless poison seeds．	Cheia de sementes venenosas．
+Skeleton eternally chasing @his own skull．	Esqueleto que persegue @a própria caveira．
+Bomb−tossing armored @knight．	Cavaleiro de armadura que @atira bombas．
+Zombies which attack even @when cut in half．	Zumbis que atacam mesmo @cortados ao meio．
+Mutated insect．@Visible only to magicians．	Inseto mutante．@Só magos o veem．
+Expert at throwing weapons．	Mestre em arremessar armas．
+Fiendishly accurate archer．	Arqueiro de mira diabólica．
+Half−man， half−wolf．	Meio homem， meio lobo．
+Liquid creature．@Takes black panther shape．	Criatura líquida．@Vira uma pantera negra．
+Giant vampire bat．	Morcego vampiro gigante．
+White dragon ridden by Flea @Man．	Dragão branco montado pelo @Homem−Pulga．
+Half−man， half−bull．	Meio homem， meio touro．
+Wields fearsome beam @weapon．	Usa uma terrível arma @de raio．
+Wyrm controlled by Flea Man．	Serpe guiada pelo Homem−Pulga．
+Animated skeleton of huge @dragon．	Esqueleto animado de um @dragão enorme．
+Fireball−spitting wolf．	Lobo que cospe fogo．
+Rock−tossing armored @knight．	Cavaleiro de armadura que @atira pedras．
+Angel archer．@Slew Amalaric of the Goths．	Anjo arqueiro．@Matou Amalarico dos godos．
+Skeleton with leaping attack．	Esqueleto que ataca pulando．
+Skeleton mounted on Warg．	Esqueleto montado num Warg．
+Pre−intelligent bloodsucker @with long tongue for sucking．	Sugador de sangue primitivo @de língua comprida．
+Evil mutated octopus．	Polvo mutante maligno．
+Flame demon．	Demônio de fogo．
+Armor plated war−beast．	Fera de guerra blindada．
+Gruesome Demon from Hell．	Demônio medonho do Inferno．
+Ancient egyptian mummy．	Múmia egípcia antiga．
+Advanced Venus Weed．@Fed with demon blood．	Erva Vênus evoluída．@Bebe sangue de demônio．
+Snake−headed demoness @with gaze of stone．	Demônia de cabeça de cobra @e olhar de pedra．
+Made from the body parts @of powerful warriors．	Feita com pedaços de @guerreiros poderosos．
+Zombie impersonating Grant．	Zumbi que imita Grant．
+Zombie impersonating Trevor．	Zumbi que imita Trevor．
+Mischievous little demon．	Demoninho travesso．
+Zombie impersonating Sypha．	Zumbi que imita Sypha．
+Beelzebub Lord of Flies．	Belzebu， o Senhor das Moscas．
+Executioner of Hell．	O carrasco do Inferno．
+New−half ice spirit．@Servant of Galamoth．	Espírito de gelo．@Servo de Galamoth．
+Young female witch．	Jovem bruxa．
+Master Vampire hunter．	Mestre caçador de vampiros．
+Rare bird．@Runs when sees people．	Ave rara．@Foge quando vê gente．
+Magical being with plan to @rule the netherworld．	Ser mágico que quer @dominar o submundo．
+High level Armor Lord．	Lorde Armadura avançado．
+Dracula’s close friend．	Amigo íntimo do Drácula．
+Dark Priest of Dracula．	Sacerdote negro do Drácula．
+Lord of Wallachia．@Father of Alucard．	Senhor da Valáquia．@Pai de Alucard．

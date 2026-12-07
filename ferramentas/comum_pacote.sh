@@ -18,7 +18,7 @@ conferir_opcoes() {
     local falta=() o
     for o in $(grep -oE '\$\{[A-Z_][A-Z0-9_]*:-' "$AQUI/ferramentas/ps2_compilar.sh" |
                sed 's/^\${//;s/:-$//' | sort -u); do
-        case "$o" in LOG | PS2DEV | PS2SDK) continue ;; esac # não são de teste
+        case "$o" in LOG | PS2DEV | PS2SDK | TRADUCAO) continue ;; esac # não são de teste
         [[ " ${OPCOES_TESTE[*]} " == *" $o="* ]] || falta+=("$o")
     done
     if [ "${#falta[@]}" -gt 0 ]; then

@@ -13,6 +13,7 @@
 #   FORCAR_IOP=1 bash ferramentas/ps2_compilar.sh   # caminho do console no PCSX2 (IOP+USB)
 #   KIT_TESTE_VIDEO=0 bash ...  # modo de vídeo do teste (kit 0.17.0): 0 480p 4:3, 1 480p 16:9,
 #                               # 2 240p 4:3, 3 480i 4:3 (o quadro do 240p); ver ferramentas/bancada_video.sh
+#   TRADUCAO=1 bash ...         # textos em português (ps2/traducao/pt-br/, docs/TRADUCAO.md)
 # Antes, uma vez: bash ferramentas/pc_compilar.sh console (extrai o disco e os assets).
 #
 # Saída: Codigo/ps2/teste/sotn.elf (ou sotn_log.elf), com disks/ ao lado (link), pronto
@@ -130,6 +131,12 @@ r=0
 python3 "$AQUI/ps2/ferramentas/trapacas_mapa.py" . "$MAPA" || r=$?
 [ "$r" = 0 ] || [ "$r" = 10 ] || { echo "ERRO: trapacas_mapa.py"; exit 1; }
 
+# tradução: confere a tabela antes (letra sem lugar na fonte vira erro aqui,
+# não um ★ no jogo)
+if [ "${TRADUCAO:-0}" = 1 ]; then
+    python3 "$AQUI/ferramentas/traducao/conferir.py" || { echo "ERRO: ps2/traducao/pt-br/textos.tsv (ver acima)"; exit 1; }
+fi
+
 cmake -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" \
     -DPSYZ_PS2_DIR="$AQUI/ps2" \
@@ -140,6 +147,7 @@ cmake -B "$B" -G Ninja \
     -DPS2_VERSAO="$VERSAO" \
     -DPS2_CARTAO_TESTE="$([ -n "${SAVE:-}" ] && echo ON || echo OFF)" \
     -DPS2_TESTE_VIDEO="${KIT_TESTE_VIDEO:-}" \
+    -DSOTN_TRADUCAO="$([ "${TRADUCAO:-0}" = 1 ] && echo "$AQUI/ps2/traducao/pt-br/textos.tsv")" \
     -DPS2_ESTAGIO="${ESTAGIO:-}"   # só o alvo psyz_ps2_os usa: trocar não recompila o jogo
 cmake --build "$B" -j"$(nproc)" -- -k 0
 # as variáveis das trapaças existem no ELF com o tamanho do PS1 (layout igual)

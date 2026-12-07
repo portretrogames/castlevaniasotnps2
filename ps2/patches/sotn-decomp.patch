@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..d230c38 100644
+index f783c2b..751d428 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -45,7 +45,31 @@ index f783c2b..d230c38 100644
  if(MSVC)
      add_compile_options(/J) # Treat char as unsigned
  else()
-@@ -213,6 +231,7 @@ set(SOURCE_FILES_PC
+@@ -151,10 +169,23 @@ if(ENABLE_SATURN_STAGES)
+ endif()
+ 
+ set(_sotn_str_args "${SOTN_STR_BIN};cc")
++# Port PS2: tradução dos _S("...") pelo sotn_str (Codigo/docs/TRADUCAO.md).
++# -DSOTN_TRADUCAO=<arquivo .tsv>; vazio = o jogo em inglês.
++set(SOTN_TRADUCAO "" CACHE FILEPATH "tabela inglês->português dos _S(), vazio = inglês")
++if(SOTN_TRADUCAO)
++    set(_sotn_str_args
++        "${CMAKE_COMMAND};-E;env;SOTN_STR_TRADUCAO=${SOTN_TRADUCAO};${SOTN_STR_BIN};cc")
++endif()
+ 
+ # Allows to run the sotn_str pre-compiler only to selected targets
+ function(sotn_str_apply target)
+     add_dependencies(${target} sotn_str_host)
++    if(SOTN_TRADUCAO)
++        # mudou a tabela (ou o sotn_str): recompila o que passa por ele
++        get_target_property(_fontes ${target} SOURCES)
++        set_property(SOURCE ${_fontes} TARGET_DIRECTORY ${target}
++                     APPEND PROPERTY OBJECT_DEPENDS "${SOTN_TRADUCAO};${SOTN_STR_BIN}")
++    endif()
+     if(MSVC)
+         sotn_str_apply_msvc(${target})
+     else()
+@@ -213,6 +244,7 @@ set(SOURCE_FILES_PC
      src/pc/sotn.c
      src/pc/replay.c
      src/pc/spawn_point.c
@@ -53,7 +77,7 @@ index f783c2b..d230c38 100644
      src/pc/pc.c
      src/pc/cutscene_pc.c
      src/pc/io.c
-@@ -386,6 +405,11 @@ set(SOURCE_FILES_STAGE_SEL
+@@ -386,6 +418,11 @@ set(SOURCE_FILES_STAGE_SEL
      src/st/sel/credits.c
      src/st/sel/cutscene_data.c
  )
@@ -65,7 +89,7 @@ index f783c2b..d230c38 100644
  
  set(SOURCE_FILES_STAGE_NO0
      src/pc/stages/stage_no0.c
-@@ -2410,7 +2434,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+@@ -2410,7 +2447,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
      HARD_LINK
      _internal_version_us
      __psyz
@@ -74,7 +98,7 @@ index f783c2b..d230c38 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,12 +2446,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,12 +2459,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -120,7 +144,7 @@ index f783c2b..d230c38 100644
  function(add_overlay name)
      psyz_add_module(${name} SOURCES ${ARGN} HOST ${PROJECT_NAME})
      set(_target ${name})
-@@ -2452,7 +2508,7 @@ function(add_overlay name)
+@@ -2452,7 +2521,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -129,7 +153,7 @@ index f783c2b..d230c38 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
-@@ -2462,6 +2518,11 @@ function(add_overlay name)
+@@ -2462,6 +2531,11 @@ function(add_overlay name)
  endfunction()
  
  add_overlay(sel ${SOURCE_FILES_STAGE_SEL})
@@ -141,7 +165,7 @@ index f783c2b..d230c38 100644
  add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
  add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
  add_overlay(lib ${SOURCE_FILES_STAGE_LIB})
-@@ -2609,12 +2670,36 @@ if(ENABLE_SATURN_STAGES)
+@@ -2609,12 +2683,36 @@ if(ENABLE_SATURN_STAGES)
          PC_ASSET_OVERRIDE_DIR="${SATURN_STITCH_DIR}/disks/us")
  endif()
  
@@ -628,6 +652,164 @@ index fc9b8a0..48da96f 100644
          make_all();
          UpdateCapePalette();
          return;
+diff --git a/src/dra/66590.c b/src/dra/66590.c
+index 8980992..efc531f 100644
+--- a/src/dra/66590.c
++++ b/src/dra/66590.c
+@@ -368,6 +368,141 @@ u16 D_800AC934[] = {0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8};
+     x >>= 1
+ 
+ void* Krom2RawAdd(int sjiscode);
++
++#ifdef PLATFORM_PSYZ
++// Port PS2 (tradução PT-BR, Codigo/docs/TRADUCAO.md): letras acentuadas da
++// fonte 12x16. O sotn_str grava cada uma como 0xF040 + posição em
++// "áàâãéêíóôõúçüÁÀÂÃÉÊÍÓÔÕÚÇºª" (área do usuário do Shift-JIS, fora da ROM);
++// aqui a letra é montada da letra sem acento da fonte + o acento.
++static u8* PtGlifo(u16 ch) {
++    // letra base e acento: a agudo, g grave, c circunflexo, t til,
++    // e cedilha, r trema, o/A ordinais
++    static const char base[] = "aaaaeeioooucuAAAAEEIOOOUC";
++    static const char acento[] = "agctacaactaeragctacaactae";
++    static const u16 ord_o[15] = {0, 0, 0x0E00, 0x1100, 0x1100, 0x0E00, 0,
++                                  0x1F00, 0, 0, 0, 0, 0, 0, 0};
++    static const u16 ord_a[15] = {0, 0, 0x0E00, 0x0100, 0x0F00, 0x1100,
++                                  0x0F00, 0, 0x1F00, 0, 0, 0, 0, 0, 0};
++    static u8 buf[30];
++    u16 l[15];
++    u8* b;
++    s32 i, k, r, topo, fim, min, max, c, a, melhor, dif;
++    u16 sj;
++
++    i = ch - 0xF040;
++    if (i < 0 || i > 26) {
++        return (u8*)-1;
++    }
++    if (i >= 25) {
++        for (r = 0; r < 15; r++) {
++            l[r] = (i == 25 ? ord_o : ord_a)[r];
++        }
++        goto pronto;
++    }
++    sj = base[i] >= 'a' ? base[i] + 0x8220 : base[i] + 0x821F;
++    b = (u8*)Krom2RawAdd(sj);
++    if (b == (u8*)-1) {
++        return b;
++    }
++    for (r = 0; r < 15; r++) {
++        l[r] = (b[r * 2] << 8) | b[r * 2 + 1];
++    }
++    if (base[i] == 'i') { // tira o pingo
++        for (r = 0; r < 5; r++) {
++            l[r] = 0;
++        }
++    }
++    for (topo = 0; topo < 15 && !l[topo]; topo++) {
++    }
++    for (fim = 14; fim > 0 && !l[fim]; fim--) {
++    }
++    if (topo >= 15) {
++        return (u8*)-1;
++    }
++    // maiúscula: tira as 2 linhas mais repetidas para caber o acento em cima
++    if (topo < 3 && acento[i] != 'e') {
++        for (k = 0; k < 2; k++) {
++            melhor = topo + 1;
++            min = 99;
++            for (r = topo + 1; r <= fim; r++) {
++                u16 x = l[r] ^ l[r - 1];
++                for (dif = 0; x; x &= x - 1) {
++                    dif++;
++                }
++                if (dif < min) {
++                    min = dif;
++                    melhor = r;
++                }
++            }
++            for (r = melhor; r > topo; r--) {
++                l[r] = l[r - 1];
++            }
++            l[topo++] = 0;
++        }
++    }
++    // centro da letra (coluna 0 = bit 15)
++    min = 15;
++    max = 0;
++    for (r = 0; r < 15; r++) {
++        for (c = 0; c < 16; c++) {
++            if (l[r] & (0x8000 >> c)) {
++                min = c < min ? c : min;
++                max = c > max ? c : max;
++            }
++        }
++    }
++    c = (min + max) / 2;
++#define PT_PONTO(lin, col)                                                     \
++    if ((lin) >= 0 && (lin) < 15 && (col) >= 0 && (col) < 16)                  \
++    l[lin] |= 0x8000 >> (col)
++    a = topo - 3; // 2 linhas de acento e 1 de folga
++    switch (acento[i]) {
++    case 'a':
++        PT_PONTO(a, c + 1);
++        PT_PONTO(a, c + 2);
++        PT_PONTO(a + 1, c);
++        PT_PONTO(a + 1, c + 1);
++        break;
++    case 'g':
++        PT_PONTO(a, c - 2);
++        PT_PONTO(a, c - 1);
++        PT_PONTO(a + 1, c - 1);
++        PT_PONTO(a + 1, c);
++        break;
++    case 'c':
++        PT_PONTO(a, c - 1);
++        PT_PONTO(a, c);
++        PT_PONTO(a + 1, c - 2);
++        PT_PONTO(a + 1, c + 1);
++        break;
++    case 't':
++        PT_PONTO(a, c - 2);
++        PT_PONTO(a, c - 1);
++        PT_PONTO(a, c + 2);
++        PT_PONTO(a + 1, c - 3);
++        PT_PONTO(a + 1, c);
++        PT_PONTO(a + 1, c + 1);
++        break;
++    case 'r':
++        PT_PONTO(a + 1, c - 2);
++        PT_PONTO(a + 1, c + 2);
++        break;
++    case 'e':
++        PT_PONTO(fim + 1, c);
++        PT_PONTO(fim + 2, c - 1);
++        PT_PONTO(fim + 2, c);
++        break;
++    }
++#undef PT_PONTO
++pronto:
++    for (r = 0; r < 15; r++) {
++        buf[r * 2] = l[r] >> 8;
++        buf[r * 2 + 1] = l[r];
++    }
++    return buf;
++}
++#endif
++
+ u16* func_80106A28(u16 ch, u16 kind) {
+     u8* bitmap;
+     u16* srcPtr;
+@@ -389,6 +524,11 @@ u16* func_80106A28(u16 ch, u16 kind) {
+                 bitmap = g_CustomGlyphs[i];
+             }
+         }
++#ifdef PLATFORM_PSYZ
++        if (bitmap == (u8*)-1) {
++            bitmap = PtGlifo(ch); // letra acentuada da tradução
++        }
++#endif
+         if (bitmap == (u8*)-1) {
+             ch = 0x819A; // Use ★ when a character is not found
+             bitmap = (u8*)Krom2RawAdd(ch);
 diff --git a/src/dra/7879C.c b/src/dra/7879C.c
 index 1fef023..81df4eb 100644
 --- a/src/dra/7879C.c
@@ -1781,19 +1963,23 @@ index 2e8549a..fee3405 100644
      Primitive* prim;
      s32 i;
 diff --git a/tools/sotn_str/src/main.rs b/tools/sotn_str/src/main.rs
-index 696324c..8444d79 100644
+index 696324c..262e24e 100644
 --- a/tools/sotn_str/src/main.rs
 +++ b/tools/sotn_str/src/main.rs
-@@ -171,6 +171,8 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
+@@ -169,7 +169,11 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
+             bytes.push(0xFF);
+             bytes.push(0xFF);
          } else {
-             if let Some(index) = table_index(&char){
-                 bytes.push(index as u8);
-+            } else if let Some(index) = pt_index(char) {
+-            if let Some(index) = table_index(&char){
++            // as letras do port vêm antes: a TABLE tem á é ... da versão
++            // europeia em células que na fonte americana são kana
++            if let Some(index) = pt_index(char) {
 +                bytes.push(index);
++            } else if let Some(index) = table_index(&char){
+                 bytes.push(index as u8);
              }
          }
-     }
-@@ -182,6 +184,13 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
+@@ -182,6 +186,13 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
      out2
  }
  
@@ -1807,3 +1993,236 @@ index 696324c..8444d79 100644
  // cutscene actor names: one u16 per glyph, dakuten and handakuten as high bits
  fn utf8_to_u16_list(input_str: &str) -> String {
      let input_str = input_str.trim();
+@@ -388,9 +399,159 @@ fn process_s_macro(line: &str, psp: bool) -> String {
+         process_macro(line, "_S", utf8_to_byte_literals_psp)
+     }
+     else {
+-        process_macro(line, "_S", utf8_to_byte_literals)
++        process_macro(line, "_S", |c| utf8_to_byte_literals(&traduz(c)))
++
++    }
++}
++
++// Port PS2 (tradução PT-BR, Codigo/docs/TRADUCAO.md): com SOTN_STR_TRADUCAO
++// apontando para um .tsv ("inglês<TAB>português" por linha, '#' comenta), o
++// _S("inglês") vira _S("português") antes de ser codificado. O texto é
++// comparado como está escrito no C (sem as aspas).
++lazy_static! {
++    static ref TRADUCAO: HashMap<String, String> = {
++        let mut m = HashMap::new();
++        if let Ok(arq) = std::env::var("SOTN_STR_TRADUCAO") {
++            if !arq.is_empty() {
++                let texto = std::fs::read_to_string(&arq)
++                    .unwrap_or_else(|e| panic!("SOTN_STR_TRADUCAO={}: {}", arq, e));
++                for (n, lin) in texto.lines().enumerate() {
++                    if lin.trim().is_empty() || lin.starts_with('#') {
++                        continue;
++                    }
++                    let mut p = lin.splitn(2, '\t');
++                    let (en, pt) = (p.next().unwrap(), p.next());
++                    match pt {
++                        Some(pt) if !pt.is_empty() => {
++                            if let Some(velho) = m.insert(en.to_string(), pt.to_string()) {
++                                if velho != pt {
++                                    panic!("{}:{}: \"{}\" traduzido de dois jeitos", arq, n + 1, en);
++                                }
++                            }
++                        }
++                        _ => {} // ainda sem tradução: fica o inglês
++                    }
++                }
++            }
++        }
++        m
++    };
++}
++
++// Todo literal "..." da linha que está na tabela é trocado (os _S() e os
++// textos da fonte 12x16, como as relíquias e as magias). Só o que está na
++// tabela muda: nomes de arquivo e afins nunca entram nela.
++fn traduz_literais(line: &str) -> String {
++    // os literais da linha: (início, fim) do conteúdo, sem as aspas
++    let mut lits: Vec<(usize, usize)> = Vec::new();
++    let bytes = line.as_bytes();
++    let mut i = 0;
++    while i < bytes.len() {
++        if bytes[i] != b'"' {
++            i += 1;
++            continue;
++        }
++        let ini = i + 1;
++        let mut j = ini;
++        let mut esc = false;
++        while j < bytes.len() {
++            if esc {
++                esc = false;
++            } else if bytes[j] == b'\\' {
++                esc = true;
++            } else if bytes[j] == b'"' {
++                break;
++            }
++            j += 1;
++        }
++        if j >= bytes.len() {
++            break; // literal sem fim na linha: deixa o resto como está
++        }
++        lits.push((ini, j));
++        i = j + 1;
++    }
++    // trocas: um par "A|B" na tabela (dois literais seguidos, como as áreas
++    // da tela de save) vale antes da troca de cada um
++    let mut troca: Vec<Option<String>> = vec![None; lits.len()];
++    let mut k = 0;
++    while k < lits.len() {
++        let a = &line[lits[k].0..lits[k].1];
++        if k + 1 < lits.len() {
++            let b = &line[lits[k + 1].0..lits[k + 1].1];
++            if let Some(pt) = TRADUCAO.get(&format!("{}|{}", a, b)) {
++                let mut p = pt.splitn(2, '|');
++                troca[k] = Some(p.next().unwrap_or("").to_string());
++                troca[k + 1] = Some(p.next().unwrap_or("").to_string());
++                k += 2;
++                continue;
++            }
++        }
++        if let Some(pt) = TRADUCAO.get(a) {
++            troca[k] = Some(pt.clone());
++        } else if let Some(pt) = traduz_hex(a) {
++            troca[k] = Some(pt); // descrições que o sotn-assets gerou em \x..
++        }
++        k += 1;
++    }
++    let mut r = String::with_capacity(line.len());
++    let mut ult = 0;
++    for (n, (ini, fim)) in lits.iter().enumerate() {
++        if let Some(t) = &troca[n] {
++            r.push_str(&line[ult..*ini]);
++            r.push_str(t);
++            ult = *fim;
++        }
++    }
++    r.push_str(&line[ult..]);
++    r
++}
++
++// Literal todo em \xNN (as descrições dos itens que o sotn-assets gera em
++// Shift-JIS): decodifica, procura o inglês na tabela e devolve o português
++// já em \xNN (Shift-JIS + as letras acentuadas do pt_sjis).
++fn traduz_hex(lit: &str) -> Option<String> {
++    if !lit.starts_with("\\x") {
++        return None;
++    }
++    let mut bytes = Vec::new();
++    let b = lit.as_bytes();
++    let mut i = 0;
++    while i < b.len() {
++        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1] == b'x' {
++            let h = std::str::from_utf8(&b[i + 2..i + 4]).ok()?;
++            bytes.push(u8::from_str_radix(h, 16).ok()?);
++            i += 4;
++        } else if b[i] == b'\\' {
++            return None; // outro escape: deixa como está
++        } else {
++            bytes.push(b[i]);
++            i += 1;
++        }
++    }
++    let (en, _, erro) = encoding_rs::SHIFT_JIS.decode(&bytes);
++    if erro {
++        return None;
++    }
++    let pt = TRADUCAO.get(en.as_ref())?;
++    let mut out = Vec::new();
++    if !pt_sjis(pt, &mut out) {
++        let (sj, _, erro) = encoding_rs::SHIFT_JIS.encode(pt);
++        if erro {
++            panic!("tradução sem Shift-JIS: {}", pt);
++        }
++        out.extend_from_slice(&sj);
++    }
++    Some(out.iter().map(|v| format!("\\x{:02X}", v)).collect())
++}
+ 
++fn traduz(conteudo: &str) -> String {
++    let t = conteudo.trim();
++    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
++        if let Some(pt) = TRADUCAO.get(&t[1..t.len() - 1]) {
++            return format!("\"{}\"", pt);
++        }
+     }
++    conteudo.to_string()
+ }
+ 
+ fn process_s2_macro(line: &str) -> String {
+@@ -433,6 +594,34 @@ fn do_sub(line: &str, psp: bool) -> String {
+     processed
+ }
+ 
++// Port PS2: letras acentuadas nos textos da fonte 12x16 (Shift-JIS): cada uma
++// vira um código próprio 0xF040 + posição na tabela PT (área do usuário do
++// Shift-JIS, que a ROM não tem); o DRA desenha a letra (patch em
++// src/dra/66590.c, PtGlifo). Mesma ordem da fonte 8x8 (pt_index).
++fn pt_sjis(line: &str, out: &mut Vec<u8>) -> bool {
++    const PT: &str = "áàâãéêíóôõúçüÁÀÂÃÉÊÍÓÔÕÚÇºª";
++    if !line.chars().any(|c| PT.contains(c)) {
++        return false;
++    }
++    for c in line.chars() {
++        if let Some(i) = PT.chars().position(|x| x == c) {
++            out.push(0xF0);
++            out.push(0x40 + i as u8);
++        } else if c.is_ascii() {
++            out.push(c as u8);
++        } else {
++            let mut b = [0u8; 4];
++            let (bytes, _, erro) = encoding_rs::SHIFT_JIS.encode(c.encode_utf8(&mut b));
++            if erro {
++                out.extend_from_slice(c.encode_utf8(&mut b).as_bytes());
++            } else {
++                out.extend_from_slice(&bytes);
++            }
++        }
++    }
++    true
++}
++
+ fn to_sjis(text: &str) -> Vec<u8> {
+     let mut out = Vec::with_capacity(text.len());
+     for line in text.split_inclusive('\n') {
+@@ -440,6 +629,9 @@ fn to_sjis(text: &str) -> Vec<u8> {
+             out.extend_from_slice(line.as_bytes());
+             continue;
+         }
++        if pt_sjis(line, &mut out) {
++            continue;
++        }
+         let (bytes, _, had_errors) = encoding_rs::SHIFT_JIS.encode(line);
+         if had_errors {
+             out.extend_from_slice(line.as_bytes());
+@@ -461,6 +653,13 @@ fn process(filename: Option<String>, psp: bool, sjis: bool) -> io::Result<()> {
+     reader.read_to_string(&mut input)?;
+     let mut output = String::with_capacity(input.len());
+     for line in input.split_inclusive('\n') {
++        let traduzida;
++        let line = if TRADUCAO.is_empty() {
++            line
++        } else {
++            traduzida = traduz_literais(line);
++            traduzida.as_str()
++        };
+         if has_macro(line) {
+             output.push_str(&do_sub(line, psp));
+         } else {
+@@ -787,7 +986,11 @@ fn cc(cc_args: &[String]) -> io::Result<i32> {
+     let text = String::from_utf8_lossy(&pp_output.stdout);
+     let mut encoded = String::with_capacity(text.len());
+     for line in text.split_inclusive('\n') {
+-        encoded.push_str(&do_sub(line, false));
++        if TRADUCAO.is_empty() {
++            encoded.push_str(&do_sub(line, false));
++        } else {
++            encoded.push_str(&do_sub(&traduz_literais(line), false));
++        }
+     }
+ 
+     let tmp = encoded_source_path(output);

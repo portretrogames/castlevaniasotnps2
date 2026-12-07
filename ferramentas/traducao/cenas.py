@@ -98,7 +98,7 @@ def linhas_asm(s, rotulo):
     """O mesmo de linhas_script, para os scripts que só existem nos dados em
     assembly (chefes ainda em assembly: bo6, rbo6). Ops como bytes crus com o
     nome num comentário; texto = bytes de 0x20 a 0x7E fora dos argumentos."""
-    b, i, out = bytes_asm(s, rotulo), 0, []
+    b, i, out, base = bytes_asm(s, rotulo), 0, [], None
     hexa = lambda x: ",".join(f"0x{v:02x}" for v in x) + ","
     while i < len(b):
         c = b[i]
@@ -120,10 +120,12 @@ def linhas_asm(s, rotulo):
             i += n
             if OPS[c] == "SCRIPT_SWITCH":
                 # depois vem a tabela de destinos (4 bytes cada, o leitor soma
-                # índice * 4): entradas começam com o mesmo byte alto do
-                # endereço do próprio SCRIPT_SWITCH. Vai inteira como dados.
+                # índice * 4): vai inteira como dados. Fim da tabela: a 1ª
+                # entrada que não aponta para dentro deste script.
+                if base is None:
+                    base = endereco(s, rotulo)
                 j = i
-                while j + 4 <= len(b) and b[j] == b[i - 4]:
+                while j + 4 <= len(b) and 0 <= ender4(b[j:j + 4]) - base < len(b):
                     j += 4
                 if j == i:
                     raise SystemExit(f"{s}: {rotulo}: SCRIPT_SWITCH sem tabela de destinos")
@@ -137,21 +139,34 @@ def linhas_asm(s, rotulo):
     return out
 
 
-def confere_saltos(h, linhas):
-    """Os destinos dos saltos (tabela do SCRIPT_SWITCH, SCRIPT_UNKNOWN_15)
-    precisam cair num começo de linha do mapa (senão o CutscenePcTraduz leva
-    para o meio de uma fala traduzida). Endereço: 4 bytes que se sobrepõem
-    em 4 bits cada (o leitor faz ptr = ptr << 4 | byte)."""
-    s, rotulo = h.split(":", 1)
+def endereco(s, rotulo):
+    """Endereço do rótulo (20 bits de baixo, como os do script) no .s."""
     txt = (DECOMP / s).read_text(encoding="utf-8")
     m = re.search(rf"^\s*(?:glabel|dlabel)\s+{re.escape(rotulo)}\s*\n(?:.*\n){{0,2}}?"
                   r"\s*/\*\s*[0-9A-Fa-f]+\s+([0-9A-Fa-f]{8})", txt, re.M)
     if not m:
         raise SystemExit(f"{s}: sem o endereço de {rotulo}")
-    base = int(m.group(1), 16) & 0xFFFFF
+    return int(m.group(1), 16) & 0xFFFFF
+
+
+def ender4(a):
+    """4 bytes de endereço do script: o leitor faz ptr = ptr << 4 | byte."""
+    p = a[0]
+    for x in a[1:]:
+        p = (p << 4) | x
+    return p
+
+
+def confere_saltos(h, linhas):
+    """Os destinos dos saltos (tabela do SCRIPT_SWITCH, SCRIPT_UNKNOWN_15)
+    precisam cair num começo de linha do mapa (senão o CutscenePcTraduz leva
+    para o meio de uma fala traduzida). Endereço: 4 bytes que se sobrepõem
+    em 4 bits cada (o leitor faz ptr = ptr << 4 | byte)."""
+    base = endereco(*h.split(":", 1))
     pos, comecos, alvos = 0, set(), []
     for tipo, t, n, _ in linhas:
-        comecos.add(pos)
+        if tipo != "BYTES":  # só começo de op ou de texto (nunca dados)
+            comecos.add(pos)
         bs = [int(v, 16) for v in re.findall(r"0x([0-9a-f]{2})", t)] if tipo != "TEXT" else []
         if nome_op(t) == "SCRIPT_UNKNOWN_15":
             alvos.append(bs[1:5])
@@ -159,9 +174,7 @@ def confere_saltos(h, linhas):
             alvos += [bs[k:k + 4] for k in range(0, len(bs), 4)]
         pos += n
     for a in alvos:
-        p = a[0]
-        for x in a[1:]:
-            p = (p << 4) | x
+        p = ender4(a)
         if p - base not in comecos:
             raise SystemExit(f"{h}: salto para {p - base} fora de um começo de op")
 

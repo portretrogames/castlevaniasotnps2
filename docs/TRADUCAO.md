@@ -79,3 +79,17 @@ estão no `.s` recompilado), créditos (`cutscene_credits`), o texto do prólogo
 curtas do jogo (nome da área ao entrar, "Novo jogo"/"Nome"), revisão do Guilherme (glossário) e conferir
 as falas com a fandub (transcrever o XA da Nameless Fandub para alinhar), idioma PT/EN no AJUSTES, teste no
 console.
+
+## Outras traduções (07/12/2026, pedido do Guilherme: "verificar e aproveitar")
+
+- **NEODAN v1.0b** ("Castlevania - Sinfonia da Noite", PO.B.R.E./romhackers.org, 2008, PPF sobre o disco
+  US; o PPF está em `TRADUÇÃO E DUBLAGEM/`). Textos sem acento, PV/PM, menus, itens, relíquias, magias,
+  falas, finais e créditos. Os textos tirados do PPF estão em `TRADUÇÃO E DUBLAGEM/referencia_neodan.tsv`
+  (fora do git). Uso: **consulta** — conferir termos e achar erro; daí vieram "Presa de Vlad", "Pedra do
+  pacto" e "Soqueira".
+- **Mistura de Bits v3.0** (Rafael Silva, FURT/romhacking.net.br, "Noturno ao Luar"): é sobre o disco
+  **japonês** (roteiro traduzido das traduções inglesas de fãs do japonês), não casa com o texto americano
+  e não temos o disco JP para aplicar o patch.
+- **Nameless Fandub**: só áudio (XA); é a referência das falas (falta transcrever).
+- Copiar o texto deles para o port (que é público no GitHub) só com autorização dos autores, com crédito;
+  sem isso, só consulta (decisão de 21/11).

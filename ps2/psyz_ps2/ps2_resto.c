@@ -197,7 +197,8 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
     }
     for (int i = 0; i < roteiro_n; i++) {
         if (quadro < roteiro[i].quadros) {
-            if (quadro == 0 && roteiro[i].vram) {
+            if (roteiro[i].vram) { // uma vez só, no 1º quadro em que o passo vale
+                roteiro[i].vram = 0;
                 char nome[32];
                 snprintf(nome, sizeof(nome), "vram_%d.bin", i);
                 Ps2Gpu_DespejarVram(nome);

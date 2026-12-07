@@ -15,8 +15,8 @@ typedef struct {
     const uint16_t* dados;
 } Ps2ImagemPt;
 
-#if defined(SOTN_TRADUCAO) && __has_include("imagens_pt.h")
-#include "imagens_pt.h"
+#ifdef SOTN_TRADUCAO
+#include "imagens_pt.h" // falta = erro (ps2_compilar.sh gera com TRADUCAO=1)
 #else
 static const Ps2ImagemPt g_imagensPt[1];
 #define IMAGENS_PT_N 0
@@ -37,6 +37,9 @@ static uint32_t Soma(const uint16_t* vram, const Ps2ImagemPt* im) {
 int Ps2ImagensPt_Aplicar(uint16_t* vram, int x, int y, int w, int h, int* sx,
                          int* sy, int* sw, int* sh) {
     int n = 0, x0 = 1024, y0 = 512, x1 = 0, y1 = 0;
+    if (!vram || w <= 0 || h <= 0) {
+        return 0;
+    }
     for (int k = 0; k < IMAGENS_PT_N; k++) {
         const Ps2ImagemPt* im = &g_imagensPt[k];
         if (im->x >= x + w || im->x + im->w <= x || im->y >= y + h ||

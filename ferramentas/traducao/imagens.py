@@ -143,14 +143,14 @@ def sel_titulo(vr, base, texto):
     img = vazia(128, 32)
     linhas = texto.split("|")
     y = 8 if len(linhas) == 1 else 0
-    for t in linhas:  # 2ª linha em 17: a linha 16 de alguns títulos é a da paleta (PRESERVA)
+    for t in linhas:
         largura = sum(8 if c == " " else 16 for c in t)
-        x = (127 - largura) // 2
+        x = (len(img[0]) - largura) // 2
         for c in t:
             if c != " ":
                 cola(img, sel_glifo(vr, base, c), x, y)
             x += 8 if c == " " else 16
-        y += 17
+        y += 16
     return img
 
 
@@ -274,6 +274,8 @@ def gera(saida):
             raise SystemExit(f"imagens: {nome}: fora do alinhamento de 4 pontos")
         hx, hw, h = x // 4, w4 // 4, len(img)
         orig = vr.bloco(hx, y, hw, h)
+        if not any(orig):  # soma de zeros casaria com qualquer área limpa
+            raise SystemExit(f"imagens: {nome}: o original está vazio no disco")
         novo = []
         for j, lin in enumerate(img):
             for i in range(hw):

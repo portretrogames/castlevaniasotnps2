@@ -91,10 +91,31 @@ overlays em assembly (bo0, bo7, rbo1, rbo8, rno4) não têm fala. Visto no PCSX2
 Coliseu (bo2, save 07); rbo2 (save 16) não mostrou a conversa (já vista no save?) e rbo6 precisa vencer o
 Shaft.
 
-**Falta:** imagens com texto
-(`F_*.BIN` e as do SEL: "File select/Name change/File copy/File delete", "SELECT YOUR DESTINY", "PRESS START
-BUTTON", "NEW GAME"/"NO CARD", "JOURNEY BACK TO 1792…"; "ATT"/"DEF" no menu); revisão do Guilherme; alinhar
-com a fandub; idioma PT/EN no AJUSTES; teste no console.
+**Feito em 07/12 (4ª parte, commits 09e6a0c, e63c024, a2a2a95): imagens com texto.**
+`ferramentas/traducao/imagens.py` monta a VRAM do PS1 a partir dos `F_*.BIN` do disco (blocos de 32x128 nas
+posições do `src/dra/cd.c`), refaz só o retângulo do texto e grava `imagens_pt.h` na pasta do build (soma
+FNV-1a do original + os pontos novos; sai do disco do usuário, fica fora do git). No PS2,
+`ps2/psyz_ps2/ps2_imagens_pt.c` roda depois de cada LoadImage: se a carga completou um retângulo e a soma
+bate, troca (e a área vai ao GS junto). `python3 ferramentas/traducao/imagens.py mostra <pasta>` gera PNGs
+antes/depois. Linhas que o jogo recarrega por cima (paleta em 0x200..0x2FF, linha 0xF0) ficam como no disco
+(`PRESERVA`). Para achar imagens: "V" no `roteiro.txt` grava a VRAM em `vram_<passo>.bin` (build AUTO_START).
+- Título: "PRESS START BUTTON" → "APERTE START", com as letras do próprio título.
+- Tela de arquivos: títulos CARREGAR, MUDAR NOME, COPIAR, APAGAR e SEU NOME com as letras góticas 16x16 da
+  tela (os enfeitados do original não têm como virar outra palavra); o '?' dessa fonte (nenhum texto usa)
+  vira Ã. Os textos 16x16 (`DrawString16x16`: ESCOLHA SEU DESTINO, NOVO JOGO, USADO, VAZIO, SEM CARTÃO) vão
+  pelo `textos.tsv` e são centralizados (`X16` no `select.c`, patch); o `conferir.py` confere essas letras.
+- Legenda do prólogo: "RETORNO A 1792 / e ao interior da Transilvânia, na Romênia.", escrita com a Lato
+  itálica do sistema (o itálico do original tem letras encostadas, não dá para rearranjar). Sem a fonte ou
+  sem o Pillow, fica em inglês (aviso no build).
+- Conferido no PCSX2: título, menu, tela de cartão ("SEM CARTÃO"), nome, legenda do prólogo.
+- Problema antigo, também no inglês: no PCSX2 a legenda do prólogo aparece num retângulo verde (usa a paleta 0
+  = 0x200,0xF0; a cópia dela no GS parece velha durante a tela de 24 bits). A conferir no console.
+
+**Falta:** imagens do `F_GAME.BIN` (palavras pequenas da luta: GUARD, MISS!!, CRITICAL!!, CURSE, STONE,
+POISON, +UP/-DOWN, STRENGTH, INTELLIGENCE, LUCKY, DEFENCE, OFFENCE, PROTECTION FROM, FIRE, DARK, HOLY, ICE,
+THUNDER, PHYSICAL — retângulos em `7879C.c` `D_800ACFEC`, tpage 0x1A; "Now Loading"; ON/OFF; DEAD STONE);
+"GAME OVER" (F_GO, letras góticas próprias) fica em inglês; revisão do Guilherme; alinhar com a fandub;
+idioma PT/EN no AJUSTES; teste no console.
 
 ## Outras traduções (07/12/2026, pedido do Guilherme: "verificar e aproveitar")
 

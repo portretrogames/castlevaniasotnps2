@@ -1595,10 +1595,30 @@ index 8980992..efc531f 100644
              ch = 0x819A; // Use ★ when a character is not found
              bitmap = (u8*)Krom2RawAdd(ch);
 diff --git a/src/dra/7879C.c b/src/dra/7879C.c
-index 1fef023..81df4eb 100644
+index 1fef023..8b09c70 100644
 --- a/src/dra/7879C.c
 +++ b/src/dra/7879C.c
-@@ -3044,8 +3044,13 @@ block_748:
+@@ -1069,6 +1069,11 @@ GuardTextControl* func_psp_09125DB8(GuardTextControl* arg0, s32 arg1) {
+ 
+ // probably a struct
+ GuardTextControl D_800ACFEC[] = {
++#ifdef SOTN_TRADUCAO
++// Tradução (docs/TRADUCAO.md): as palavras em português estão em outros lugares
++// da textura (ferramentas/traducao/imagens.py gera esta tabela e as imagens)
++#include "guarda_pt.h"
++#else
+     0x43, 0x4A,   0x59,   0x52, 0x0185, 0x0001, 0x4E, 0x53,   0x66,
+     0x5B, 0x01B1, 0x0001, 0x20, 0x53,   0x36,   0x5B, 0x01B1, 0x0001,
+     0x37, 0x53,   0x4D,   0x5B, 0x01B1, 0x0001, 0x5A, 0x4A,   0x6F,
+@@ -1083,6 +1088,7 @@ GuardTextControl D_800ACFEC[] = {
+     0x5B, 0x01B8, 0x0003, 0x20, 0x77,   0x32,   0x7F, 0x01B8, 0x0003,
+     0x37, 0x53,   0x4D,   0x5B, 0x01B8, 0x0003, 0x6D, 0x6E,   0x7F,
+     0x76, 0x01B8, 0x0003, 0x20, 0x77,   0x32,   0x7F, 0x01B8, 0x0003,
++#endif
+ };
+ 
+ void EntityGuardText(Entity* self) {
+@@ -3044,8 +3050,13 @@ block_748:
              prim->v2 = prim->v3 = var_s6 + var_s5 * (var_s1 + 1) / 8;
          }
          if (self->drawFlags & (ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE)) {
@@ -1612,7 +1632,7 @@ index 1fef023..81df4eb 100644
          }
          if (sp44 == 0) {
              if (sp70 == 0x29) {
-@@ -3393,8 +3398,13 @@ void EntityPlayerOutline(Entity* self) {
+@@ -3393,8 +3404,13 @@ void EntityPlayerOutline(Entity* self) {
          }
          prim->v0 = prim->v1 = one;
          prim->v2 = prim->v3 = one + height;
@@ -1653,10 +1673,35 @@ index 41cf5a8..57e3928 100644
      poly->clut = g_ClutIds[0x15F];
      AddPrim(&ot[0x1FF], poly);
 diff --git a/src/dra/menu.c b/src/dra/menu.c
-index 4f6930c..03dee15 100644
+index 4f6930c..4edcf4b 100644
 --- a/src/dra/menu.c
 +++ b/src/dra/menu.c
-@@ -642,17 +642,40 @@ void MenuDrawSprite(
+@@ -80,14 +80,24 @@ const char* D_800A2D48[] = {
+ #endif
+ 
+ #if REGION != REGION_JP
++#if defined(SOTN_TRADUCAO) && defined(PLATFORM_PSYZ)
++// Tradução (docs/TRADUCAO.md): ATT -> ATQ (ataque); o Q é a 6ª letra 12x16
++// que o menu desenha na abertura (func_800F98AC)
++static const char* D_800A2D64 = "ＡＴＤＥＦＱ";
++#else
+ static const char* D_800A2D64 = "ＡＴＤＥＦ";
++#endif
+ 
+ static const char* D_800A2D68[] = {
+ #ifndef PLATFORM_PSYZ
+     _S2("ＡＴＴ"),
+     _S2("ＤＥＦ"),
+ #else // TODO cheap fix as func_800F66BC does not support unicode
++#ifdef SOTN_TRADUCAO
++    "\x00\x01\x05\xFF",
++#else
+     "\x00\x01\x01\xFF",
++#endif
+     "\x02\x03\x04\xFF",
+ #endif
+ };
+@@ -642,17 +652,40 @@ void MenuDrawSprite(
  
      setSemiTrans(poly, 0);
      setShadeTex(poly, isAlpha);

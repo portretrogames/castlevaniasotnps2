@@ -41,6 +41,26 @@ class Vram:
                     lin[x + k] = b[r * 64 + 2 * k] | b[r * 64 + 2 * k + 1] << 8
         return self
 
+    def carrega_jogo(self, arquivo):
+        """F_GAME.BIN / F_GAME2.BIN (CdCallback_1 do cd.c): blocos em y 0x100
+        ou 0x180; o 0x1A só tem 127 linhas (de 0x181); o 0x20 é 256x16 em
+        0,0xF0 (paletas)."""
+        dados = (DISCO / arquivo).read_bytes()
+        for i in range(len(dados) // 0x2000):
+            b = dados[i * 0x2000:(i + 1) * 0x2000]
+            if i == 0x20:
+                x, y, w, h = 0, 0xF0, 256, 16
+            else:
+                x, y, w, h = COLUNAS[i & 31], ((i << 6) & 0x80) + 0x100, 32, 128
+                if i == 0x1A:
+                    y, h = 0x181, 0x7F
+            for r in range(h):
+                lin = self.v[y + r]
+                for k in range(w):
+                    o = (r * w + k) * 2
+                    lin[x + k] = b[o] | b[o + 1] << 8
+        return self
+
     # 4 bits por ponto: x em pontos de 4 bits (= 4 * x da VRAM)
     def le4(self, x, y, w, h):
         return [[(self.v[y + j][(x + i) // 4] >> (4 * ((x + i) % 4))) & 15
@@ -249,8 +269,253 @@ def trocas_prologo():
     return vr, [("prólogo: legenda", PRO_X, PRO_Y, img)]
 
 
+# ---------------------------------------------------------------- luta
+# Palavras que aparecem na luta (DRA 7879C.c EntityGuardText, tabela
+# D_800ACFEC: retângulos em tpage 0x1A = x 0x280, y 0x100, linhas de 8 pontos
+# em v 0x4A, 0x53, 0x5C, 0x65, 0x6E, 0x77). Letras de 3x5 com contorno (índice
+# 2), as duas linhas de cima no tom 4 e as três de baixo no 5. As palavras em
+# português são maiores: a faixa inteira é refeita e os retângulos novos vão
+# para guarda_pt.h, que o 7879C.c (patch) usa no lugar da tabela.
+LUTA_X, LUTA_Y = 0x280 * 4, 0x100
+LUTA_LINHAS = [0x4A, 0x53, 0x5C, 0x65, 0x6E, 0x77]
+# o que fica onde está (pode ser usado fora da tabela): (v, u0, u1) livres
+LUTA_LIVRE = {0x4A: (0x43, 0x74), 0x53: (0x20, 0x80), 0x5C: (0x20, 0x80),
+              0x65: (0x20, 0x80), 0x6E: (0x20, 0x80), 0x77: (0x20, 0x5F)}
+# trocadas no mesmo lugar (fora da tabela): (v, u inicial, largura, texto)
+LUTA_FIXAS = [(0x4A, 0x21, 33, "CRÍTICO!!"), (0x77, 0x60, 31, "FÍSICO")]
+# a tabela, na ordem do D_800ACFEC (clut, modo do original)
+LUTA_TABELA = [
+    ("BLOQUEIO", 0x185, 1), ("VENENO", 0x1B1, 1), ("MALDIÇÃO", 0x1B1, 1),
+    ("PEDRA", 0x1B1, 1), ("ERROU!", 0x182, 1), ("+SOBE", 0x182, 1),
+    ("PROTEÇÃO CONTRA", 0x182, 1), ("-CAI", 0x182, 1), ("DEFESA", 0x1B4, 2),
+    ("ATAQUE", 0x1B4, 2), ("SORTE", 0x1B4, 2), ("INTELIGÊNCIA", 0x1B4, 2),
+    ("FORÇA", 0x1B4, 2), ("FOGO", 0x1B8, 3), ("GELO", 0x1B8, 3),
+    ("RAIO", 0x1B8, 3), ("MALDIÇÃO", 0x1B8, 3), ("SAGRADO", 0x1B8, 3),
+    ("PEDRA", 0x1B8, 3), ("TREVAS", 0x1B8, 3), ("SAGRADO", 0x1B8, 3)]
+# letras desenhadas (as que o original não tem) e acentos: um ponto na linha
+# do contorno, em cima (agudo, circunflexo, til) ou embaixo (cedilha)
+LUTA_NOVAS = {"B": ["##.", "#.#", "##.", "#.#", "##."],
+              "Q": ["###", "#.#", "#.#", "###", "..#"],
+              "V": ["#.#", "#.#", "#.#", "#.#", ".#."],
+              # o "+" e o "-" do original sobem para o contorno: desenhados aqui
+              "+": ["...", ".#.", "###", ".#.", "..."],
+              "-": ["...", "...", "###", "...", "..."]}
+LUTA_ACENTO = {"Í": ("I", -1), "É": ("E", -1), "Ê": ("E", -1), "Ã": ("A", -1),
+               "Õ": ("O", -1), "Ó": ("O", -1), "Á": ("A", -1), "Ç": ("C", 1)}
+LUTA_ORIG = [(0x4A, "CRITICAL!! GUARD MISS!!"), (0x53, "CURSE STONE POISON -DOWN"),
+             (0x5C, "+UP STRENGTH INTELLIGENCE"), (0x65, "LUCKY DEFENCE OFFENCE"),
+             (0x6E, "PROTECTION FROM FIRE DARK"), (0x77, "HOLY ICE THUNDER PHYSICAL")]
+
+
+def luta_letras(vr):
+    """Desenho 3x5 (ou 1x5) de cada letra das palavras do original."""
+    letras = {}
+    for v, texto in LUTA_ORIG:
+        img = vr.le4(LUTA_X, LUTA_Y + v, 128, 8)
+        palavras = [p for p in separa(img) if p[0] >= 0x20]
+        for (a, b), pal in zip(palavras, texto.split()):
+            # separador: coluna sem tom de letra nas linhas 2..6
+            cols = [i for i in range(a + 1, b - 1)
+                    if any(img[r][i] >= 4 for r in range(2, 7))]
+            grupos, g = [], [cols[0]]
+            for c in cols[1:]:
+                if c == g[-1] + 1:
+                    g.append(c)
+                else:
+                    grupos.append(g)
+                    g = [c]
+            grupos.append(g)
+            if len(grupos) != len(pal):
+                raise SystemExit(f"imagens: luta: {pal} com {len(grupos)} letras")
+            for ch, g in zip(pal, grupos):
+                letras.setdefault(ch, ["".join("#" if img[r][c] >= 4 else "." for c in g)
+                                       for r in range(2, 7)])
+    letras.update(LUTA_NOVAS)
+    return letras
+
+
+def luta_palavra(letras, texto):
+    """Imagem de 8 linhas: palavras com contorno; espaço = 2 colunas vazias."""
+    partes = []
+    for pal in texto.split(" "):
+        gl = []
+        for ch in pal:
+            base, ac = LUTA_ACENTO.get(ch, (ch, 0))
+            if base not in letras:
+                raise SystemExit(f"imagens: luta: sem a letra {base!r} ({texto})")
+            gl.append((letras[base], ac))
+        w = sum(len(g[0]) for g, _ in gl) + len(gl) + 1
+        img = [[0] * w] + [[2] * w for _ in range(7)]
+        x = 1
+        for g, ac in gl:
+            lg = len(g[0])
+            for r, lin in enumerate(g):
+                for i, c in enumerate(lin):
+                    if c == "#":
+                        img[2 + r][x + i] = 4 if r < 2 else 5
+            if ac:
+                img[1 if ac < 0 else 7][x + lg // 2] = 4 if ac < 0 else 5
+            x += lg + 1
+        partes.append(img)
+    out = partes[0]
+    for p in partes[1:]:
+        out = [a + [0, 0] + b for a, b in zip(out, p)]
+    return out
+
+
+def trocas_luta():
+    vr = Vram().carrega_jogo("BIN/F_GAME.BIN")
+    letras = luta_letras(vr)
+    faixa = vr.le4(LUTA_X + 0x20, LUTA_Y + 0x4A, 96, 0x80 - 0x4A)
+
+    def poe(img, u, v):
+        for j, lin in enumerate(img):
+            for i, c in enumerate(lin):
+                faixa[v - 0x4A + j][u - 0x20 + i] = c
+
+    for v, (u0, u1) in LUTA_LIVRE.items():  # limpa o que vai ser refeito
+        for j in range(9):
+            if v - 0x4A + j < len(faixa):
+                for u in range(u0, u1):
+                    faixa[v - 0x4A + j][u - 0x20] = 0
+    for v, u, w, t in LUTA_FIXAS:
+        img = luta_palavra(letras, t)
+        if len(img[0]) > w:
+            raise SystemExit(f"imagens: luta: {t} não cabe ({len(img[0])} > {w})")
+        for j in range(8):
+            for i in range(w):
+                faixa[v - 0x4A + j][u - 0x20 + i] = 0
+        poe(img, u + (w - len(img[0])) // 2, v)
+    # arruma as palavras da tabela nas faixas livres (maiores primeiro)
+    livre = {v: [u0, u1] for v, (u0, u1) in LUTA_LIVRE.items()}
+    lugar, feitas = {}, {}
+    for k in sorted(range(len(LUTA_TABELA)), key=lambda k: -len(luta_palavra(letras, LUTA_TABELA[k][0])[0])):
+        t = LUTA_TABELA[k][0]
+        if t in feitas:  # a mesma palavra em duas entradas: o mesmo desenho
+            lugar[k] = feitas[t]
+            continue
+        img = luta_palavra(letras, t)
+        w = len(img[0])
+        cabe = [v for v in LUTA_LINHAS if livre[v][1] - livre[v][0] >= w]
+        v = min(cabe, key=lambda v: livre[v][1] - livre[v][0]) if cabe else None  # a mais justa
+        if v is None:
+            raise SystemExit(f"imagens: luta: sem lugar para {t} ({w} pontos)")
+        u = livre[v][0]
+        livre[v][0] += w + 1
+        poe(img, u, v)
+        lugar[k] = feitas[t] = (u, v, u + w, v + 8)
+    tab = [f"    0x{l:02X}, 0x{t:02X}, 0x{r:02X}, 0x{b:02X}, 0x{c:04X}, 0x{m:04X}, // {txt}"
+           for (txt, c, m), (l, t, r, b) in zip(LUTA_TABELA, (lugar[k] for k in range(len(LUTA_TABELA))))]
+    return vr, [("luta: palavras", LUTA_X + 0x20, LUTA_Y + 0x4A, faixa)], tab
+
+
+# ---------------------------------------------------------------- carregando
+# "Now Loading" (game_handlers.c AnimateNowLoading: u 0x80..0xFF, v 0xE8..0xFF
+# em tpage 0x1A): itálico branco com contorno escuro (índice 1). "Carregando"
+# com uma serifada itálica livre do sistema: cobertura -> 2..15, contorno 1 em volta.
+CAR_X, CAR_Y, CAR_W, CAR_H = 0x2A0 * 4, 0x1E8, 128, 24
+CAR_FONTES = ["/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf",
+              "/usr/share/fonts/truetype/lato/Lato-BoldItalic.ttf",
+              "/usr/share/fonts/truetype/lato/Lato-Italic.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"]
+
+
+def trocas_carregando():
+    vr = Vram().carrega_jogo("BIN/F_GAME.BIN")
+    try:
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    except ImportError:
+        print("imagens: aviso: sem o Pillow, o Now Loading fica em inglês")
+        return vr, []
+    fonte = next((f for f in CAR_FONTES if Path(f).exists()), None)
+    if not fonte:
+        print("imagens: aviso: sem fonte itálica, o Now Loading fica em inglês")
+        return vr, []
+    texto, tam = "Carregando", 21
+    im = Image.new("L", (CAR_W, CAR_H), 0)
+    d = ImageDraw.Draw(im)
+    while True:
+        f = ImageFont.truetype(fonte, tam)
+        x0, _, x1, _ = d.textbbox((0, 0), texto, font=f, anchor="ls")
+        if x1 - x0 <= CAR_W - 10 or tam <= 10:
+            break
+        tam -= 1
+    d.text(((CAR_W - (x1 - x0)) // 2 - x0, 17), texto, font=f, fill=255, anchor="ls")
+    borda = im.point(lambda p: 255 if p > 40 else 0).filter(ImageFilter.MaxFilter(3))
+    img = []
+    for j in range(CAR_H):
+        lin = []
+        for i in range(CAR_W):
+            a = im.getpixel((i, j))
+            if a > 40:
+                lin.append(min(15, 2 + (a * 13 + 127) // 255))
+            elif borda.getpixel((i, j)):
+                lin.append(1)
+            else:
+                lin.append(0)
+        img.append(lin)
+    return vr, [("Carregando", CAR_X, CAR_Y, img)]
+
+
+# ---------------------------------------------------------------- ON/OFF
+# Chave das relíquias (menu.c: MenuDrawSprite u 0 = ligada, u 0x30 =
+# desligada, v 0x70, 47x15, tpage 0x1F = x 0x3C0, y 0x100). Cada imagem tem as
+# duas caixas, a acesa (fundo 3, letra 1, contorno 5 em cima/esquerda e 6
+# embaixo/direita) e a apagada (fundo 5, letra 4, contorno 6). Letras de 4
+# linhas. ON/OFF -> SIM/NÃO.
+CH_X, CH_Y = 0x3C0 * 4, 0x170
+CH_LETRAS = {"S": ["111", "1..", "..1", "111"],
+             "I": ["111", ".1.", ".1.", "111"],
+             "M": ["1...1", "11.11", "1.1.1", "1...1"],
+             "N": ["1..1", "11.1", "1.11", "1..1"],
+             "A": [".11.", "1..1", "1111", "1..1"],
+             "O": ["1111", "1..1", "1..1", "1111"]}
+# (coluna inicial e final do fundo da caixa, acesa?, texto)
+CH_CAIXAS = [(6, 23, True, "SIM"), (24, 43, False, "NÃO"),
+             (55, 70, False, "SIM"), (72, 93, True, "NÃO")]
+
+
+def trocas_chave():
+    vr = Vram().carrega_jogo("BIN/F_GAME.BIN")
+    img = vr.le4(CH_X, CH_Y, 96, 16)
+    for c0, c1, acesa, texto in CH_CAIXAS:
+        fundo, letra = (3, 1) if acesa else (5, 4)
+        for r in range(5, 11):
+            for c in range(c0, c1):
+                img[r][c] = fundo
+        tra = []
+        for ch in texto:
+            base, til = ("A", True) if ch == "Ã" else (ch, False)
+            tra.append((CH_LETRAS[base], til))
+        larg = sum(len(g[0]) for g, _ in tra) + len(tra) - 1
+        x = c0 + (c1 - c0 - larg) // 2
+        tinta = set()
+        for g, til in tra:
+            for r, lin in enumerate(g):
+                for i, ch in enumerate(lin):
+                    if ch == "1":
+                        tinta.add((6 + r, x + i))
+            if til:  # o til na linha de cima da caixa (a 5 é a do contorno)
+                tinta.update({(5, x + 1), (5, x + 2)})
+            x += len(g[0]) + 1
+        for r, c in tinta:
+            img[r][c] = letra
+        for r in range(5, 11):
+            for c in range(c0, c1):
+                if (r, c) in tinta:
+                    continue
+                cima_esq = (r + 1, c) in tinta or (r, c + 1) in tinta
+                baixo_dir = (r - 1, c) in tinta or (r, c - 1) in tinta
+                if baixo_dir:
+                    img[r][c] = 6
+                elif cima_esq:
+                    img[r][c] = 5 if acesa else 6
+    return vr, [("chave SIM/NÃO", CH_X, CH_Y, img)]
+
+
 def todas():
-    for f in (trocas_sel, trocas_titulo, trocas_prologo):
+    for f in (trocas_sel, trocas_titulo, trocas_prologo, lambda: trocas_luta()[:2],
+              trocas_carregando, trocas_chave):
         vr, lst = f()
         for nome, x, y, img in lst:
             yield vr, nome, x, y, img
@@ -298,6 +563,11 @@ def gera(saida):
            "static const Ps2ImagemPt g_imagensPt[] = {", *itens, "};",
            f"#define IMAGENS_PT_N {len(itens)}"]
     (saida / "imagens_pt.h").write_text("\n".join(txt) + "\n", encoding="utf-8")
+    # retângulos novos das palavras da luta (7879C.c, patch: D_800ACFEC)
+    (saida / "guarda_pt.h").write_text(
+        "// Gerado por ferramentas/traducao/imagens.py: D_800ACFEC com as palavras em\n"
+        "// português (left, top, right, bottom, clut, mode).\n"
+        + "\n".join(trocas_luta()[2]) + "\n", encoding="utf-8")
     print(f"imagens: {len(itens)} retângulo(s)")
 
 

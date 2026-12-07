@@ -25,7 +25,8 @@ def literais():
     """Textos do C: os _S() (8x8) e os outros (12x16, Shift-JIS)."""
     s8, s16 = set(), set()
     rx_s = re.compile(r'_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
-    rx_par = re.compile(r'_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*,\s*_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
+    # par na mesma linha: o sotn_str troca linha a linha
+    rx_par = re.compile(r'_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)[ \t]*,[ \t]*_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
     rx_lit = re.compile(r'"((?:[^"\\]|\\.)*)"')
     pares = set()
     for f in list((DECOMP / "src").rglob("*.c")) + list((DECOMP / "src").rglob("*.h")):
@@ -36,7 +37,8 @@ def literais():
             s8.add(m.group(1))
         for m in rx_par.finditer(t):
             pares.add(m.group(1) + "|" + m.group(2))
-        for m in rx_lit.finditer(t):
+        sem_s = rx_s.sub("", t)  # os literais fora de _S()
+        for m in rx_lit.finditer(sem_s):
             v = m.group(1)
             if v.startswith("\\x"):  # descrição gerada pelo sotn-assets
                 try:
@@ -44,7 +46,7 @@ def literais():
                     s16.add(b.decode("shift_jis"))
                 except (UnicodeDecodeError, ValueError):
                     pass
-            elif v not in s8:
+            else:
                 s16.add(v)
     return s8, s16, pares
 
@@ -78,17 +80,19 @@ def main():
             texto = pt.replace("|", "")
         else:
             texto = pt
-            fonte = "8x8" if en in s8 else ("12x16" if en in s16 else None)
-            if fonte is None:
-                av.append(f"{n}: {en!r} não está no código")
-                continue
-        if fonte == "8x8":
+            fontes = (["8x8"] if en in s8 else []) + (["12x16"] if en in s16 else [])
+            if not fontes:
+                av.append(f"{n}: {en!r} não está no código (confira o inglês)")
+                fontes = ["8x8", "12x16"]  # confere as letras assim mesmo
+        if "|" in en:
+            fontes = ["8x8"]
+        if "8x8" in fontes:
             ruins = {c for c in texto if c not in ASCII_8X8 and c not in PT}
             if ruins:
                 erros.append(f"{n}: letra sem lugar na fonte 8x8 {sorted(ruins)}: {pt!r}")
             if "|" not in en and len(pt) > max(len(en), 14):
                 av.append(f"{n}: 8x8 mais comprido ({len(pt)} > {len(en)}): {pt!r}")
-        else:
+        if "12x16" in fontes:
             ruins = set()
             for c in texto:
                 if c in PT or c in " @" or ("a" <= c.lower() <= "z" and c.isascii()):
@@ -97,8 +101,11 @@ def main():
                     ruins.add(c)
                     continue
                 try:
-                    c.encode("shift_jis")
+                    b = c.encode("shift_jis")
                 except UnicodeEncodeError:
+                    b = b""
+                # o desenho lê 2 bytes; 0x5C no 2º byte vira escape no C
+                if len(b) != 2 or b[1] == 0x5C:
                     ruins.add(c)
             if ruins:
                 erros.append(f"{n}: na fonte 12x16 use sinal largo (，．’！？１２３) em vez de "
@@ -110,8 +117,9 @@ def main():
                     av.append(f"{n}: 12x16 comprido ({len(parte)} > {lim}): {parte!r}")
     for e in erros:
         print("ERRO", e)
-    if avisos:
-        for a in av:
+    for a in av:
+        # "não está no código" sempre aparece: inglês errado = texto sem tradução
+        if avisos or "não está no código" in a:
             print("aviso", a)
     print(f"textos.tsv: {len(tab)} textos, {len(erros)} erro(s), {len(av)} aviso(s)")
     return 1 if erros else 0

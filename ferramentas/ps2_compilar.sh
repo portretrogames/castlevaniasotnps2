@@ -135,6 +135,7 @@ python3 "$AQUI/ps2/ferramentas/trapacas_mapa.py" . "$MAPA" || r=$?
 # não um ★ no jogo)
 if [ "${TRADUCAO:-0}" = 1 ]; then
     python3 "$AQUI/ferramentas/traducao/conferir.py" || { echo "ERRO: ps2/traducao/pt-br/textos.tsv (ver acima)"; exit 1; }
+    python3 "$AQUI/ferramentas/traducao/cenas.py" gera "$B/cenas_pt" || { echo "ERRO: falas das cenas (ver acima)"; exit 1; }
 fi
 
 cmake -B "$B" -G Ninja \

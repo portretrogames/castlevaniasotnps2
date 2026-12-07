@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f783c2b..751d428 100644
+index f783c2b..46839e5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -14,7 +14,9 @@ if(MSVC)
@@ -45,7 +45,7 @@ index f783c2b..751d428 100644
  if(MSVC)
      add_compile_options(/J) # Treat char as unsigned
  else()
-@@ -151,10 +169,23 @@ if(ENABLE_SATURN_STAGES)
+@@ -151,10 +169,27 @@ if(ENABLE_SATURN_STAGES)
  endif()
  
  set(_sotn_str_args "${SOTN_STR_BIN};cc")
@@ -53,6 +53,10 @@ index f783c2b..751d428 100644
 +# -DSOTN_TRADUCAO=<arquivo .tsv>; vazio = o jogo em inglês.
 +set(SOTN_TRADUCAO "" CACHE FILEPATH "tabela inglês->português dos _S(), vazio = inglês")
 +if(SOTN_TRADUCAO)
++    # falas das cenas: cena_pt_<estágio>.h gerados pelo ps2_compilar.sh
++    # (ferramentas/traducao/cenas.py) nesta pasta
++    include_directories("${CMAKE_BINARY_DIR}/cenas_pt")
++    add_compile_definitions(SOTN_TRADUCAO)
 +    set(_sotn_str_args
 +        "${CMAKE_COMMAND};-E;env;SOTN_STR_TRADUCAO=${SOTN_TRADUCAO};${SOTN_STR_BIN};cc")
 +endif()
@@ -69,7 +73,7 @@ index f783c2b..751d428 100644
      if(MSVC)
          sotn_str_apply_msvc(${target})
      else()
-@@ -213,6 +244,7 @@ set(SOURCE_FILES_PC
+@@ -213,6 +248,7 @@ set(SOURCE_FILES_PC
      src/pc/sotn.c
      src/pc/replay.c
      src/pc/spawn_point.c
@@ -77,7 +81,7 @@ index f783c2b..751d428 100644
      src/pc/pc.c
      src/pc/cutscene_pc.c
      src/pc/io.c
-@@ -386,6 +418,11 @@ set(SOURCE_FILES_STAGE_SEL
+@@ -386,6 +422,11 @@ set(SOURCE_FILES_STAGE_SEL
      src/st/sel/credits.c
      src/st/sel/cutscene_data.c
  )
@@ -89,7 +93,7 @@ index f783c2b..751d428 100644
  
  set(SOURCE_FILES_STAGE_NO0
      src/pc/stages/stage_no0.c
-@@ -2410,7 +2447,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
+@@ -2410,7 +2451,7 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
      HARD_LINK
      _internal_version_us
      __psyz
@@ -98,7 +102,7 @@ index f783c2b..751d428 100644
  )
  
  target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
-@@ -2422,12 +2459,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
+@@ -2422,12 +2463,44 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
  if(NOT MSVC)
      target_link_libraries(${PROJECT_NAME} PRIVATE m)
  endif()
@@ -144,7 +148,7 @@ index f783c2b..751d428 100644
  function(add_overlay name)
      psyz_add_module(${name} SOURCES ${ARGN} HOST ${PROJECT_NAME})
      set(_target ${name})
-@@ -2452,7 +2521,7 @@ function(add_overlay name)
+@@ -2452,7 +2525,7 @@ function(add_overlay name)
          OVERLAY_BUILD
      )
  
@@ -153,7 +157,7 @@ index f783c2b..751d428 100644
          target_link_options(${name} PRIVATE -Wl,-Bsymbolic)
      endif()
  
-@@ -2462,6 +2531,11 @@ function(add_overlay name)
+@@ -2462,6 +2535,11 @@ function(add_overlay name)
  endfunction()
  
  add_overlay(sel ${SOURCE_FILES_STAGE_SEL})
@@ -165,7 +169,7 @@ index f783c2b..751d428 100644
  add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
  add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
  add_overlay(lib ${SOURCE_FILES_STAGE_LIB})
-@@ -2609,12 +2683,36 @@ if(ENABLE_SATURN_STAGES)
+@@ -2609,12 +2687,36 @@ if(ENABLE_SATURN_STAGES)
          PC_ASSET_OVERRIDE_DIR="${SATURN_STITCH_DIR}/disks/us")
  endif()
  
@@ -226,6 +230,36 @@ index 2a3ec8b..81b15d3 100644
  #else
  #define STATIC_ASSERT static_assert
  #define UNUSED
+diff --git a/include/cutscene.h b/include/cutscene.h
+index db274be..6316fc8 100644
+--- a/include/cutscene.h
++++ b/include/cutscene.h
+@@ -56,6 +56,15 @@ enum ActorNameIndices {
+ 
+ #ifdef PLATFORM_PSYZ
+ u8* CutsceneAddrToPc(u32 psxAddr);
++// Port PS2 (tradução, Codigo/docs/TRADUCAO.md): o script traduzido é outro
++// bloco; CutscenePcTraduz leva um ponteiro do script original para o mesmo
++// ponto do traduzido (mapa por op gerado no build). CS_LE() lê o próximo byte
++// do script passando por ela (os eventos e as entradas por endereço continuam
++// no bloco original, igual ao inglês).
++u8* CutscenePcTraduz(u8* p);
++void CutscenePcTraducao(u8* en, u32 enLen, u8* pt, const u16* mapa, u32 n);
++#define CS_LE()                                                                \
++    ((g_Dialogue.scriptCur = CutscenePcTraduz(g_Dialogue.scriptCur) + 1)[-1])
+ #define CS_NEXT(ptr) (u16*)CutsceneAddrToPc(ptr)
+ #define CS_PTR(ptr) CutsceneAddrToPc((u32)(uintptr_t)(ptr) + 0x100000)
+ #elif TARGET == TARGET_PSP
+@@ -65,6 +74,9 @@ u8* CutsceneAddrToPc(u32 psxAddr);
+ #define CS_NEXT(ptr) (u16*)(ptr)
+ #define CS_PTR(ptr) ((u8*)ptr + 0x100000)
+ #endif
++#ifndef PLATFORM_PSYZ
++#define CS_LE() (*g_Dialogue.scriptCur++)
++#endif
+ 
+ #define script_half(x) (((x) & 0xFF0) >> 4), ((x) & 0xFF)
+ #define script_word(x) (x & 0xFF000) >> 12, (x & 0xFF00) >> 8, script_half(x)
 diff --git a/include/game.h b/include/game.h
 index 7a143ef..08ee217 100644
 --- a/include/game.h
@@ -441,6 +475,401 @@ index 3fdf90f..8d4a6ff 100644
 +u8 rc_ponte_SetCutsceneScript(u8* script) { return SetCutsceneScript(script); }
 +void rc_ponte_ScaleCutsceneAvatar(u8 ySteps) { ScaleCutsceneAvatar(ySteps); }
 +#endif
+diff --git a/src/boss/bo5/e_cutscene_dialogue.c b/src/boss/bo5/e_cutscene_dialogue.c
+index ad7055e..07d65cf 100644
+--- a/src/boss/bo5/e_cutscene_dialogue.c
++++ b/src/boss/bo5/e_cutscene_dialogue.c
+@@ -250,7 +250,7 @@ void EntityCutscene(Entity* self) {
+         // This is a big while loop which ends in the TARGET_PSP ifdef below
+         while (true) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -266,7 +266,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -311,13 +311,13 @@ void EntityCutscene(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -337,9 +337,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -397,8 +397,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -422,9 +422,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -446,13 +446,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_script_ptr;
+ #endif
+@@ -461,13 +461,13 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_script_ptr;
+                     g_Dialogue.scriptCur += *(u8*)ptr << 2;
+@@ -478,11 +478,11 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur += *(u16*)ptr << 2;
+ #endif
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -493,11 +493,11 @@ void EntityCutscene(Entity* self) {
+ #endif
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -513,10 +513,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -525,13 +525,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -571,14 +571,14 @@ void EntityCutscene(Entity* self) {
+ #else
+                     ptr = (u_long)CS_PTR(ptr);
+ #endif
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -587,7 +587,7 @@ void EntityCutscene(Entity* self) {
+                     dialogue_started = false;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -596,7 +596,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (g_SkipCutscene) {
+diff --git a/src/boss/bo6/e_cutscene_dialogue.c b/src/boss/bo6/e_cutscene_dialogue.c
+index 0f342cd..4d266b0 100644
+--- a/src/boss/bo6/e_cutscene_dialogue.c
++++ b/src/boss/bo6/e_cutscene_dialogue.c
+@@ -312,7 +312,7 @@ void EntityCutsceneDialogue(Entity* self) {
+         nextChar = 0;
+         while (1) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -328,7 +328,7 @@ void EntityCutsceneDialogue(Entity* self) {
+ #if TARGET == TARGET_PSP
+             if (!(nextChar & 0x80)) {
+ #else
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -372,13 +372,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -398,9 +398,9 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -456,8 +456,8 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -481,9 +481,9 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -505,45 +505,45 @@ void EntityCutsceneDialogue(Entity* self) {
+                     g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr += SCRIPT_DATA;
+                     SetCutsceneEvents((u8*)ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr += SCRIPT_DATA;
+                     g_Dialogue.scriptCur += *CS_PTR(ptr) << 2;
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+                     ptr += SCRIPT_DATA;
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+                     ptr += SCRIPT_DATA;
+@@ -558,7 +558,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                     g_Dialogue.scriptCur++;
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -567,13 +567,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -613,14 +613,14 @@ void EntityCutsceneDialogue(Entity* self) {
+ #else
+                     ptr = (u_long)CS_PTR(ptr);
+ #endif
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 0x100, 48, 72);
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -629,7 +629,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                     g_IsCutsceneDone = 0;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
 diff --git a/src/boss/bo6/richter.c b/src/boss/bo6/richter.c
 index 957383b..efe6eb5 100644
 --- a/src/boss/bo6/richter.c
@@ -471,6 +900,191 @@ index c7a65fb..4ab9b31 100644
  extern s32 D_us_80181278;
  extern AnimationFrame D_us_80181F1C[];
  extern AnimationFrame D_us_801823C8[];
+diff --git a/src/boss/mar/cutscene.c b/src/boss/mar/cutscene.c
+index 49ba090..352ceae 100644
+--- a/src/boss/mar/cutscene.c
++++ b/src/boss/mar/cutscene.c
+@@ -109,7 +109,7 @@ void EntityCutscene(Entity* self) {
+                 return;
+             }
+ 
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             switch (nextChar) {
+             case 0:
+                 self->step = 7;
+@@ -144,11 +144,11 @@ void EntityCutscene(Entity* self) {
+                 return;
+ 
+             case 2:
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+                 continue;
+ 
+             case 3:
+-                g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                g_Dialogue.nextCharTimer = CS_LE();
+                 if (g_SkipCutscene) {
+                     continue;
+                 }
+@@ -172,8 +172,8 @@ void EntityCutscene(Entity* self) {
+                 }
+ 
+                 // fake reuse of i?
+-                i = *g_Dialogue.scriptCur++;
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                i = CS_LE();
++                nextChar2 = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 x = D_us_801805D4[nextChar2 & 1];
+                 y = D_us_801805D8[nextChar2 & 1];
+@@ -222,8 +222,8 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur++;
+                     continue;
+                 }
+-                g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                g_Dialogue.startX = CS_LE();
++                g_Dialogue.startY = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 prim = prim->next;
+                 prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -250,9 +250,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur++;
+                     continue;
+                 }
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+ 
+@@ -277,13 +277,13 @@ void EntityCutscene(Entity* self) {
+                 return;
+ 
+             case 12:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 SetCutsceneEvents(ptr);
+                 continue;
+ 
+@@ -291,33 +291,33 @@ void EntityCutscene(Entity* self) {
+                 continue;
+ 
+             case 14:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 // This needs help. Casting the const to short is good.
+                 ptr += (u16)0x100000;
+                 g_Dialogue.scriptCur += *CS_NEXT(ptr) << 2;
+ 
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+                 ptr |= *g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+                 continue;
+ 
+             case 15:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+                 ptr |= *g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -329,11 +329,11 @@ void EntityCutscene(Entity* self) {
+                     return;
+                 }
+                 g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                *g_Dialogue.scriptCur++;
++                CS_LE();
+                 continue;
+ 
+             case 17:
+-                g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                g_CutsceneFlags |= 1 << CS_LE();
+                 continue;
+ 
+             case 18:
+@@ -344,13 +344,13 @@ void EntityCutscene(Entity* self) {
+                 if (g_SkipCutscene) {
+                     g_Dialogue.scriptCur += 5;
+                 } else {
+-                    ptr = *g_Dialogue.scriptCur++;
++                    ptr = CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr = (u_long)CS_PTR(ptr);
+                     nextChar2 = g_Dialogue.scriptCur++[0];
+                     LoadTPage((u_long*)ptr, 1, 0, D_us_801805E4[nextChar2],
+@@ -359,9 +359,9 @@ void EntityCutscene(Entity* self) {
+                 continue;
+ 
+             case 20:
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+ 
+@@ -372,7 +372,7 @@ void EntityCutscene(Entity* self) {
+                 continue;
+ 
+             case 22:
+-                g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                g_CutsceneFlags &= ~(1 << CS_LE());
+                 continue;
+ 
+             case 23:
+@@ -383,7 +383,7 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 }
+-                *g_Dialogue.scriptCur++;
++                CS_LE();
+                 continue;
+             }
+ 
 diff --git a/src/boss/rbo2/e_cutscene_dialogue.c b/src/boss/rbo2/e_cutscene_dialogue.c
 index 09e3622..66405c5 100644
 --- a/src/boss/rbo2/e_cutscene_dialogue.c
@@ -532,7 +1146,7 @@ index 7396990..a90be29 100644
              prim = self->ext.deathBoss.prim;
              posX = prim->x0;
 diff --git a/src/boss/rbo6/e_cutscene_dialogue.c b/src/boss/rbo6/e_cutscene_dialogue.c
-index e31969b..0f4f23c 100644
+index e31969b..14714de 100644
 --- a/src/boss/rbo6/e_cutscene_dialogue.c
 +++ b/src/boss/rbo6/e_cutscene_dialogue.c
 @@ -45,7 +45,10 @@ static s16 D_us_8018087C[] = {
@@ -547,6 +1161,168 @@ index e31969b..0f4f23c 100644
  
  // Externs
  extern u8* cutscene_1;
+@@ -129,7 +132,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             switch (nextChar) {
+             case CSOP_END_CUTSCENE:
+                 self->step = 7;
+@@ -163,10 +166,10 @@ void EntityCutscene(Entity* self) {
+                 }
+                 continue;
+             case CSOP_SET_SPEED:
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+                 continue;
+             case CSOP_SET_WAIT:
+-                g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                g_Dialogue.nextCharTimer = CS_LE();
+                 if (g_SkipCutscene) {
+                     continue;
+                 }
+@@ -186,9 +189,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                i = *g_Dialogue.scriptCur++;
++                i = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+-                var_s5 = *g_Dialogue.scriptCur++;
++                var_s5 = CS_LE();
+                 var_s7 = var_s5 & 1;
+                 uCoord = D_us_80180864[var_s7];
+                 vCoord = D_us_80180868[var_s7];
+@@ -235,8 +238,8 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                g_Dialogue.startX = CS_LE();
++                g_Dialogue.startY = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 prim = prim->next;
+                 prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -260,9 +263,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_WAIT_FOR_SOUND:
+@@ -284,42 +287,42 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur--;
+                 return;
+             case CSOP_SET_EVENTS:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 SetCutsceneEvents((u8*)ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_13:
+                 continue;
+             case CSOP_SCRIPT_SWITCH:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 g_Dialogue.scriptCur += *(u16*)ptr * 4;
+ 
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_15:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -333,7 +336,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur++;
+                 continue;
+             case CSOP_SET_FLAG:
+-                g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                g_CutsceneFlags |= 1 << CS_LE();
+                 continue;
+             case CSOP_STOP_EVENTS:
+                 g_Dialogue.hasEvents = 0;
+@@ -342,13 +345,13 @@ void EntityCutscene(Entity* self) {
+                 if (g_SkipCutscene) {
+                     g_Dialogue.scriptCur += 5;
+                 } else {
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr = (u_long)CS_PTR(ptr);
+                     var_s5 = g_Dialogue.scriptCur++[0];
+                     LoadTPage((u_long*)ptr, 1, 0, D_us_80180870[var_s5], 0x100,
+@@ -356,9 +359,9 @@ void EntityCutscene(Entity* self) {
+                 }
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_20:
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_21:
+@@ -367,7 +370,7 @@ void EntityCutscene(Entity* self) {
+                 g_IsCutsceneDone = 0;
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_22:
+-                g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                g_CutsceneFlags &= ~(1 << CS_LE());
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_23:
+                 return;
 diff --git a/src/dra/4B758.c b/src/dra/4B758.c
 index ac1c516..46f8d01 100644
 --- a/src/dra/4B758.c
@@ -913,8 +1689,56 @@ index 4f6930c..03dee15 100644
          if (fade == 2) {
              temp = poly->x0;
              poly->x0 = poly->x2 = poly->x1;
+diff --git a/src/pc/bosses/boss_bo5.c b/src/pc/bosses/boss_bo5.c
+index 0d91b0a..e4b3dbf 100644
+--- a/src/pc/bosses/boss_bo5.c
++++ b/src/pc/bosses/boss_bo5.c
+@@ -4,6 +4,9 @@
+ #include <string.h>
+ #include <stage.h>
+ #include "../pc.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_bo5.h")
++#include "cena_pt_bo5.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_BossOverlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -34,6 +37,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/bosses/boss_mar.c b/src/pc/bosses/boss_mar.c
+index 40eccba..da53007 100644
+--- a/src/pc/bosses/boss_mar.c
++++ b/src/pc/bosses/boss_mar.c
+@@ -5,6 +5,9 @@
+ #include "../pc.h"
+ #include "../stages/overlay.h"
+ #include "../boss/mar/mar.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_mar.h")
++#include "cena_pt_mar.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_BossOverlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -35,6 +38,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
 diff --git a/src/pc/cutscene_pc.c b/src/pc/cutscene_pc.c
-index 1bafe21..fbf1d71 100644
+index 1bafe21..988997d 100644
 --- a/src/pc/cutscene_pc.c
 +++ b/src/pc/cutscene_pc.c
 @@ -31,6 +31,20 @@ void CutscenePcAlloc(const CutsceneSymbolRange* symbols, int count) {
@@ -938,6 +1762,61 @@ index 1bafe21..fbf1d71 100644
  u8* CutsceneAddrToPc(u32 psxAddr) {
      u32 addr = NORMALIZE_PSX_ADDR(psxAddr);
      for (int i = 0; i < _symbolCount; i++) {
+@@ -42,3 +56,54 @@ u8* CutsceneAddrToPc(u32 psxAddr) {
+     ERRORF("address 0x%08x not found", psxAddr);
+     return NULL;
+ }
++
++// Port PS2: scripts traduzidos (include/cutscene.h, CutscenePcTraduz). Cada
++// estágio registra os seus ao carregar (Psyz_ModuleStart); o vetor inglês é a
++// chave, então registrar de novo só atualiza.
++#define CENA_PT_MAX 32
++static struct {
++    u8* en;
++    u32 enLen;
++    u8* pt;
++    const u16* mapa; // pares (posição no inglês, posição no português)
++    u32 n;
++} _cenaPt[CENA_PT_MAX];
++static int _cenaPtN;
++
++void CutscenePcTraducao(u8* en, u32 enLen, u8* pt, const u16* mapa, u32 n) {
++    int i;
++    for (i = 0; i < _cenaPtN && _cenaPt[i].en != en; i++) {
++    }
++    if (i == CENA_PT_MAX) {
++        return;
++    }
++    _cenaPt[i].en = en;
++    _cenaPt[i].enLen = enLen;
++    _cenaPt[i].pt = pt;
++    _cenaPt[i].mapa = mapa;
++    _cenaPt[i].n = n;
++    if (i == _cenaPtN) {
++        _cenaPtN++;
++    }
++}
++
++u8* CutscenePcTraduz(u8* p) {
++    for (int i = 0; i < _cenaPtN; i++) {
++        if (p >= _cenaPt[i].en && p < _cenaPt[i].en + _cenaPt[i].enLen) {
++            u32 off = p - _cenaPt[i].en;
++            const u16* m = _cenaPt[i].mapa;
++            // busca binária do começo de op <= off
++            u32 a = 0, b = _cenaPt[i].n;
++            while (b - a > 1) {
++                u32 c = (a + b) / 2;
++                if (m[c * 2] <= off) {
++                    a = c;
++                } else {
++                    b = c;
++                }
++            }
++            return _cenaPt[i].pt + m[a * 2 + 1] + (off - m[a * 2]);
++        }
++    }
++    return p;
++}
 diff --git a/src/pc/io.c b/src/pc/io.c
 index 923b522..6d5040c 100644
 --- a/src/pc/io.c
@@ -1563,11 +2442,209 @@ index 582b132..1b56596 100644
      if (s_Step == SpawnPoint_ClearLoadState) {
          if (g_GameEngineStep == Engine_Normal) {
              D_8003C730 = 0;
+diff --git a/src/pc/stages/stage_cen.c b/src/pc/stages/stage_cen.c
+index a506fe4..1afcac3 100644
+--- a/src/pc/stages/stage_cen.c
++++ b/src/pc/stages/stage_cen.c
+@@ -7,6 +7,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../st/cen/cen.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_cen.h")
++#include "cena_pt_cen.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern Overlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -35,6 +38,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_dai.c b/src/pc/stages/stage_dai.c
+index 85ec5ea..ac08ca6 100644
+--- a/src/pc/stages/stage_dai.c
++++ b/src/pc/stages/stage_dai.c
+@@ -4,6 +4,9 @@
+ #include <string.h>
+ #include "overlay.h"
+ #include "../../st/dai/dai.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_dai.h")
++#include "cena_pt_dai.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -19,6 +22,9 @@ void Psyz_ModuleStart(void* param) {
+     PfnEntityUpdates = EntityUpdates;
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_dre.c b/src/pc/stages/stage_dre.c
+index 1be87da..05adbe3 100644
+--- a/src/pc/stages/stage_dre.c
++++ b/src/pc/stages/stage_dre.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../../st/dre/dre.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_dre.h")
++#include "cena_pt_dre.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern Overlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -46,6 +49,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_lib.c b/src/pc/stages/stage_lib.c
+index a819ba7..1c4b1a6 100644
+--- a/src/pc/stages/stage_lib.c
++++ b/src/pc/stages/stage_lib.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../../st/lib/lib.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_lib.h")
++#include "cena_pt_lib.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern Overlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -45,6 +48,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_no3.c b/src/pc/stages/stage_no3.c
+index 368160d..ca1d787 100644
+--- a/src/pc/stages/stage_no3.c
++++ b/src/pc/stages/stage_no3.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../../st/no3/no3.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_no3.h")
++#include "cena_pt_no3.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -40,6 +43,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_no4.c b/src/pc/stages/stage_no4.c
+index dd184ec..ae18fe0 100644
+--- a/src/pc/stages/stage_no4.c
++++ b/src/pc/stages/stage_no4.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../../st/no4/no4.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_no4.h")
++#include "cena_pt_no4.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -47,6 +50,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_nz0.c b/src/pc/stages/stage_nz0.c
+index 37e336d..4390c97 100644
+--- a/src/pc/stages/stage_nz0.c
++++ b/src/pc/stages/stage_nz0.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../st/nz0/nz0.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_nz0.h")
++#include "cena_pt_nz0.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -40,6 +43,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
+diff --git a/src/pc/stages/stage_rcen.c b/src/pc/stages/stage_rcen.c
+index 457b093..9499c02 100644
+--- a/src/pc/stages/stage_rcen.c
++++ b/src/pc/stages/stage_rcen.c
+@@ -6,6 +6,9 @@
+ #include "overlay.h"
+ #include "../pc.h"
+ #include "../../st/rcen/rcen.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_rcen.h")
++#include "cena_pt_rcen.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern Overlay g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -43,6 +46,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
 diff --git a/src/pc/stages/stage_sel.c b/src/pc/stages/stage_sel.c
-index db19f28..91c83a9 100644
+index db19f28..695e2d2 100644
 --- a/src/pc/stages/stage_sel.c
 +++ b/src/pc/stages/stage_sel.c
-@@ -10,10 +10,12 @@
+@@ -7,13 +7,18 @@
+ #include <cutscene.h>
+ #include "overlay.h"
+ #include "psyz/log.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_sel.h")
++#include "cena_pt_sel.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
  
  extern const char* D_801803A8[10];
  
@@ -1584,7 +2661,14 @@ index db19f28..91c83a9 100644
  s32 D_psp_0924F800;
  s32 D_psp_0924F808;
  
-@@ -51,11 +53,13 @@ void Psyz_ModuleStart(void* param) {
+@@ -47,15 +52,20 @@ void Psyz_ModuleStart(void* param) {
+     Overlay* o = param;
+     memcpy(o, &g_Overlay, sizeof(Overlay));
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
  
  void Psyz_ModuleStop(void) {}
  
@@ -1598,6 +2682,55 @@ index db19f28..91c83a9 100644
  
  void func_psp_09237CB8(void) {
      // loads PSP graphics
+diff --git a/src/pc/stages/stage_st0.c b/src/pc/stages/stage_st0.c
+index 4890d2e..2622526 100644
+--- a/src/pc/stages/stage_st0.c
++++ b/src/pc/stages/stage_st0.c
+@@ -23,6 +23,10 @@ u8 cutscene_script[] = {
+ #include "../../st/st0/gen/cutscene_events.h"
+ };
+ 
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_st0.h")
++#include "cena_pt_st0.h"
++#endif
++
+ static void InitCutscenePc(void) {
+     static const CutsceneSymbolRange symbols[] = {
+         {cutscene_script, 0x801829d8, sizeof(cutscene_script)},
+@@ -30,6 +34,9 @@ static void InitCutscenePc(void) {
+         {gfx_portrait_dracula, 0x8018feb0, 0xd80},
+     };
+     CutscenePcAlloc(symbols, LEN(symbols));
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA(); // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ }
+ 
+ void Psyz_ModuleStart(void* param) {
+diff --git a/src/pc/stages/stage_top.c b/src/pc/stages/stage_top.c
+index 05db7c6..e1d4d28 100644
+--- a/src/pc/stages/stage_top.c
++++ b/src/pc/stages/stage_top.c
+@@ -5,6 +5,9 @@
+ #include "../pc.h"
+ #include "overlay.h"
+ #include "../../st/top/top.h"
++#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_top.h")
++#include "cena_pt_top.h" // falas em português (ferramentas/traducao/cenas.py)
++#endif
+ 
+ extern AbbreviatedOverlay2 g_Overlay;
+ extern PfnEntityUpdate EntityUpdates[];
+@@ -44,6 +47,9 @@ void Psyz_ModuleStart(void* param) {
+     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
+     g_pStObjLayoutVertical = entityLayoutVertical;
+     InitCutscenePc();
++#ifdef CENA_PT_REGISTRA
++    CENA_PT_REGISTRA();
++#endif
+ }
+ 
+ void Psyz_ModuleStop(void) {}
 diff --git a/src/pc/weapon_pc.c b/src/pc/weapon_pc.c
 index 838f163..fcda7a6 100644
 --- a/src/pc/weapon_pc.c
@@ -1624,6 +2757,655 @@ index 838f163..fcda7a6 100644
          ERRORF("weapon '%s' was not loaded", name);
          abort();
      }
+diff --git a/src/st/cen/cutscene.c b/src/st/cen/cutscene.c
+index 8bba23f..b015f1f 100644
+--- a/src/st/cen/cutscene.c
++++ b/src/st/cen/cutscene.c
+@@ -320,7 +320,7 @@ void EntityCutscene(Entity* self) {
+         // this is a huge While-loop! Don't miss it!
+         while (1) {
+ #if VERSION < VER_JP10 || TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+ #if TARGET == TARGET_PSP
+             endLoop = false;
+@@ -338,7 +338,7 @@ void EntityCutscene(Entity* self) {
+ #if VERSION < VER_JP10 || TARGET == TARGET_PSP
+             if (!(nextChar & 0x80)) {
+ #else
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -382,13 +382,13 @@ void EntityCutscene(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -409,16 +409,16 @@ void EntityCutscene(Entity* self) {
+                         continue;
+                     }
+ #if TARGET == TARGET_PSP
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+ #else
+                 // fake reuse of i?
+-                i = *g_Dialogue.scriptCur++;
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                i = CS_LE();
++                nextChar2 = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 uCoord = u_coords[nextChar2 & 1];
+                 vCoord = v_coords[nextChar2 & 1];
+@@ -477,8 +477,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -502,9 +502,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -526,13 +526,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+ #endif
+@@ -541,13 +541,13 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+                     g_Dialogue.scriptCur += *(u8*)ptr << 2;
+@@ -557,11 +557,11 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur += *(u16*)ptr * 4;
+ #endif
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -570,11 +570,11 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -588,10 +588,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -600,13 +600,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -643,20 +643,20 @@ void EntityCutscene(Entity* self) {
+                             ptr = (u_long)&D_894568C;
+                             break;
+                         }
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 0x100, 48, 72);
+ #else
+                     ptr = (u_long)CS_PTR(ptr);
+-                    nextChar2 = *g_Dialogue.scriptCur++;
++                    nextChar2 = CS_LE();
+                     LoadTPage(
+                         (u_long*)ptr, 1, 0, x_vals[nextChar2], 0x100, 48, 72);
+ #endif
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -665,7 +665,7 @@ void EntityCutscene(Entity* self) {
+                     g_IsCutsceneDone = 0;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -674,7 +674,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #if TARGET == TARGET_PSP
+                     continue;
+                 default:
+@@ -812,11 +812,11 @@ void EntityCutscene(Entity* self) {
+                 continue;
+             }
+             if (g_SkipCutscene) {
+-                *g_Dialogue.scriptCur++;
++                CS_LE();
+                 continue;
+             } else {
+                 nextChar <<= 8;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+ #endif
+                 g_Dialogue.nextCharTimer = g_Dialogue.unk17;
+             }
+diff --git a/src/st/dai/e_cutscene_dialogue.c b/src/st/dai/e_cutscene_dialogue.c
+index 919525f..869c73c 100644
+--- a/src/st/dai/e_cutscene_dialogue.c
++++ b/src/st/dai/e_cutscene_dialogue.c
+@@ -300,7 +300,7 @@ void EntityCutsceneDialogue(Entity* self) {
+         // This is a big while loop which ends in the ifdef on line 639
+         while (true) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -316,7 +316,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -361,13 +361,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (skip_cutscene) {
+                         continue;
+                     }
+@@ -387,9 +387,9 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -447,8 +447,8 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -478,9 +478,9 @@ void EntityCutsceneDialogue(Entity* self) {
+ #endif
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -502,13 +502,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_script_ptr;
+ #endif
+@@ -517,13 +517,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_script_ptr;
+ #else
+@@ -531,11 +531,11 @@ void EntityCutsceneDialogue(Entity* self) {
+ #endif
+                     g_Dialogue.scriptCur += *(u8*)ptr << 2;
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -546,11 +546,11 @@ void EntityCutsceneDialogue(Entity* self) {
+ #endif
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -567,10 +567,10 @@ void EntityCutsceneDialogue(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -579,13 +579,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     if (skip_cutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -625,14 +625,14 @@ void EntityCutsceneDialogue(Entity* self) {
+ #else
+                     ptr += 0x100000;
+ #endif
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -641,7 +641,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                     dialogue_started = false;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -650,7 +650,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (skip_cutscene) {
+diff --git a/src/st/dre/e_cutscene_dialogue.c b/src/st/dre/e_cutscene_dialogue.c
+index 5a7f1a4..7e35dd8 100644
+--- a/src/st/dre/e_cutscene_dialogue.c
++++ b/src/st/dre/e_cutscene_dialogue.c
+@@ -285,7 +285,7 @@ void EntityCutsceneDialogue(Entity* self) {
+         // This is a big while loop which ends in the ifdef on line 639
+         while (true) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -301,7 +301,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -346,13 +346,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -372,9 +372,9 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -432,8 +432,8 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -457,9 +457,9 @@ void EntityCutsceneDialogue(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -481,13 +481,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u32)*g_Dialogue.scriptCur++;
++                    ptr = (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u32)D_pspeu_09261388;
+ #endif
+@@ -496,23 +496,23 @@ void EntityCutsceneDialogue(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u32)*g_Dialogue.scriptCur++;
++                    ptr = (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u32)D_pspeu_09261388;
+ #endif
+                     g_Dialogue.scriptCur += *CS_PTR(ptr) * 4;
+ 
+-                    ptr = (u32)*g_Dialogue.scriptCur++;
++                    ptr = (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u32)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -521,11 +521,11 @@ void EntityCutsceneDialogue(Entity* self) {
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u32)*g_Dialogue.scriptCur++;
++                    ptr = (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u32)*g_Dialogue.scriptCur++;
++                    ptr |= (u32)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u32)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -540,10 +540,10 @@ void EntityCutsceneDialogue(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -552,13 +552,13 @@ void EntityCutsceneDialogue(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u32)*g_Dialogue.scriptCur++;
++                        ptr = (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -598,14 +598,14 @@ void EntityCutsceneDialogue(Entity* self) {
+ #else
+                     ptr = CS_PTR(ptr);
+ #endif
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -614,7 +614,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                     dialogue_started = false;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -623,7 +623,7 @@ void EntityCutsceneDialogue(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (g_SkipCutscene) {
 diff --git a/src/st/e_marionette.h b/src/st/e_marionette.h
 index db93a9b..4b933ab 100644
 --- a/src/st/e_marionette.h
@@ -1636,6 +3418,690 @@ index db93a9b..4b933ab 100644
  extern EInit g_EInitMarionette;
  
  #ifndef SPRITES
+diff --git a/src/st/lib/cutscene.c b/src/st/lib/cutscene.c
+index 8eb8769..7a75d9e 100644
+--- a/src/st/lib/cutscene.c
++++ b/src/st/lib/cutscene.c
+@@ -93,7 +93,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             switch (nextChar) {
+             case CSOP_END_CUTSCENE:
+                 self->step = 7;
+@@ -126,10 +126,10 @@ void EntityCutscene(Entity* self) {
+                 self->step++;
+                 return;
+             case CSOP_SET_SPEED:
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+                 continue;
+             case CSOP_SET_WAIT:
+-                g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                g_Dialogue.nextCharTimer = CS_LE();
+                 if (g_SkipCutscene) {
+                     continue;
+                 }
+@@ -150,8 +150,8 @@ void EntityCutscene(Entity* self) {
+                     continue;
+                 }
+                 // fake reuse of i?
+-                i = *g_Dialogue.scriptCur++;
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                i = CS_LE();
++                nextChar2 = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 uCoord = D_us_801819BC[nextChar2 & 1];
+                 vCoord = D_us_801819C0[nextChar2 & 1];
+@@ -198,8 +198,8 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur++;
+                     continue;
+                 }
+-                g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                g_Dialogue.startX = CS_LE();
++                g_Dialogue.startY = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 prim = prim->next;
+                 prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -224,9 +224,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur++;
+                     continue;
+                 }
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_WAIT_FOR_SOUND:
+@@ -248,43 +248,43 @@ void EntityCutscene(Entity* self) {
+                 *g_Dialogue.scriptCur--;
+                 return;
+             case CSOP_SET_EVENTS:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 SetCutsceneEvents((u8*)ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_13:
+                 continue;
+             case CSOP_SCRIPT_SWITCH:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr += 0x100000;
+                 g_Dialogue.scriptCur += (*(u8*)CS_NEXT(ptr)) * 4;
+ 
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_15:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -295,10 +295,10 @@ void EntityCutscene(Entity* self) {
+                     return;
+                 }
+                 g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                *g_Dialogue.scriptCur++;
++                CS_LE();
+                 continue;
+             case CSOP_SET_FLAG:
+-                g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                g_CutsceneFlags |= 1 << CS_LE();
+                 continue;
+             case CSOP_STOP_EVENTS:
+                 g_Dialogue.hasEvents = 0;
+@@ -307,13 +307,13 @@ void EntityCutscene(Entity* self) {
+                 if (g_SkipCutscene) {
+                     g_Dialogue.scriptCur += 5;
+                 } else {
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr = (u_long)CS_PTR(ptr);
+                     nextChar2 = g_Dialogue.scriptCur++[0];
+                     LoadTPage((u_long*)ptr, 1, 0, D_us_801819C8[nextChar2],
+@@ -321,9 +321,9 @@ void EntityCutscene(Entity* self) {
+                 }
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_20:
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_21:
+@@ -332,7 +332,7 @@ void EntityCutscene(Entity* self) {
+                 g_IsCutsceneDone = 0;
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_22:
+-                g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                g_CutsceneFlags &= ~(1 << CS_LE());
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_23:
+                 return;
+@@ -341,7 +341,7 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 }
+-                *g_Dialogue.scriptCur++;
++                CS_LE();
+                 continue;
+             default:
+                 if (g_SkipCutscene) {
+diff --git a/src/st/no3/cutscene.c b/src/st/no3/cutscene.c
+index 5504a54..cba09d9 100644
+--- a/src/st/no3/cutscene.c
++++ b/src/st/no3/cutscene.c
+@@ -275,7 +275,7 @@ void EntityCutscene(Entity* self) {
+         // this is a huge While-loop! Don't miss it!
+         while (1) {
+ #if VERSION != VER_US
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #if TARGET == TARGET_PSP
+             sp40 = 0;
+             if (PadReadPSP() & PAD_START) {
+@@ -291,7 +291,7 @@ void EntityCutscene(Entity* self) {
+                 return;
+             }
+ #if VERSION == VER_US
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             {
+ #else
+             if (!(nextChar & 0x80)) {
+@@ -349,11 +349,11 @@ void EntityCutscene(Entity* self) {
+ #if TARGET == TARGET_PSP
+                     g_Dialogue.scriptCur++;
+ #else
+-                    g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                    g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -374,9 +374,9 @@ void EntityCutscene(Entity* self) {
+                         continue;
+                     }
+                     // fake reuse of i?
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.prim[PRIM_COUNT];
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     var_s7 = j & 1;
+                     uCoord = D_80181A28[var_s7];
+                     vCoord = D_80181A2C[var_s7];
+@@ -435,8 +435,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.prim[PRIM_COUNT];
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -460,9 +460,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -484,13 +484,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+ #endif
+@@ -499,13 +499,13 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+                     g_Dialogue.scriptCur += *CS_NEXT(ptr) * 4;
+@@ -519,11 +519,11 @@ void EntityCutscene(Entity* self) {
+                 // clang-format on
+ #endif
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -532,11 +532,11 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -550,10 +550,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -562,13 +562,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -614,9 +614,9 @@ void EntityCutscene(Entity* self) {
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -625,7 +625,7 @@ void EntityCutscene(Entity* self) {
+                     g_IsCutsceneDone = 0;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -634,7 +634,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+ #if VERSION < VER_JP10
+@@ -672,7 +672,7 @@ void EntityCutscene(Entity* self) {
+ #else
+ 
+                 nextChar <<= 8;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+ #endif
+                 g_Dialogue.nextCharTimer = g_Dialogue.unk17;
+             }
+diff --git a/src/st/no4/cutscene.c b/src/st/no4/cutscene.c
+index 2893530..24cd283 100644
+--- a/src/st/no4/cutscene.c
++++ b/src/st/no4/cutscene.c
+@@ -247,7 +247,7 @@ void EntityCutscene(Entity* self) {
+         // pspeu: loop breaks on lines 539 and 558 and closes on line 559
+         while (true) {
+ #if TARGET == TARGET_PSP
+-            nextByte = *g_Dialogue.scriptCur++;
++            nextByte = CS_LE();
+             endLoopFlag = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -263,7 +263,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextByte = *g_Dialogue.scriptCur++;
++            nextByte = CS_LE();
+ #endif
+                 // This switch is closed on line 560 for us and 534 for pspeu
+                 switch (nextByte) {
+@@ -303,10 +303,10 @@ void EntityCutscene(Entity* self) {
+ #if VERSION == VER_US
+                     g_Dialogue.unk17 =
+ #endif
+-                        *g_Dialogue.scriptCur++;
++                        CS_LE();
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (skip_cutscene) {
+                         continue;
+                     }
+@@ -317,9 +317,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     uCoord = 0;
+                     vCoord = 0;
+                     prim->clut = 0x220;
+@@ -414,9 +414,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextByte = *g_Dialogue.scriptCur++;
++                    nextByte = CS_LE();
+                     nextByte <<= 4;
+-                    nextByte |= *g_Dialogue.scriptCur++;
++                    nextByte |= CS_LE();
+                     g_api.PlaySfx(nextByte);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -452,23 +452,23 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                 case CSOP_LOAD_PORTRAIT:
+                     if (skip_cutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u32)*g_Dialogue.scriptCur++;
++                        ptr = (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u32)*g_Dialogue.scriptCur++;
++                        ptr |= (u32)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -505,18 +505,18 @@ void EntityCutscene(Entity* self) {
+                             ptr = (u32)&D_894568C;
+                             break;
+                         }
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         // j here is used as a parameter for LoadTPage in
+                         // other overlays, but is unused in no4
+                         LoadTPage((u_long*)ptr, 1, 0, 0, 256, 48, 72);
+ #elif defined(PLATFORM_PSYZ)
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     // j here is used as a parameter for LoadTPage in
+                     // other overlays, but is unused in no4
+                     LoadTPage((u_long*)CS_PTR(ptr), 1, 0, 0, 256, 48, 72);
+ #else
+                     ptr += 0x100000;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     // j here is used as a parameter for LoadTPage in
+                     // other overlays, but is unused in no4
+                     LoadTPage((u_long*)ptr, 1, 0, 0, 256, 48, 72);
+@@ -524,9 +524,9 @@ void EntityCutscene(Entity* self) {
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextByte = *g_Dialogue.scriptCur++;
++                    nextByte = CS_LE();
+                     nextByte <<= 4;
+-                    nextByte |= *g_Dialogue.scriptCur++;
++                    nextByte |= CS_LE();
+                     g_api.PlaySfx(nextByte);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -537,7 +537,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (skip_cutscene) {
+diff --git a/src/st/nz0/cutscene.c b/src/st/nz0/cutscene.c
+index 14be194..8eebe0b 100644
+--- a/src/st/nz0/cutscene.c
++++ b/src/st/nz0/cutscene.c
+@@ -109,7 +109,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             switch (nextChar) {
+             case CSOP_END_CUTSCENE:
+                 self->step = 7;
+@@ -143,10 +143,10 @@ void EntityCutscene(Entity* self) {
+                 }
+                 continue;
+             case CSOP_SET_SPEED:
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+                 continue;
+             case CSOP_SET_WAIT:
+-                g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                g_Dialogue.nextCharTimer = CS_LE();
+                 if (g_SkipCutscene) {
+                     continue;
+                 }
+@@ -166,9 +166,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                i = *g_Dialogue.scriptCur++;
++                i = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+-                var_s5 = *g_Dialogue.scriptCur++;
++                var_s5 = CS_LE();
+                 var_s7 = var_s5 & 1;
+                 uCoord = D_801813C8[var_s7];
+                 vCoord = D_801813CC[var_s7];
+@@ -215,8 +215,8 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                g_Dialogue.startX = CS_LE();
++                g_Dialogue.startY = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 prim = prim->next;
+                 prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -240,9 +240,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_WAIT_FOR_SOUND:
+@@ -264,42 +264,42 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur--;
+                 return;
+             case CSOP_SET_EVENTS:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 SetCutsceneEvents((u8*)ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_13:
+                 continue;
+             case CSOP_SCRIPT_SWITCH:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 g_Dialogue.scriptCur += *CS_NEXT(ptr) * 4;
+ 
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_15:
+-                ptr = (u_long)*g_Dialogue.scriptCur++;
++                ptr = (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+-                ptr |= (u_long)*g_Dialogue.scriptCur++;
++                ptr |= (u_long)CS_LE();
+                 ptr <<= 4;
+                 ptr |= (u_long)*g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -313,7 +313,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur++;
+                 continue;
+             case CSOP_SET_FLAG:
+-                g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                g_CutsceneFlags |= 1 << CS_LE();
+                 continue;
+             case CSOP_STOP_EVENTS:
+                 g_Dialogue.hasEvents = 0;
+@@ -322,13 +322,13 @@ void EntityCutscene(Entity* self) {
+                 if (g_SkipCutscene) {
+                     g_Dialogue.scriptCur += 5;
+                 } else {
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr = (u_long)CS_PTR(ptr);
+                     var_s5 = g_Dialogue.scriptCur++[0];
+                     LoadTPage((u_long*)ptr, 1, 0, D_801813D4[var_s5], 0x100,
+@@ -336,9 +336,9 @@ void EntityCutscene(Entity* self) {
+                 }
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_20:
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_21:
+@@ -347,7 +347,7 @@ void EntityCutscene(Entity* self) {
+                 g_IsCutsceneDone = 0;
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_22:
+-                g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                g_CutsceneFlags &= ~(1 << CS_LE());
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_23:
+                 return;
 diff --git a/src/st/rare/e_werewolf.c b/src/st/rare/e_werewolf.c
 index bd9636a..e421c5c 100644
 --- a/src/st/rare/e_werewolf.c
@@ -1671,6 +4137,213 @@ index bd9636a..e421c5c 100644
                  gte_stszotz(otz);
  #else
                  gte_stszotz(&otz);
+diff --git a/src/st/rcen/cutscene.c b/src/st/rcen/cutscene.c
+index 875d44c..e6ef5f2 100644
+--- a/src/st/rcen/cutscene.c
++++ b/src/st/rcen/cutscene.c
+@@ -281,7 +281,7 @@ void EntityCutscene(Entity* self) {
+         // This is a big while loop which ends in the ifdef on line 639
+         while (true) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -297,7 +297,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -342,13 +342,13 @@ void EntityCutscene(Entity* self) {
+                     return;
+                 case CSOP_SET_SPEED:
+ #if TARGET == TARGET_PSP
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -368,9 +368,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -428,8 +428,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -459,9 +459,9 @@ void EntityCutscene(Entity* self) {
+ #endif
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -483,13 +483,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u32)D_pspeu_09269918;
+ #endif
+@@ -498,13 +498,13 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u32)D_pspeu_09269918;
+ #else
+@@ -512,11 +512,11 @@ void EntityCutscene(Entity* self) {
+ #endif
+                     g_Dialogue.scriptCur += *(u8*)CS_NEXT(ptr) << 2;
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -525,11 +525,11 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -543,10 +543,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -555,13 +555,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -601,14 +601,14 @@ void EntityCutscene(Entity* self) {
+ #else
+                     ptr = (u_long)CS_PTR(ptr);
+ #endif
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -617,7 +617,7 @@ void EntityCutscene(Entity* self) {
+                     dialogue_started = false;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -626,7 +626,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (g_SkipCutscene) {
 diff --git a/src/st/rno4/e_cave_troll.c b/src/st/rno4/e_cave_troll.c
 index c97583f..4e437eb 100644
 --- a/src/st/rno4/e_cave_troll.c
@@ -1742,6 +4415,183 @@ index e87c7fe..4793333 100644
  #endif
  
      return g_api.func_80106A28(jCh, 0);
+diff --git a/src/st/sel/cutscene.c b/src/st/sel/cutscene.c
+index a544ec6..3fa3141 100644
+--- a/src/st/sel/cutscene.c
++++ b/src/st/sel/cutscene.c
+@@ -197,9 +197,9 @@ void EntityCutscene(Entity* self) {
+                 return;
+ #endif
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #else
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             if (g_Dialogue.nextCharTimer && !g_SkipCutscene) {
+                 g_Dialogue.scriptCur--;
+                 g_Dialogue.nextCharTimer--;
+@@ -260,10 +260,10 @@ void EntityCutscene(Entity* self) {
+                 }
+                 return;
+             case CSOP_SET_SPEED:
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+                 continue;
+             case CSOP_SET_WAIT:
+-                g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                g_Dialogue.nextCharTimer = CS_LE();
+                 if (g_SkipCutscene) {
+                     continue;
+                 }
+@@ -283,9 +283,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                i = *g_Dialogue.scriptCur++;
++                i = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                nextChar2 = CS_LE();
+                 var_s7 = nextChar2 & 1;
+                 x = D_80180824[var_s7];
+                 y = D_80180828[var_s7];
+@@ -332,8 +332,8 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                g_Dialogue.startX = CS_LE();
++                g_Dialogue.startY = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 prim = prim->next;
+                 prim->y0 = prim->y1 = prim->y2 = prim->y3 = g_Dialogue.startY;
+@@ -358,9 +358,9 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 2;
+                     continue;
+                 }
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_WAIT_FOR_SOUND:
+@@ -376,41 +376,41 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur--;
+                 return;
+             case CSOP_SET_EVENTS:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 SetCutsceneEvents((u8*)ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_13:
+                 continue;
+             case CSOP_SCRIPT_SWITCH:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 g_Dialogue.scriptCur += *CS_PTR(ptr) * 4;
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+                 ptr |= *g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_15:
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+                 ptr |= *g_Dialogue.scriptCur;
+                 g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -424,7 +424,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur++;
+                 continue;
+             case CSOP_SET_FLAG:
+-                D_801BC3E8 |= 1 << *g_Dialogue.scriptCur++;
++                D_801BC3E8 |= 1 << CS_LE();
+                 continue;
+             case CSOP_STOP_EVENTS:
+                 g_Dialogue.hasEvents = 0;
+@@ -434,22 +434,22 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur += 5;
+                     continue;
+                 }
+-                ptr = *g_Dialogue.scriptCur++;
++                ptr = CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr <<= 4;
+-                ptr |= *g_Dialogue.scriptCur++;
++                ptr |= CS_LE();
+                 ptr = (intptr_t)CS_PTR(ptr);
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                nextChar2 = CS_LE();
+                 LoadTPage((u_long*)ptr, 1, 0, D_80180834[nextChar2], 0x100,
+                           0x30, 0x48);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_20:
+-                nextChar = *g_Dialogue.scriptCur++;
++                nextChar = CS_LE();
+                 nextChar <<= 4;
+-                nextChar |= *g_Dialogue.scriptCur++;
++                nextChar |= CS_LE();
+                 g_api.PlaySfx(nextChar);
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_21:
+@@ -458,7 +458,7 @@ void EntityCutscene(Entity* self) {
+                 D_801D6B00 = 0;
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_22:
+-                D_801BC3E8 &= ~(1 << *g_Dialogue.scriptCur++);
++                D_801BC3E8 &= ~(1 << CS_LE());
+                 continue;
+             case CSOP_SCRIPT_UNKNOWN_23:
+                 return;
+@@ -477,7 +477,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.scriptCur++;
+                 continue;
+             }
+-            nextChar = (nextChar << 8) | *g_Dialogue.scriptCur++;
++            nextChar = (nextChar << 8) | CS_LE();
+             g_Dialogue.nextCharTimer = g_Dialogue.unk17;
+ #else
+             default:
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
 index be118a1..31fa406 100644
 --- a/src/st/sel/stream.c
@@ -1945,6 +4795,397 @@ index be118a1..31fa406 100644
 +    VSync(0);
 +}
 +#endif
+diff --git a/src/st/st0/cutscene.c b/src/st/st0/cutscene.c
+index 6c87f60..8de94d3 100644
+--- a/src/st/st0/cutscene.c
++++ b/src/st/st0/cutscene.c
+@@ -317,7 +317,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextByte = *g_Dialogue.scriptCur++;
++            nextByte = CS_LE();
+ #if TARGET == TARGET_PSP
+             endLoopFlag = false;
+             if (!(nextByte & 0x80)) {
+@@ -367,10 +367,10 @@ void EntityCutscene(Entity* self) {
+ #if VERSION == VER_US
+                     g_Dialogue.unk17 =
+ #endif
+-                        *g_Dialogue.scriptCur++;
++                        CS_LE();
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -390,9 +390,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+@@ -448,8 +448,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -473,9 +473,9 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    nextByte = *g_Dialogue.scriptCur++;
++                    nextByte = CS_LE();
+                     nextByte <<= 4;
+-                    nextByte |= *g_Dialogue.scriptCur++;
++                    nextByte |= CS_LE();
+                     g_api.PlaySfx(nextByte);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -497,13 +497,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = *g_Dialogue.scriptCur++;
++                    ptr = CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u32)cutscene_script;
+ #endif
+@@ -512,32 +512,32 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = *g_Dialogue.scriptCur++;
++                    ptr = CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     // This needs help. Casting the const to short is good.
+                     ptr += (u16)0x100000;
+                     g_Dialogue.scriptCur += *CS_NEXT(ptr) * 4;
+ 
+-                    ptr = *g_Dialogue.scriptCur++;
++                    ptr = CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+                     ptr |= *g_Dialogue.scriptCur;
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = *g_Dialogue.scriptCur++;
++                    ptr = CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+-                    ptr |= *g_Dialogue.scriptCur++;
++                    ptr |= CS_LE();
+                     ptr <<= 4;
+                     ptr |= *g_Dialogue.scriptCur;
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+@@ -549,10 +549,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -561,13 +561,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = *g_Dialogue.scriptCur++;
++                        ptr = CS_LE();
+                         ptr <<= 4;
+-                        ptr |= *g_Dialogue.scriptCur++;
++                        ptr |= CS_LE();
+                         ptr <<= 4;
+-                        ptr |= *g_Dialogue.scriptCur++;
++                        ptr |= CS_LE();
+                         ptr <<= 4;
+-                        ptr |= *g_Dialogue.scriptCur++;
++                        ptr |= CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -604,25 +604,25 @@ void EntityCutscene(Entity* self) {
+                             ptr = (u32)&D_894568C;
+                             break;
+                         }
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         // Load the portrait into the buffer
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+ #elif defined(PLATFORM_PSYZ)
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     LoadTPage(
+                         (u_long*)CS_PTR(ptr), 1, 0, x_vals[j], 256, 48, 72);
+ #else
+                         ptr += 0x100000;
+-                        j = *g_Dialogue.scriptCur++;
++                        j = CS_LE();
+                         // Load the portrait into the buffer
+                         LoadTPage((u_long*)ptr, 1, 0, x_vals[j], 256, 48, 72);
+ #endif
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextByte = *g_Dialogue.scriptCur++;
++                    nextByte = CS_LE();
+                     nextByte <<= 4;
+-                    nextByte |= *g_Dialogue.scriptCur++;
++                    nextByte |= CS_LE();
+                     g_api.PlaySfx(nextByte);
+                     continue;
+                 // Note: Other cutscenes have Case 21-24 here, this one is
+diff --git a/src/st/top/cutscene.c b/src/st/top/cutscene.c
+index 788954f..e45ed9d 100644
+--- a/src/st/top/cutscene.c
++++ b/src/st/top/cutscene.c
+@@ -280,7 +280,7 @@ void EntityCutscene(Entity* self) {
+         // this is a huge While-loop! Don't miss it!
+         while (1) {
+ #if TARGET == TARGET_PSP
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+             endLoop = false;
+             if (PadReadPSP() & PAD_START) {
+                 g_Dialogue.nextCharTimer = 0;
+@@ -296,7 +296,7 @@ void EntityCutscene(Entity* self) {
+                 g_Dialogue.nextCharTimer--;
+                 return;
+             }
+-            nextChar = *g_Dialogue.scriptCur++;
++            nextChar = CS_LE();
+ #endif
+                 switch (nextChar) {
+                 case CSOP_END_CUTSCENE:
+@@ -342,11 +342,11 @@ void EntityCutscene(Entity* self) {
+ #if TARGET == TARGET_PSP
+                     g_Dialogue.scriptCur++;
+ #else
+-                g_Dialogue.unk17 = *g_Dialogue.scriptCur++;
++                g_Dialogue.unk17 = CS_LE();
+ #endif
+                     continue;
+                 case CSOP_SET_WAIT:
+-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
++                    g_Dialogue.nextCharTimer = CS_LE();
+                     if (g_SkipCutscene) {
+                         continue;
+                     }
+@@ -367,16 +367,16 @@ void EntityCutscene(Entity* self) {
+                         continue;
+                     }
+ #if TARGET == TARGET_PSP
+-                    i = *g_Dialogue.scriptCur++;
++                    i = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+-                    j = *g_Dialogue.scriptCur++;
++                    j = CS_LE();
+                     charWidth = j & 1;
+                     uCoord = u_coords[charWidth];
+                     vCoord = v_coords[charWidth];
+ #else
+                 // fake reuse of i?
+-                i = *g_Dialogue.scriptCur++;
+-                nextChar2 = *g_Dialogue.scriptCur++;
++                i = CS_LE();
++                nextChar2 = CS_LE();
+                 prim = g_Dialogue.primPortrait;
+                 uCoord = u_coords[nextChar2 & 1];
+                 vCoord = v_coords[nextChar2 & 1];
+@@ -435,8 +435,8 @@ void EntityCutscene(Entity* self) {
+                         g_Dialogue.scriptCur += 2;
+                         continue;
+                     }
+-                    g_Dialogue.startX = *g_Dialogue.scriptCur++;
+-                    g_Dialogue.startY = *g_Dialogue.scriptCur++;
++                    g_Dialogue.startX = CS_LE();
++                    g_Dialogue.startY = CS_LE();
+                     prim = g_Dialogue.primPortrait;
+                     prim = prim->next;
+                     prim->y0 = prim->y1 = g_Dialogue.startY;
+@@ -465,9 +465,9 @@ void EntityCutscene(Entity* self) {
+ #endif
+                         continue;
+                     }
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_WAIT_FOR_SOUND:
+@@ -489,13 +489,13 @@ void EntityCutscene(Entity* self) {
+                     *g_Dialogue.scriptCur--;
+                     return;
+                 case CSOP_SET_EVENTS:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+ #endif
+@@ -504,13 +504,13 @@ void EntityCutscene(Entity* self) {
+                 case CSOP_SCRIPT_UNKNOWN_13:
+                     continue;
+                 case CSOP_SCRIPT_SWITCH:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                     ptr += (u_long)cutscene_data;
+ #else
+@@ -518,11 +518,11 @@ void EntityCutscene(Entity* self) {
+ #endif
+                     g_Dialogue.scriptCur += *(u8*)CS_NEXT(ptr) << 2;
+ 
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -531,11 +531,11 @@ void EntityCutscene(Entity* self) {
+                     g_Dialogue.scriptCur = CS_PTR(ptr);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_15:
+-                    ptr = (u_long)*g_Dialogue.scriptCur++;
++                    ptr = (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+-                    ptr |= (u_long)*g_Dialogue.scriptCur++;
++                    ptr |= (u_long)CS_LE();
+                     ptr <<= 4;
+                     ptr |= (u_long)*g_Dialogue.scriptCur;
+ #if TARGET == TARGET_PSP
+@@ -549,10 +549,10 @@ void EntityCutscene(Entity* self) {
+                         return;
+                     }
+                     g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur);
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 case CSOP_SET_FLAG:
+-                    g_CutsceneFlags |= 1 << *g_Dialogue.scriptCur++;
++                    g_CutsceneFlags |= 1 << CS_LE();
+                     continue;
+                 case CSOP_STOP_EVENTS:
+                     g_Dialogue.hasEvents = 0;
+@@ -561,13 +561,13 @@ void EntityCutscene(Entity* self) {
+                     if (g_SkipCutscene) {
+                         g_Dialogue.scriptCur += 5;
+                     } else {
+-                        ptr = (u_long)*g_Dialogue.scriptCur++;
++                        ptr = (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+                         ptr <<= 4;
+-                        ptr |= (u_long)*g_Dialogue.scriptCur++;
++                        ptr |= (u_long)CS_LE();
+ #if TARGET == TARGET_PSP
+                         switch (ptr) {
+                         case 0:
+@@ -615,9 +615,9 @@ void EntityCutscene(Entity* self) {
+                     }
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_20:
+-                    nextChar = *g_Dialogue.scriptCur++;
++                    nextChar = CS_LE();
+                     nextChar <<= 4;
+-                    nextChar |= *g_Dialogue.scriptCur++;
++                    nextChar |= CS_LE();
+                     g_api.PlaySfx(nextChar);
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_21:
+@@ -626,7 +626,7 @@ void EntityCutscene(Entity* self) {
+                     g_IsCutsceneDone = 0;
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_22:
+-                    g_CutsceneFlags &= ~(1 << *g_Dialogue.scriptCur++);
++                    g_CutsceneFlags &= ~(1 << CS_LE());
+                     continue;
+                 case CSOP_SCRIPT_UNKNOWN_23:
+                     return;
+@@ -635,7 +635,7 @@ void EntityCutscene(Entity* self) {
+                         *g_Dialogue.scriptCur--;
+                         return;
+                     }
+-                    *g_Dialogue.scriptCur++;
++                    CS_LE();
+                     continue;
+                 default:
+                     if (g_SkipCutscene) {
 diff --git a/src/weapon/w_021.c b/src/weapon/w_021.c
 index 2e8549a..fee3405 100644
 --- a/src/weapon/w_021.c
@@ -1963,7 +5204,7 @@ index 2e8549a..fee3405 100644
      Primitive* prim;
      s32 i;
 diff --git a/tools/sotn_str/src/main.rs b/tools/sotn_str/src/main.rs
-index 696324c..262e24e 100644
+index 696324c..92077a4 100644
 --- a/tools/sotn_str/src/main.rs
 +++ b/tools/sotn_str/src/main.rs
 @@ -169,7 +169,11 @@ fn utf8_to_byte_literals(input_str: &str) -> String {
@@ -1993,16 +5234,10 @@ index 696324c..262e24e 100644
  // cutscene actor names: one u16 per glyph, dakuten and handakuten as high bits
  fn utf8_to_u16_list(input_str: &str) -> String {
      let input_str = input_str.trim();
-@@ -388,9 +399,159 @@ fn process_s_macro(line: &str, psp: bool) -> String {
-         process_macro(line, "_S", utf8_to_byte_literals_psp)
+@@ -393,6 +404,156 @@ fn process_s_macro(line: &str, psp: bool) -> String {
      }
-     else {
--        process_macro(line, "_S", utf8_to_byte_literals)
-+        process_macro(line, "_S", |c| utf8_to_byte_literals(&traduz(c)))
-+
-+    }
-+}
-+
+ }
+ 
 +// Port PS2 (tradução PT-BR, Codigo/docs/TRADUCAO.md): com SOTN_STR_TRADUCAO
 +// apontando para um .tsv ("inglês<TAB>português" por linha, '#' comenta), o
 +// _S("inglês") vira _S("português") antes de ser codificado. O texto é
@@ -2046,6 +5281,15 @@ index 696324c..262e24e 100644
 +    let bytes = line.as_bytes();
 +    let mut i = 0;
 +    while i < bytes.len() {
++        if bytes[i] == b'\'' {
++            // constante de caractere ('"', '\''): pula inteira
++            let mut j = i + 1;
++            while j < bytes.len() && bytes[j] != b'\'' {
++                j += if bytes[j] == b'\\' { 2 } else { 1 };
++            }
++            i = j + 1;
++            continue;
++        }
 +        if bytes[i] != b'"' {
 +            i += 1;
 +            continue;
@@ -2142,18 +5386,11 @@ index 696324c..262e24e 100644
 +    }
 +    Some(out.iter().map(|v| format!("\\x{:02X}", v)).collect())
 +}
- 
-+fn traduz(conteudo: &str) -> String {
-+    let t = conteudo.trim();
-+    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
-+        if let Some(pt) = TRADUCAO.get(&t[1..t.len() - 1]) {
-+            return format!("\"{}\"", pt);
-+        }
-     }
-+    conteudo.to_string()
- }
- 
++
++
  fn process_s2_macro(line: &str) -> String {
+     process_macro(line, "_S2", alt_utf8_to_byte_literals)
+ }
 @@ -433,6 +594,34 @@ fn do_sub(line: &str, psp: bool) -> String {
      processed
  }
@@ -2189,17 +5426,18 @@ index 696324c..262e24e 100644
  fn to_sjis(text: &str) -> Vec<u8> {
      let mut out = Vec::with_capacity(text.len());
      for line in text.split_inclusive('\n') {
-@@ -440,6 +629,9 @@ fn to_sjis(text: &str) -> Vec<u8> {
+@@ -440,6 +629,10 @@ fn to_sjis(text: &str) -> Vec<u8> {
              out.extend_from_slice(line.as_bytes());
              continue;
          }
-+        if pt_sjis(line, &mut out) {
++        // só com a tradução ligada, e nunca nas linhas #line do preprocessador
++        if !TRADUCAO.is_empty() && !line.starts_with('#') && pt_sjis(line, &mut out) {
 +            continue;
 +        }
          let (bytes, _, had_errors) = encoding_rs::SHIFT_JIS.encode(line);
          if had_errors {
              out.extend_from_slice(line.as_bytes());
-@@ -461,6 +653,13 @@ fn process(filename: Option<String>, psp: bool, sjis: bool) -> io::Result<()> {
+@@ -461,6 +654,13 @@ fn process(filename: Option<String>, psp: bool, sjis: bool) -> io::Result<()> {
      reader.read_to_string(&mut input)?;
      let mut output = String::with_capacity(input.len());
      for line in input.split_inclusive('\n') {
@@ -2213,7 +5451,7 @@ index 696324c..262e24e 100644
          if has_macro(line) {
              output.push_str(&do_sub(line, psp));
          } else {
-@@ -787,7 +986,11 @@ fn cc(cc_args: &[String]) -> io::Result<i32> {
+@@ -787,7 +987,11 @@ fn cc(cc_args: &[String]) -> io::Result<i32> {
      let text = String::from_utf8_lossy(&pp_output.stdout);
      let mut encoded = String::with_capacity(text.len());
      for line in text.split_inclusive('\n') {

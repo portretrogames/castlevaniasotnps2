@@ -1,0 +1,509 @@
+# Falas das cenas (ferramentas/traducao/cenas.py, docs/TRADUCAO.md).
+# "estágio:inglês<TAB>português". Cada linha do inglês é uma linha da caixa
+# (o jogo espera a voz entre os pedaços: "by ", "humans "... vêm separados).
+# "|" no português quebra a linha. Até ~20 letras por linha, 4 linhas por caixa.
+# Fonte 8x8: letras ASCII e áàâãéêíóôõúçü ÁÀÂÃÉÊÍÓÔÕÚÇ º ª.
+
+# ---- st0: prólogo, Richter x Drácula ----
+st0:Die monster.	Morra, monstro.
+st0:You don't belong	Você não pertence
+st0:in this world!	a este mundo!
+st0:It was not by my	Não foi por minha
+st0:hand that I am once	vontade que eu
+st0:again given flesh.	voltei à carne.
+st0:I was called here	Fui chamado aqui
+st0:by 	por 
+st0:humans 	humanos 
+st0:who	que
+st0:wish to pay me	desejam me prestar
+st0:tribute.	tributo.
+st0:Tribute!?!	Tributo!?!
+st0:You steal men's	Você rouba a alma
+st0:souls 	dos homens 
+st0:and make them	e os torna
+st0:your slaves!	seus escravos!
+st0:Perhaps the same	Talvez o mesmo
+st0:could be said	possa ser dito
+st0:of	de
+st0: all religions...	 todas as religiões...
+st0:Your words are as	Suas palavras são
+st0:empty as your soul!	vazias como sua alma!
+st0:Mankind ill needs a	O mundo dispensa um
+st0:savior such as you!	salvador como você!
+st0:What is a man?	O que é um homem?
+st0:A miserable little	Uma miserável
+st0:pile of secrets.	pilha de segredos.
+st0:But enough 	Mas chega 
+st0:talk...	de conversa...
+st0:Have at you!	Em guarda!
+
+# ---- mar: Maria no relógio (primeiro encontro) ----
+mar:You seem human	Você parece humano
+mar:and yet...	e no entanto...
+mar:What do you here?	O que faz aqui?
+mar:.........	.........
+mar:I've come to	Vim para
+mar:destroy this castle.	destruir o castelo.
+mar:Then we have the	Então temos o
+mar:same purpose.	mesmo objetivo.
+mar:I'll trust you for	Vou confiar em você
+mar:now. 	por ora. 
+mar:I'm Maria.	Sou Maria.
+mar:Who are you?	Quem é você?
+mar:Alucard.	Alucard.
+mar:Not the talkative	Não é de falar
+mar:type I can see.	muito, pelo visto.
+mar:Well, 	Bem, 
+mar:perhaps we'll	talvez a gente
+mar:meet again 	se veja de novo 
+mar:if you	se você
+mar:live that long.	viver até lá.
+mar:Farewell.	Adeus.
+
+# ---- lib: Bibliotecário ----
+lib:It's been a long	Faz muito
+lib:time, 	tempo, 
+lib:old one...	meu velho...
+lib:Oh it's you,	Ah, é você,
+lib:Master Alucard.	mestre Alucard.
+lib:What do you need?	Do que precisa?
+lib:I need your help.	Preciso da sua ajuda.
+lib:Young master,	Jovem mestre,
+lib:I cannot aid one who	não posso ajudar quem
+lib:opposes the Master.	se opõe ao Mestre.
+lib:You won't go	Você não ficará
+lib:unrewarded...	sem recompensa...
+lib:Really? 	É mesmo? 
+lib:In that case	Nesse caso
+lib:just tell me 	é só me dizer 
+lib:what	do que
+lib:you need.	precisa.
+
+# ---- nz0: Maria no laboratório ----
+nz0:So we meet again,	Então nos vemos
+nz0:Alucard.	de novo, Alucard.
+nz0:It seems so.	Parece que sim.
+nz0:As friendly as	Simpático como
+nz0:ever, I see.	sempre, pelo visto.
+nz0:It's strange. 	É estranho. 
+nz0:This	Este
+nz0:castle is different	castelo está diferente
+nz0:than I remember it.	do que eu lembrava.
+nz0:.........	.........
+nz0:This castle is a	Este castelo é uma
+nz0:creature of Chaos.	criatura do Caos.
+nz0:It may take many	Ele pode ter muitas
+nz0:incarnations.	encarnações.
+nz0:So I can't trust my	Então não posso
+nz0:memories, 	confiar na memória, 
+nz0:huh?	né?
+nz0:Oh well, I'll do my	Bem, vou fazer o
+nz0:best.	meu melhor.
+nz0:Good luck.	Boa sorte.
+
+# ---- no3: Morte na entrada ----
+no3:Ah, 	Ah, 
+no3:Alucard.	Alucard.
+no3:What is your	O que o traz
+no3:business here?	aqui?
+no3:I've come to put	Vim pôr um fim
+no3:an end to this.	nisso tudo.
+no3:Still 	Ainda 
+no3:befriending	fazendo amizade
+no3:mortals...	com mortais...
+no3:I'll not ask you to	Não vou pedir que
+no3:return to our side.	volte para o nosso lado.
+no3:But I demand you	Mas exijo que
+no3:cease your attack.	pare o seu ataque.
+no3:I will not.	Não vou parar.
+no3:You shall regret	Você vai se
+no3:those words..	arrepender disso..
+no3:We will 	Nós vamos 
+no3:meet again.	nos ver de novo.
+
+# ---- bo5: Maria depois da Súcubo... (Olrox/Torre: "Impressive") ----
+bo5:Impressive.	Impressionante.
+bo5:You're very strong.	Você é muito forte.
+bo5:.........	.........
+bo5:What is it you want?	O que você quer?
+bo5:You didn't come here	Não veio aqui
+bo5:to tell me that.	para me dizer isso.
+bo5:You're right.	Tem razão.
+bo5:Do you know the name	Conhece o nome
+bo5:Richter Belmont?	Richter Belmont?
+bo5:Of the Belmont Clan?	Do clã Belmont?
+bo5:Of course, but...	Claro, mas...
+bo5:He disappeared about	Ele sumiu faz
+bo5:a year ago 	um ano 
+bo5:and I'm	e eu tenho
+bo5:sure he's here.	certeza que está aqui.
+bo5:If you see him,	Se você o vir,
+bo5:please let me know.	por favor me avise.
+bo5:As you wish, my lady.	Como quiser, senhorita.
+bo5:Thank you.	Obrigada.
+bo5:So 	Então 
+bo5:you do know how	você sabe ser
+bo5:to be a gentleman.	um cavalheiro.
+
+# ---- dai: Maria na capela ----
+dai:So 	E então, 
+dai:did you find	você achou
+dai:Richter?	o Richter?
+dai:I don't know 	Não sei 
+dai:if he's	se ele é
+dai:the one you're	quem você
+dai:looking for,	está procurando,
+dai: but I	 mas eu
+dai:found a Belmont...	achei um Belmont...
+dai:Really?	Sério?
+dai:So he is here!	Então ele está aqui!
+dai:But the one 	Mas o que 
+dai:I saw	eu vi
+dai:was with the enemy.	estava com o inimigo.
+dai:He was the lord	Ele era o senhor
+dai:of this castle...	deste castelo...
+dai:That can't be true!	Não pode ser!
+dai:You're wrong!	Você está enganado!
+dai:I...	Eu...
+dai:I must go now!	Eu tenho que ir!
+
+# ---- cen: Maria no centro (Óculos Sagrados) ----
+cen:Alucard?	Alucard?
+cen:That voice? 	Essa voz? 
+cen:Maria?	Maria?
+cen:I'm sorry. 	Desculpe. 
+cen:You were	Você tinha
+cen:right. 	razão. 
+cen:He has joined	Ele se juntou
+cen:forces with the	às forças do
+cen:enemy...	inimigo...
+cen:So it was a Belmont	Então era mesmo
+cen:after all...	um Belmont...
+cen:But someone must be	Mas alguém deve
+cen:controlling him...	estar controlando ele...
+cen:Whatever we do, 	Seja como for, 
+cen:we	não
+cen:can't harm Richter.	podemos ferir o Richter.
+cen:But he must	Mas ele precisa
+cen:be stopped.	ser detido.
+cen:I know.	Eu sei.
+cen:Well...	Bem...
+cen:here.	tome.
+cen:Take these with you.	Leve isto com você.
+cen:What are these?	O que é isto?
+cen:If you wear these,	Se usar isto,
+cen:you can see beyond	você verá através
+cen:evil illusions.	das ilusões do mal.
+cen:Thank you.	Obrigado.
+cen:'Tis best then 	Então é melhor 
+cen:if	que
+cen:you pray for the	você reze pela
+cen:soul of your friend.	alma do seu amigo.
+
+# ---- top: Richter salvo (torre/Maria) ----
+top:No...	Não...
+top:What 	O que 
+top:have I done...	foi que eu fiz...
+top:Thank you Alucard,	Obrigada, Alucard,
+top:for saving Richter.	por salvar o Richter.
+top:Alucard!?	Alucard!?
+top:The same Alucard	O mesmo Alucard
+top:who fought alongside	que lutou ao lado
+top:my ancestor 	do meu ancestral 
+top:Trevor	Trevor
+top:Belmont?...	Belmont?...
+top:That was over	Isso foi há mais
+top:300 years ago!	de 300 anos!
+top:No time for small	Não há tempo
+top:talk. 	para conversa. 
+top:Is the person	A pessoa
+top:who controlled you	que controlava você
+top:in that castle over	está naquele
+top:there?	castelo ali?
+top:Yes, 	Sim, 
+top:I think so...	acho que sim...
+top:Maria, 	Maria, 
+top:take Richter	leve o Richter
+top:and leave here.	e saia daqui.
+top:I'll finish this.	Eu termino isto.
+top:All right...	Está bem...
+top:Good luck.	Boa sorte.
+
+# ---- no4: barqueiro ----
+no4:I'll take you to a 	Vou levá-lo a um 
+no4:place which might be 	lugar que pode ser 
+no4:interesting for you.	do seu interesse.
+no4:I'll guide you to meet 	Vou guiá-lo ao 
+no4:your destiny.	seu destino.
+
+# ---- rcen: Shaft (centro do castelo invertido) ----
+rcen:Ugh...	Ugh...
+rcen:no!	não!
+rcen:You claim to love	Você diz que ama
+rcen:the darkness. 	as trevas. 
+rcen:Go	Vá
+rcen:then and dwell there	então e viva nelas
+rcen:for all eternity!	por toda a eternidade!
+rcen:Bu...	Ma...
+rcen:but my goal is	mas o meu objetivo
+rcen:achieved...	foi alcançado...
+rcen:Count Dracula is	O Conde Drácula
+rcen:come to purify this	veio purificar este
+rcen:corrupt world 	mundo corrupto 
+rcen:with	com
+rcen:the searing flames	as chamas ardentes
+rcen:of chaos!	do caos!
+rcen:You have done well	Você foi bem
+rcen:in making it 	em chegar 
+rcen:this	até
+rcen:far. 	aqui. 
+rcen:I would expect	Eu não esperaria
+rcen:no less from 	menos 
+rcen:the	do
+rcen:son of our Master.	filho do nosso Mestre.
+rcen:So you are the one	Então foi você
+rcen:who was controlling	quem controlava
+rcen:Belmont.	o Belmont.
+rcen:Yes. 	Sim. 
+rcen:I am the dark	Eu sou o sacerdote
+rcen:priest called Shaft.	das trevas, Shaft.
+rcen:This world must be	Este mundo precisa
+rcen:cleansed 	ser purificado 
+rcen:in the	na
+rcen:forge of chaos.	forja do caos.
+rcen:So you are the one	Então foi você
+rcen:called Shaft?	o tal Shaft?
+rcen:I am he.	Sou eu.
+rcen:Why did you make	Por que fez do
+rcen:Belmont lord of	Belmont o senhor
+rcen:this castle?	deste castelo?
+rcen:For centuries,	Por séculos,
+rcen:vampire hunters have	caçadores de vampiros
+rcen:defeated evil with	venceram o mal com
+rcen:holy power. 	o poder sagrado. 
+rcen:But 	Mas 
+rcen:if	se
+rcen:two vampire hunters	dois caçadores
+rcen:were to fight	lutassem
+rcen:each other...	entre si...
+rcen:But Belmont's power	Mas o poder do Belmont
+rcen:is supreme among	é o maior entre os
+rcen:vampire hunters.	caçadores de vampiros.
+rcen:None other could	Ninguém mais poderia
+rcen:defeat him.	vencê-lo.
+rcen:Exactly. 	Exatamente. 
+rcen:That's why	Por isso
+rcen:I removed him as a	eu o tirei do caminho
+rcen:threat 	como ameaça 
+rcen:by making him	fazendo dele
+rcen:into lord of this	o senhor deste
+rcen:castle.	castelo.
+rcen:But your plan has	Mas o seu plano
+rcen:failed.	fracassou.
+rcen:Has it indeed?	Será mesmo?
+rcen:We'll see what	Veremos o que
+rcen:happens after I	acontece depois que eu
+rcen:destroy 	destruir 
+rcen:your weak	o seu fraco
+rcen:human side.	lado humano.
+
+# ---- dre: Súcubo (sonho da mãe, Lisa) ----
+dre:!!	!!
+dre:Mother!!!	Mãe!!!
+dre:That voice! 	Essa voz! 
+dre:Alucard,	Alucard,
+dre:it's you!	é você!
+dre:I'm coming Mother!	Estou indo, mãe!
+dre:I'll save you!!	Eu vou te salvar!!
+dre:No Alucard!	Não, Alucard!
+dre:Don't come here!	Não venha!
+dre:But Mother!	Mas, mãe!
+dre:It's all right!	Está tudo bem!
+dre:If my death can save	Se a minha morte salva
+dre:others, 	outros, 
+dre:I gladly	eu entrego
+dre:surrender my life.	a minha vida feliz.
+dre:Mother! No!...	Mãe! Não!...
+dre:Please! No!...	Por favor! Não!...
+dre:Yes Alucard! 	Sim, Alucard! 
+dre:Watch	Veja
+dre:me die 	eu morrer 
+dre:and remember	e lembre
+dre:always my last words	sempre das minhas
+dre:to you...	últimas palavras...
+dre:Yes Mother...	Sim, mãe...
+dre:You must despise	Você deve desprezar
+dre:humans. 	os humanos. 
+dre:They are to	Eles serão
+dre:be your prey.	a sua presa.
+dre:What?!...	O quê?!...
+dre:Better for them to	É melhor que eles
+dre:die than to let them	morram do que deixá-los
+dre:compound their sins.	somar mais pecados.
+dre:Begin by slaying	Comece matando
+dre:that one over there.	aquela ali.
+dre:No...it wasn't	Não... não foi
+dre:like this...	assim...
+dre:What's wrong?	O que foi?
+dre:Alucard?	Alucard?
+dre:My mother never said	Minha mãe nunca disse
+dre:such a thing...	uma coisa dessas...
+dre:What do you mean!?	Como assim!?
+dre:Kill them 	Mate-os 
+dre:and bring	e traga
+dre:them happiness!	a eles a felicidade!
+dre:No! 	Não! 
+dre:You're not	Você não é
+dre: my	 a minha
+dre:mother! 	mãe! 
+dre:What kind of	Que tipo de
+dre:demon are you!?	demônio é você!?
+dre:You broke free of my	Você quebrou o meu
+dre:spell. 	feitiço. 
+dre:I like that.	Gostei disso.
+dre:Demon, 	Demônio, 
+dre:death is too	a morte é boa
+dre:good for you!	demais para você!
+dre:Come here little boy	Venha cá, garotinho,
+dre:and show me what	e mostre do que
+dre:you've got.	você é capaz.
+dre:Darkling! I smell	Criatura! Sinto o
+dre:you're blood.	cheiro do seu sangue.
+dre:You're a vampire...	Você é um vampiro...
+dre:Could it be...	Será que...
+dre:.........	.........
+dre:That strength, 	Essa força, 
+dre:that	essa
+dre:beauty...	beleza...
+dre:You're the	Você é o
+dre:son of 	filho do 
+dre:Lord Dracula.	Lorde Drácula.
+dre:Death in the dream	A morte no mundo
+dre:world will set your	dos sonhos fará sua
+dre:soul 	alma 
+dre:wandering for	vagar pela
+dre:eternity, Demon.	eternidade, demônio.
+
+# ---- sel: finais ----
+sel:Mankind continues	A humanidade continua
+sel:to fight, 	lutando, 
+sel:but it is	mas é
+sel:a desperate fight to	uma luta desesperada
+sel:stay alive.	para sobreviver.
+sel:I suppose that he	Acho que ele
+sel:chose a life of	escolheu uma vida de
+sel:warfare 	guerra 
+sel:since that	porque era
+sel:was the only way 	o único jeito 
+sel:he	que ele
+sel:knew.	conhecia.
+sel:Like you Father,	Como você, pai,
+sel:he chose a path of	ele escolheu o caminho
+sel:destruction...	da destruição...
+sel:Farewell, 	Adeus, 
+sel:land of my	terra onde
+sel:birth. 	nasci. 
+sel:Never again	Nunca mais
+sel:will these eyes gaze	estes olhos verão
+sel:upon your beauty.	a sua beleza.
+sel:So you made it.	Você conseguiu.
+sel:Alucard!	Alucard!
+sel:How is 	Como está 
+sel:Richter?	o Richter?
+sel:I'm sorry...	Sinto muito...
+sel:I 	Eu 
+sel:see...	entendo...
+sel:Thank you for	Obrigado por
+sel:stopping him...	detê-lo...
+sel:Do you suppose that	Você acha que
+sel:this too is Fate?	isso também é o Destino?
+sel:.........	.........
+sel:So your journey is	Então a sua jornada
+sel:over as well then?	também acabou?
+sel:No, 	Não, 
+sel:not until I	não até eu
+sel:learn what caused	descobrir o que causou
+sel:Richter's madness.	a loucura do Richter.
+sel:I understand...	Entendo...
+sel:Well then, 	Então, 
+sel:may the	que os
+sel:Gods guard you along	deuses o protejam
+sel:the way. 	no caminho. 
+sel:Farewell.	Adeus.
+sel:You as well Alucard.	Você também, Alucard.
+sel:Good-bye.	Até logo.
+sel:I'm glad your	Que bom que
+sel:all right!	você está bem!
+sel:I'm sorry.	Desculpe.
+sel:'Tis my fault that	É culpa minha que
+sel:you had to fight	você teve que lutar
+sel:your own father...	com o próprio pai...
+sel:Fear not. 	Não tema. 
+sel:I had my	Eu tinha os meus
+sel:own reasons for	próprios motivos para
+sel:destroying him.	destruí-lo.
+sel:It must have been	Deve ter sido
+sel:painful for you.	doloroso para você.
+sel:Indeed. 	De fato. 
+sel:But you must	Mas você deve
+sel:always remember 	sempre lembrar 
+sel:that	que
+sel:the only thing	a única coisa
+sel:necessary for evil	necessária para o mal
+sel:to triumph 	triunfar 
+sel:is for	é que os
+sel:good men to do	homens bons não
+sel:nothing...	façam nada...
+sel:I understand.	Eu entendo.
+sel:Alucard, 	Alucard, 
+sel:what will	o que você
+sel:you do now?	vai fazer agora?
+sel:The blood that flows	O sangue que corre
+sel:in my veins is	nas minhas veias é
+sel:cursed. 	maldito. 
+sel:'Twould be	Seria
+sel:best for this world	melhor para o mundo
+sel:if I were to	se eu
+sel:disappear forever.	sumisse para sempre.
+sel:I see...	Entendo...
+sel:Farewell then. 	Adeus, então. 
+sel:We'll	Não
+sel:not meet again.	vamos nos ver de novo.
+sel:...	...
+sel:......	......
+sel:Alucard...	Alucard...
+sel:Don't you 	Você não 
+sel:want to go	quer ir
+sel:after him, 	atrás dele, 
+sel:Maria?	Maria?
+sel:I can't let him	Não posso deixá-lo
+sel:disappear 	sumir 
+sel:from my 	da minha 
+sel:life.	vida.
+sel:It's all right.	Tudo bem.
+sel:Go after him.	Vá atrás dele.
+sel:Perhaps you can save	Talvez você salve
+sel:his haunted soul.	a alma atormentada dele.
+sel:Thank you Richter...	Obrigada, Richter...
+sel:Fare thee well.	Fique bem.
+sel:And yourself,	E você também,
+sel:dear Lady.	querida senhorita.
+sel:it's best this	é melhor
+sel:way. 	assim. 
+sel:I can't ease	Eu não posso aliviar
+sel:his torment. 	o tormento dele. 
+sel:Someday	Um dia
+sel:perhaps 	talvez 
+sel:we will 	a gente se 
+sel:meet	encontre
+sel:again, 	de novo, 
+sel:and on that	e nesse
+sel:day 	dia 
+sel:maybe...	quem sabe...
+sel:Let's go. 	Vamos. 
+sel:Everyone's	Todos estão
+sel:waiting for us.	esperando por nós.
+sel:Yes, 	Sim, 
+sel:let's 	vamos 
+sel:get	sair
+sel:out of here.	daqui.

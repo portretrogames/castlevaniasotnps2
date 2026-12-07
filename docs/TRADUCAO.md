@@ -19,8 +19,8 @@ ouve e lê a mesma coisa). O teste de vozes sintéticas (05/12) foi descartado p
 | C dos chefes/estágios (`_S("...")`: itens pegos, diálogos dos chefes, lojas, áreas) | 839 | 3.771 |
 | **Total aproximado** | **~2.700** | **~25.000** |
 
-Fora daí: os overlays ainda em assembly (rno4, bo0, bo2, bo6, bo7, rbo1, rbo2, rbo6, rbo8) trazem os textos
-deles no `.s` gerado do disco (o recompilador precisa de uma tabela de troca), e as **imagens com texto** dos
+Fora daí: as falas dos overlays ainda em assembly (bo2, bo6, rbo2, rbo6) saem do `.s` do splat pelo
+`cenas.py` (ver "3ª parte" abaixo), e as **imagens com texto** dos
 `BIN/F_*.BIN` (título, menus) — o port lê do disco, a troca é em memória quando o arquivo é lido.
 
 ## Fontes e acentos (o problema principal)
@@ -79,9 +79,19 @@ os pacotes continuam em inglês até a tradução ser revisada).
 tela de arquivos encurtadas (a caixa corta: "Escolha o jogo a carreg" no PCSX2). Ainda não vistos na tela:
 prólogo e créditos (o bot não vence o Drácula/ não chega ao fim).
 
-**Falta:** falas dos chefes que ainda são assembly — os scripts são bytes no `.s` do splat
-(`asm/us/boss/bo6/data/303C.data.s`: `cutscene_script_0..2`; idem rbo6, bo0, rbo2…): precisa decodificar os
-ops desses bytes, gerar o script PT e registrar no início do overlay recompilado; imagens com texto
+**Feito em 07/12 (3ª parte, commit 2ad5bf7):** falas dos chefes que ainda são assembly. O `cenas.py` aceita
+`"arquivo.s:rótulo"` no `CENAS`: lê os bytes do rótulo no `.s` do splat, separa ops (tamanhos do
+`include/cutscene.h`) e texto (0x20–0x7E fora dos argumentos) e para no fim seguido de zero (o rótulo do
+splat às vezes junta outros dados: rbo6 `cutscene_3`). bo6 (Richter: `cutscene_script_0..2`) e rbo6 (Drácula
+final: `cutscene_1/3`) têm o leitor em C (`CS_LE`): o `entrada_<ov>.c` que o `recomp.py` gera inclui o
+`cena_pt_<ov>.h` e chama `CENA_PT_REGISTRA()`. bo2 (Coliseu, Richter) e rbo2 (Morte) têm o leitor em
+assembly (lê os bytes sem o mapa): a ponte `rc_ponte_SetCutsceneScript` começa no script traduzido, o que só
+vale porque esses scripts não saltam dentro de si (o `cenas.py` recusa se saltarem: `SEM_SALTO`). Os outros
+overlays em assembly (bo0, bo7, rbo1, rbo8, rno4) não têm fala. Visto no PCSX2: Richter (bo6, save 14) e
+Coliseu (bo2, save 07); rbo2 (save 16) não mostrou a conversa (já vista no save?) e rbo6 precisa vencer o
+Shaft.
+
+**Falta:** imagens com texto
 (`F_*.BIN` e as do SEL: "File select/Name change/File copy/File delete", "SELECT YOUR DESTINY", "PRESS START
 BUTTON", "NEW GAME"/"NO CARD", "JOURNEY BACK TO 1792…"; "ATT"/"DEF" no menu); revisão do Guilherme; alinhar
 com a fandub; idioma PT/EN no AJUSTES; teste no console.

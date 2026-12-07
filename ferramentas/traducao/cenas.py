@@ -58,7 +58,7 @@ TAMANHO = {
     "SCRIPT_UNKNOWN_11": 1, "SET_EVENTS": 5, "SCRIPT_SWITCH": 5,
     "SCRIPT_UNKNOWN_13": 1, "SCRIPT_UNKNOWN_15": 5, "WAIT_FOR_FLAG": 2,
     "SET_FLAG": 2, "STOP_EVENTS": 1, "LOAD_PORTRAIT": 6,
-    "SCRIPT_UNKNOWN_20": 3, "SCRIPT_UNKNOWN_21": 1, "SCRIPT_UNKNOWN_22": 1,
+    "SCRIPT_UNKNOWN_20": 3, "SCRIPT_UNKNOWN_21": 1, "SCRIPT_UNKNOWN_22": 2,
     "SCRIPT_UNKNOWN_23": 1, "WAIT_FOR_FLAG_RESET": 2, "SCRIPT_CASE": 4,
     "END_CREDITS": 1, "CREDITS_SUBTEXT": 2, "CREDITS_ENTRY": 2,
     "CREDITS_SECTION": 2,
@@ -89,7 +89,7 @@ def bytes_asm(s, rotulo):
             if m:
                 n = {"word": 4, "short": 2, "half": 2, "byte": 1}[m.group(1)]
                 out += int(m.group(2), 0).to_bytes(n, "little")
-            elif re.search(r"\.(word|short|half|byte|ascii|asciz)\b", lin):
+            elif re.search(r"\.(word|short|half|byte|ascii|asciz|space|skip|zero|fill|2byte|4byte|align|balign|incbin)\b", lin):
                 raise SystemExit(f"{s}: {rotulo}: linha de dados que não sei ler: {lin.strip()}")
     raise SystemExit(f"{s}: sem o rótulo {rotulo} (ou sem .size)")
 
@@ -114,14 +114,56 @@ def linhas_asm(s, rotulo):
             i += 1
         else:
             n = TAMANHO[OPS[c]]
+            if i + n > len(b):
+                raise SystemExit(f"{s}: {rotulo}: {OPS[c]} cortado no fim do rótulo")
             out.append(("OP", f"/*{OPS[c]}*/ " + hexa(b[i:i + n]), n, None))
             i += n
+            if OPS[c] == "SCRIPT_SWITCH":
+                # depois vem a tabela de destinos (4 bytes cada, o leitor soma
+                # índice * 4): entradas começam com o mesmo byte alto do
+                # endereço do próprio SCRIPT_SWITCH. Vai inteira como dados.
+                j = i
+                while j + 4 <= len(b) and b[j] == b[i - 4]:
+                    j += 4
+                if j == i:
+                    raise SystemExit(f"{s}: {rotulo}: SCRIPT_SWITCH sem tabela de destinos")
+                out.append(("BYTES", "/*destinos*/ " + hexa(b[i:j]), j - i, None))
+                i = j
             # depois do fim pode vir outro script (bo6 cutscene_script_2); fim
             # seguido de zero é o fim de verdade: o resto do rótulo são outros
             # dados que o splat juntou (rbo6 cutscene_3)
             if c == 0 and (i >= len(b) or b[i] == 0):
                 break
     return out
+
+
+def confere_saltos(h, linhas):
+    """Os destinos dos saltos (tabela do SCRIPT_SWITCH, SCRIPT_UNKNOWN_15)
+    precisam cair num começo de linha do mapa (senão o CutscenePcTraduz leva
+    para o meio de uma fala traduzida). Endereço: 4 bytes que se sobrepõem
+    em 4 bits cada (o leitor faz ptr = ptr << 4 | byte)."""
+    s, rotulo = h.split(":", 1)
+    txt = (DECOMP / s).read_text(encoding="utf-8")
+    m = re.search(rf"^\s*(?:glabel|dlabel)\s+{re.escape(rotulo)}\s*\n(?:.*\n){{0,2}}?"
+                  r"\s*/\*\s*[0-9A-Fa-f]+\s+([0-9A-Fa-f]{8})", txt, re.M)
+    if not m:
+        raise SystemExit(f"{s}: sem o endereço de {rotulo}")
+    base = int(m.group(1), 16) & 0xFFFFF
+    pos, comecos, alvos = 0, set(), []
+    for tipo, t, n, _ in linhas:
+        comecos.add(pos)
+        bs = [int(v, 16) for v in re.findall(r"0x([0-9a-f]{2})", t)] if tipo != "TEXT" else []
+        if nome_op(t) == "SCRIPT_UNKNOWN_15":
+            alvos.append(bs[1:5])
+        elif t.startswith("/*destinos*/"):
+            alvos += [bs[k:k + 4] for k in range(0, len(bs), 4)]
+        pos += n
+    for a in alvos:
+        p = a[0]
+        for x in a[1:]:
+            p = (p << 4) | x
+        if p - base not in comecos:
+            raise SystemExit(f"{h}: salto para {p - base} fora de um começo de op")
 
 
 def nome_op(t):
@@ -208,6 +250,8 @@ def gera(saida):
         for h, sym in scripts:
             en_pos = pt_pos = 0
             mapa, corpo, faltam, linha = [], [], 0, ""
+            if ":" in h:
+                confere_saltos(h, linhas_script(h))
             for tipo, t, n, texto in linhas_script(h):
                 if est in SEM_SALTO and nome_op(t) in ("SCRIPT_SWITCH", "SCRIPT_UNKNOWN_15"):
                     raise SystemExit(f"{est}: {h} salta dentro do script; o leitor em "

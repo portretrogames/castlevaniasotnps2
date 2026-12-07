@@ -110,11 +110,13 @@ int g_Ps2PadBloqueado;
 // Roteiro de teste (só no build AUTO_START): se existir "roteiro.txt" na pasta
 // do ELF, ele substitui o START periódico. Cada linha: "<quadros> <botões>",
 // botões = letras C B E D (cima, baixo, esquerda, direita), S (start),
-// X O T Q (xis, círculo, triângulo, quadrado), Y (select), L (L3), "-" = nada.
+// X O T Q (xis, círculo, triângulo, quadrado), Y (select), L (L3), "-" = nada;
+// V (não é botão) grava a VRAM (sombra, 1024x512x16) em vram_<passo>.bin no
+// começo do passo (para achar as imagens com texto da tradução).
 // '#' comenta.
 // Ex.: "600 -" espera 10 s; "90 E" anda para a esquerda 1,5 s.
 #define ROTEIRO_MAX 1024
-static struct { unsigned quadros; uint16_t botoes; } roteiro[ROTEIRO_MAX];
+static struct { unsigned quadros; uint16_t botoes; uint8_t vram; } roteiro[ROTEIRO_MAX];
 static int roteiro_n = -1; // -1 = ainda não lido; 0 = sem roteiro
 // linha "FORTE" no roteiro: Alucard com HP 9999 e força 999 (teste dos chefes:
 // o Alucard de --stage é o do começo do jogo e morre antes do fim da luta)
@@ -158,6 +160,7 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                     break;
                 }
                 uint16_t b = 0;
+                roteiro[roteiro_n].vram = 0;
                 for (char* c = bt; *c; c++) {
                     switch (*c) {
                     case 'C': b |= KIT_BOTAO_CIMA; break;
@@ -172,6 +175,7 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
                     case 'Y': b |= KIT_BOTAO_SELECT; break;
                     case 'L': b |= KIT_BOTAO_L3; break;
                     case '-': break;
+                    case 'V': roteiro[roteiro_n].vram = 1; break;
                     default:
                         printf("ps2: roteiro: botão '%c' desconhecido\n", *c);
                         break;
@@ -193,6 +197,11 @@ static uint16_t RoteiroBotoes(unsigned quadro) {
     }
     for (int i = 0; i < roteiro_n; i++) {
         if (quadro < roteiro[i].quadros) {
+            if (quadro == 0 && roteiro[i].vram) {
+                char nome[32];
+                snprintf(nome, sizeof(nome), "vram_%d.bin", i);
+                Ps2Gpu_DespejarVram(nome);
+            }
             return roteiro[i].botoes;
         }
         quadro -= roteiro[i].quadros;

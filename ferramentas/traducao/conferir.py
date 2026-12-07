@@ -28,13 +28,16 @@ def literais():
     # par na mesma linha: o sotn_str troca linha a linha
     rx_par = re.compile(r'_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)[ \t]*,[ \t]*_S\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
     rx_lit = re.compile(r'"((?:[^"\\]|\\.)*)"')
-    pares = set()
+    pares, g16 = set(), set()
+    rx_g16 = re.compile(r'DrawString16x16\(\s*"((?:[^"\\]|\\.)*)"')
     for f in list((DECOMP / "src").rglob("*.c")) + list((DECOMP / "src").rglob("*.h")):
         if "psp" in f.name or "/pc/" in str(f):
             continue
         t = f.read_text(encoding="utf-8", errors="replace")
         for m in rx_s.finditer(t):
             s8.add(m.group(1))
+        for m in rx_g16.finditer(t):
+            g16.add(m.group(1))
         for m in rx_par.finditer(t):
             pares.add(m.group(1) + "|" + m.group(2))
         sem_s = rx_s.sub("", t)  # os literais fora de _S()
@@ -48,12 +51,12 @@ def literais():
                     pass
             else:
                 s16.add(v)
-    return s8, s16, pares
+    return s8, s16, pares, g16
 
 
 def main():
     avisos = "--avisos" in sys.argv
-    s8, s16, pares = literais()
+    s8, s16, pares, g16 = literais()
     tab, erros, av = {}, [], []
     for n, lin in enumerate(TSV.read_text(encoding="utf-8").split("\n"), 1):
         if not lin.strip() or lin.startswith("#"):
@@ -86,6 +89,13 @@ def main():
                 fontes = ["8x8", "12x16"]  # confere as letras assim mesmo
         if "|" in en:
             fontes = ["8x8"]
+        if en in g16:
+            # letras góticas 16x16 da tela de arquivos (sel/utils.c D_8018046C):
+            # só a-z & ! - . ' e espaço; "?" é o Ã (ferramentas/traducao/imagens.py)
+            fontes = []
+            ruins = {c for c in texto if c not in "abcdefghijklmnopqrstuvwxyz&!-.'? "}
+            if ruins:
+                erros.append(f"{n}: letra sem lugar nas góticas 16x16 {sorted(ruins)}: {pt!r}")
         if "8x8" in fontes:
             ruins = {c for c in texto if c not in ASCII_8X8 and c not in PT}
             if ruins:

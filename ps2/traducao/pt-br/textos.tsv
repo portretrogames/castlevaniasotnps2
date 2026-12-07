@@ -1195,3 +1195,12 @@ High level Armor Lord．	Lorde Armadura avançado．
 Dracula’s close friend．	Amigo íntimo do Drácula．
 Dark Priest of Dracula．	Sacerdote negro do Drácula．
 Lord of Wallachia．@Father of Alucard．	Senhor da Valáquia．@Pai de Alucard．
+# SEL: letras góticas 16x16 (DrawString16x16; só a-z & ! - . e o espaço; "?" = Ã, ferramentas/traducao/imagens.py)
+select	escolha
+your	seu
+destiny	destino
+new game	novo jogo
+used	usado
+no data	vazio
+no	sem
+card	cart?o

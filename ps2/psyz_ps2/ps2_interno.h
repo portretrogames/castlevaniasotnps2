@@ -12,6 +12,8 @@
 
 // ps2_gpu.c: VSyncs do jogo desde o boot (o controle automático usa)
 extern unsigned int g_Ps2QuadrosTotal;
+// build AUTO_START: grava a VRAM (sombra) num arquivo (roteiro "V", ps2_resto.c)
+void Ps2Gpu_DespejarVram(const char* nome);
 
 // ps2_tela.c (gsKit): tela do PS2 e VBlank de verdade
 // Modos: as telas (AJUSTES) no 480i de 448 linhas; o jogo em 240p ou 480p

@@ -27,6 +27,7 @@
 #include <string.h>
 #include "gs_render.h"
 #include "ps2_fonte_pt.h"
+#include "ps2_imagens_pt.h"
 #include "psyz/os.h" // psyz/src/psyz/os.h
 #include "kit/diagnostico.h"
 #include "ps2_interno.h"
@@ -209,6 +210,23 @@ void Draw_LoadImage(PS1_RECT* r, u_long* p) {
             INFOF("fonte 8x8: acentos %s", ok ? "aplicados" : "NAO (fonte diferente)");
         }
     }
+    // imagens com texto da tradução (ps2_imagens_pt.c): a área trocada pode
+    // estar fora do retângulo desta carga (completou uma imagem que veio em
+    // fatias), então o que vai ao GS passa a ser a união dos dois
+    {
+        int ix, iy, iw, ih;
+        int n = Ps2ImagensPt_Aplicar((uint16_t*)SoftwareRasterizer_GetVram(), x, y,
+                                     w, h, &ix, &iy, &iw, &ih);
+        if (n) {
+            int x1 = x + w > ix + iw ? x + w : ix + iw;
+            int y1 = y + h > iy + ih ? y + h : iy + ih;
+            x = x < ix ? x : ix;
+            y = y < iy ? y : iy;
+            w = x1 - x;
+            h = y1 - y;
+            INFOF("imagens pt: %d trocada(s) em %d,%d %dx%d", n, ix, iy, iw, ih);
+        }
+    }
     // tela em 24 bits (vídeo): os quadros só são lidos da sombra (Mostrar);
     // mandar cada fatia também ao GS custava ~8 ms por quadro no console
     if (usa_gs && Recortar(&x, &y, &w, &h)) {
@@ -226,6 +244,18 @@ void Draw_LoadImage(PS1_RECT* r, u_long* p) {
         }
     }
 }
+#ifdef PS2_AUTO_START
+void Ps2Gpu_DespejarVram(const char* nome) {
+    FILE* f = fopen(nome, "wb");
+    if (!f) {
+        INFOF("vram: não abriu %s", nome);
+        return;
+    }
+    size_t n = fwrite(SoftwareRasterizer_GetVram(), 2, 1024 * 512, f);
+    fclose(f);
+    INFOF("vram: %s (%u pontos)", nome, (unsigned)n);
+}
+#endif
 void Draw_StoreImage(PS1_RECT* r, u_long* p) {
     // Lê da sombra: o que o GS desenhou NÃO volta (como no Tekken). Se algum
     // dia aparecer imagem errada depois de um StoreImage, o log diz que área

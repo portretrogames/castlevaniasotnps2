@@ -279,13 +279,18 @@ def trocas_prologo():
 LUTA_X, LUTA_Y = 0x280 * 4, 0x100
 LUTA_LINHAS = [0x4A, 0x53, 0x5C, 0x65, 0x6E, 0x77]
 # o que fica onde está (pode ser usado fora da tabela): (v, u0, u1) livres
-LUTA_LIVRE = {0x4A: (0x43, 0x74), 0x53: (0x20, 0x80), 0x5C: (0x20, 0x80),
+LUTA_LIVRE = {0x4A: (0x5A, 0x74), 0x53: (0x20, 0x80), 0x5C: (0x20, 0x80),
               0x65: (0x20, 0x80), 0x6E: (0x20, 0x80), 0x77: (0x20, 0x5F)}
-# trocadas no mesmo lugar (fora da tabela): (v, u inicial, largura, texto)
-LUTA_FIXAS = [(0x4A, 0x21, 33, "CRÍTICO!!"), (0x77, 0x60, 31, "FÍSICO")]
+# trocadas no mesmo lugar, porque há quem use as coordenadas fixas (st/
+# entity_damage_display.h: GUARD em 0x43..0x59 e CRITICAL!! em 0x20..0x42, v
+# 0x4A): (v, u inicial, largura, texto). DEFESA com E e F de 2 pontos para
+# caber no lugar do GUARD; as entradas da tabela com o mesmo texto usam este.
+LUTA_FIXAS = [(0x4A, 0x21, 33, "CRÍTICO!!"), (0x4A, 0x43, 22, "DEFESA"),
+              (0x77, 0x60, 31, "FÍSICO")]
+LUTA_ESTREITAS = {"E": ["##", "#.", "##", "#.", "##"], "F": ["##", "#.", "##", "#.", "#."]}
 # a tabela, na ordem do D_800ACFEC (clut, modo do original)
 LUTA_TABELA = [
-    ("BLOQUEIO", 0x185, 1), ("VENENO", 0x1B1, 1), ("MALDIÇÃO", 0x1B1, 1),
+    ("DEFESA", 0x185, 1), ("VENENO", 0x1B1, 1), ("MALDIÇÃO", 0x1B1, 1),
     ("PEDRA", 0x1B1, 1), ("ERROU!", 0x182, 1), ("+SOBE", 0x182, 1),
     ("PROTEÇÃO CONTRA", 0x182, 1), ("-CAI", 0x182, 1), ("DEFESA", 0x1B4, 2),
     ("ATAQUE", 0x1B4, 2), ("SORTE", 0x1B4, 2), ("INTELIGÊNCIA", 0x1B4, 2),
@@ -334,8 +339,10 @@ def luta_letras(vr):
     return letras
 
 
-def luta_palavra(letras, texto):
+def luta_palavra(letras, texto, estreita=False):
     """Imagem de 8 linhas: palavras com contorno; espaço = 2 colunas vazias."""
+    if estreita:
+        letras = dict(letras, **LUTA_ESTREITAS)
     partes = []
     for pal in texto.split(" "):
         gl = []
@@ -378,8 +385,12 @@ def trocas_luta():
             if v - 0x4A + j < len(faixa):
                 for u in range(u0, u1):
                     faixa[v - 0x4A + j][u - 0x20] = 0
+    fixas = {}
     for v, u, w, t in LUTA_FIXAS:
         img = luta_palavra(letras, t)
+        if len(img[0]) > w:
+            img = luta_palavra(letras, t, estreita=True)
+        fixas[t] = (u, v, u + w, v + 8)
         if len(img[0]) > w:
             raise SystemExit(f"imagens: luta: {t} não cabe ({len(img[0])} > {w})")
         for j in range(8):
@@ -388,7 +399,7 @@ def trocas_luta():
         poe(img, u + (w - len(img[0])) // 2, v)
     # arruma as palavras da tabela nas faixas livres (maiores primeiro)
     livre = {v: [u0, u1] for v, (u0, u1) in LUTA_LIVRE.items()}
-    lugar, feitas = {}, {}
+    lugar, feitas = {}, dict(fixas)
     for k in sorted(range(len(LUTA_TABELA)), key=lambda k: -len(luta_palavra(letras, LUTA_TABELA[k][0])[0])):
         t = LUTA_TABELA[k][0]
         if t in feitas:  # a mesma palavra em duas entradas: o mesmo desenho

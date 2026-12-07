@@ -1,0 +1,52 @@
+# Texto do prólogo que sobe na tela (st0, antes do Richter x Drácula).
+# Uma linha do arquivo = uma linha na tela; linha vazia = novo parágrafo.
+# ferramentas/traducao/cenas.py centraliza cada linha (largura: letra 3,
+# espaço 2, até 103). Só letras, acentos, espaço, vírgula, ponto, apóstrofo e
+# números (o prólogo não tem outros sinais na fonte).
+Foi Richter Belmont,
+o lendário caçador de vampiros,
+quem finalmente acabou com
+a ameaça do Conde Drácula,
+Senhor dos Vampiros, que tinha sido
+trazido de volta do túmulo
+pelo sacerdote das trevas Shaft.
+
+Porém, numa noite, 4 anos depois,
+sob o brilho da lua cheia,
+Richter desapareceu sem explicação.
+
+Sem saber por onde começar
+a busca, Maria Renard
+partiu à procura dele.
+Foi então que o destino agiu.
+
+Castlevania, o castelo de Drácula,
+que segundo dizem aparece
+uma vez a cada século, de repente
+surgiu do meio da névoa
+como se lhe mostrasse o caminho.
+
+Enquanto isso, forças poderosas
+disputavam a alma de
+um homem chamado Alucard.
+O mesmo Alucard que tinha
+se unido a Trevor Belmont para
+lutar contra o pai imortal,
+o Conde Vlad Tepes Drácula.
+
+Alucard, para livrar o mundo
+de sua própria linhagem maldita,
+tinha adormecido seus poderes
+de vampiro e entrado no que
+deveria ser um sono eterno.
+Mas agora ele está desperto e sente
+o mal agindo outra vez
+em sua terra natal.
+
+Chegou de novo a hora de
+as forças do Bem e do Mal
+travarem sua antiga batalha.
+O castelo de Drácula o chama...
+
+E ninguém pode dizer quem
+sairá vitorioso.

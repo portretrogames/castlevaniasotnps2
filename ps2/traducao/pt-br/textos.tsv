@@ -959,7 +959,7 @@ Memory Card	Memory Card
 not detected．	não encontrado．
 is Defective．	com defeito．
 Memory Card is	O Memory Card
-not formatted．	não está formatado．
+not formatted．	não formatado．
 Cannot	Não dá para
 overwrite file．	gravar por cima．
 overwrite．	gravar por cima．
@@ -970,10 +970,10 @@ blocks available．	blocos livres．
 No block	Nenhum bloco
 available．	livre．
   Memory card	  Memory Card
-  format error．	  erro ao formatar．
+  format error．	  erro de formato．
 Failed	Falhou
 to format．	ao formatar．
-  Select the slot．	  Escolha a entrada．
+  Select the slot．	  Qual entrada？
  Slot １	 Entrada １
  Slot ２	 Entrada ２
  Wish to format？	 Formatar？
@@ -998,19 +998,19 @@ Assign the function to each button．	Escolha a função de cada botão．
 # ---- Tela de arquivos / título (src/st/sel, 12x16) ----
 − New Game −	− Novo Jogo −
 − Change Name −	− Trocar Nome −
-− Copy File −	− Copiar Arquivo −
-− Erase File −	− Apagar Arquivo −
+− Copy File −	− Copiar Jogo −
+− Erase File −	− Apagar Jogo −
 Checking Memory Card．	Lendo o Memory Card．
 Do not remove Memory Card．	Não tire o Memory Card．
 You won’t be able to save	Você não vai poder salvar
 your game． Is that OK？	o jogo． Tudo bem？
-Select file to be loaded．	Escolha o jogo a carregar．
+Select file to be loaded．	Qual jogo carregar？
 Press Start button	Aperte START
 to bigin new game．	para um jogo novo．
 to begin new game．	para um jogo novo．
 Select New Game	Escolha Novo Jogo
 to start from beginning．	para começar do início．
-Input ””RICHTER”” to play	Digite ””RICHTER”” para jogar
+Input ””RICHTER”” to play	Use ””RICHTER”” para jogar
 as Richter Belmont．	com Richter Belmont．
 No data found	Nenhum jogo salvo
 on this Memory Card．	neste Memory Card．

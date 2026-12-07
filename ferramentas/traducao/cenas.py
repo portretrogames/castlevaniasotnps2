@@ -96,13 +96,15 @@ def tabela():
     return tab
 
 
-def c_texto(texto):
-    """Uma linha de texto em português como elementos do vetor C."""
+def c_texto(texto, desloca=0x20):
+    """Uma linha de texto em português como elementos do vetor C. Nas cenas o
+    byte da letra acentuada é a célula da fonte 8x8 + 0x20; nos créditos, a
+    célula (o credits.c do port leva para a letra 12x16)."""
     el = []
     for c in texto:
         cel = pt8x8.celula(c)
         if cel is not None:
-            el.append(f"0x{cel + 0x20:02x}")
+            el.append(f"0x{cel + desloca:02x}")
         elif ord(c) < 0x20 or ord(c) >= 0x80:
             raise SystemExit(f"letra sem lugar na fonte 8x8: {c!r} em {texto!r}")
         elif c in "'\\":
@@ -172,6 +174,77 @@ def gera(saida):
         (saida / f"cena_pt_{est}.h").write_text("\n".join(txt) + "\n", encoding="utf-8")
 
 
+PROLOGO = AQUI / "ps2/traducao/pt-br/prologo.txt"
+PROLOGO_LARGURA = 103  # a linha mais larga do inglês
+PROLOGO_CENTRO = 108   # o inglês centraliza perto disto (x da linha = (108 - largura) / 2)
+
+
+def prologo(saida):
+    """prologo_pt.h: o texto que sobe no começo (src/st/st0/3101C_psx.c).
+    Fim de linha = 1 + x da próxima, fim de parágrafo = 2 + x da próxima,
+    fim do texto = 0. Acentos: o mesmo código da fonte 8x8 (0xB1+n), que o
+    func_801B11E8 (patch) leva para a letra 12x16 0xF040+n."""
+    if not PROLOGO.exists():
+        return
+    linhas = [l for l in PROLOGO.read_text(encoding="utf-8").split("\n") if not l.startswith("#")]
+    while linhas and not linhas[-1].strip():
+        linhas.pop()
+    def largura(t):
+        return sum(2 if c == " " else 3 for c in t)
+    def byte(c):
+        cel = pt8x8.celula(c)
+        if cel is not None:
+            return f"\\{cel:03o}"  # octal: "\\xBCa" leria o "a" como hexa
+        if not (c.isascii() and (c.isalnum() or c in " ,.'")):
+            raise SystemExit(f"prologo.txt: sinal sem lugar no prólogo: {c!r}")
+        return "\\'" if c == "'" else c
+    partes, i = [], 0
+    while i < len(linhas):
+        t = linhas[i]
+        if not t:
+            i += 1
+            continue
+        if largura(t) > PROLOGO_LARGURA:
+            print(f"aviso: prólogo: linha larga demais ({largura(t)} > {PROLOGO_LARGURA}): {t!r}")
+        # próxima linha com texto, e se há parágrafo no meio
+        j, paragrafo = i + 1, False
+        while j < len(linhas) and not linhas[j]:
+            paragrafo, j = True, j + 1
+        txt = "".join(byte(c) for c in t)
+        if j < len(linhas):
+            x = max(0, round((PROLOGO_CENTRO - largura(linhas[j])) / 2))
+            txt += f"\\{2 if paragrafo else 1:03o}\\{x:03o}"
+        partes.append(f'    "{txt}"')
+        i = j
+    (Path(saida) / "prologo_pt.h").write_text(
+        "// Gerado por ferramentas/traducao/cenas.py de ps2/traducao/pt-br/prologo.txt\n"
+        "static char prologue_script_pt[] =\n" + "\n".join(partes) + ";\n", encoding="utf-8")
+    print(f"cenas: prólogo: {len(partes)} linhas")
+
+
+CREDITOS = "src/st/sel/gen/us/credits.h"
+
+
+def creditos(saida, tab):
+    """creditos_pt.h: os créditos (SEL) com os títulos traduzidos ("cred:..."
+    no cenas.tsv). Os créditos são lidos do começo ao fim, sem endereço para
+    dentro: dá para trocar o vetor inteiro (src/st/sel/cutscene_data.c)."""
+    corpo, faltam = [], 0
+    for tipo, t, n, texto in linhas_script(CREDITOS):
+        chave = f"cred:{texto}"
+        if tipo == "TEXT" and chave in tab:
+            el = c_texto(tab[chave], desloca=0)
+            corpo.append(",".join(el) + "," if el else "")
+        else:
+            if tipo == "TEXT" and re.search(r"[a-z]", texto or ""):
+                faltam += 1
+            corpo.append(t)
+    (Path(saida) / "creditos_pt.h").write_text(
+        "// Gerado por ferramentas/traducao/cenas.py (créditos, ps2/traducao/pt-br/cenas.tsv)\n"
+        "// clang-format off\n" + "\n".join(corpo) + "\n", encoding="utf-8")
+    print(f"cenas: créditos: {faltam} título(s) sem tradução")
+
+
 def lista(estagios):
     for est, scripts in CENAS.items():
         if estagios and est not in estagios:
@@ -186,8 +259,14 @@ def lista(estagios):
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "lista":
         lista(sys.argv[2:])
+    elif len(sys.argv) == 2 and sys.argv[1] == "creditos":
+        for tipo, _, _, texto in linhas_script(CREDITOS):
+            if tipo == "TEXT" and re.search(r"[a-z(]", texto):
+                print(f"cred:{texto}\t")
     elif len(sys.argv) == 3 and sys.argv[1] == "gera":
         gera(sys.argv[2])
+        prologo(sys.argv[2])
+        creditos(sys.argv[2], tabela())
     else:
         print(__doc__ or "uso: cenas.py lista|gera <pasta>")
         sys.exit(2)

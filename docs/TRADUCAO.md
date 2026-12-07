@@ -73,12 +73,18 @@ os pacotes continuam em inglês até a tradução ser revisada).
 - Conferido no PCSX2: status, Equipar (nomes e descrição), Relíquias, todos os acentos 12x16, prólogo
   inteiro (e a luta começa depois).
 
-**Falta:** falas dos chefes que ainda são assembly (Richter bo6, Drácula rbo6, Morte, Olrox... — os textos
-estão no `.s` recompilado), créditos (`cutscene_credits`), o texto do prólogo que rola na tela
-(`st0/prologue_cutscene_script.h`), imagens com texto (`F_*.BIN`: título, "ATT"/"DEF"), as outras falas
-curtas do jogo (nome da área ao entrar, "Novo jogo"/"Nome"), revisão do Guilherme (glossário) e conferir
-as falas com a fandub (transcrever o XA da Nameless Fandub para alinhar), idioma PT/EN no AJUSTES, teste no
-console.
+**Feito em 07/12 (2ª parte):** texto do prólogo que sobe na tela (`ps2/traducao/pt-br/prologo.txt` →
+`prologo_pt.h`, linhas recentralizadas; aparece depois da luta Richter x Drácula) e títulos dos créditos
+(`cred:` no `cenas.tsv` → `creditos_pt.h`, troca o vetor `cutscene_credits`; os nomes ficam). Mensagens da
+tela de arquivos encurtadas (a caixa corta: "Escolha o jogo a carreg" no PCSX2). Ainda não vistos na tela:
+prólogo e créditos (o bot não vence o Drácula/ não chega ao fim).
+
+**Falta:** falas dos chefes que ainda são assembly — os scripts são bytes no `.s` do splat
+(`asm/us/boss/bo6/data/303C.data.s`: `cutscene_script_0..2`; idem rbo6, bo0, rbo2…): precisa decodificar os
+ops desses bytes, gerar o script PT e registrar no início do overlay recompilado; imagens com texto
+(`F_*.BIN` e as do SEL: "File select/Name change/File copy/File delete", "SELECT YOUR DESTINY", "PRESS START
+BUTTON", "NEW GAME"/"NO CARD", "JOURNEY BACK TO 1792…"; "ATT"/"DEF" no menu); revisão do Guilherme; alinhar
+com a fandub; idioma PT/EN no AJUSTES; teste no console.
 
 ## Outras traduções (07/12/2026, pedido do Guilherme: "verificar e aproveitar")
 

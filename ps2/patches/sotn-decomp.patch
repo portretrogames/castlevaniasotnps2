@@ -4373,10 +4373,10 @@ index c97583f..4e437eb 100644
                  self->animCurFrame = 1;
                  SetSubStep(2);
 diff --git a/src/st/sel/credits.c b/src/st/sel/credits.c
-index e87c7fe..4793333 100644
+index e87c7fe..3a8c7a4 100644
 --- a/src/st/sel/credits.c
 +++ b/src/st/sel/credits.c
-@@ -116,7 +116,37 @@ u16* func_801B78BC(char ch) {
+@@ -116,7 +116,42 @@ u16* func_801B78BC(char ch) {
          }
      }
  #else
@@ -4385,6 +4385,11 @@ index e87c7fe..4793333 100644
 +    // Shift-JIS de dois bytes; num fonte UTF-8 eles não dão esses valores (o
 +    // 'A' provisório que havia aqui não existe na fonte kanji e virava ★ nos
 +    // créditos).
++#ifdef SOTN_TRADUCAO
++    if ((u8)ch >= 0xB1 && (u8)ch <= 0xCB) { // letra acentuada da tradução (PtGlifo)
++        return g_api.func_80106A28(0xF040 + ((u8)ch - 0xB1), 0);
++    }
++#endif
 +    if (ch >= 'a') {
 +        jCh = 0x8281 + (ch - 'a'); // ａ
 +    } else if (ch >= 'A') {
@@ -4592,6 +4597,21 @@ index a544ec6..3fa3141 100644
              g_Dialogue.nextCharTimer = g_Dialogue.unk17;
  #else
              default:
+diff --git a/src/st/sel/cutscene_data.c b/src/st/sel/cutscene_data.c
+index 81dc085..6329a68 100644
+--- a/src/st/sel/cutscene_data.c
++++ b/src/st/sel/cutscene_data.c
+@@ -24,5 +24,10 @@ static s8 D_8018BC51 = 0;
+ static s16 D_8018BC52 = 0;
+ 
+ u8 cutscene_credits[] = {
++#if defined(SOTN_TRADUCAO) && __has_include("creditos_pt.h")
++// port PS2: títulos dos créditos em português (ferramentas/traducao/cenas.py)
++#include "creditos_pt.h"
++#else
+ #include GEN_VERSION(credits.h)
++#endif
+ };
 diff --git a/src/st/sel/stream.c b/src/st/sel/stream.c
 index be118a1..31fa406 100644
 --- a/src/st/sel/stream.c
@@ -4795,6 +4815,36 @@ index be118a1..31fa406 100644
 +    VSync(0);
 +}
 +#endif
+diff --git a/src/st/st0/3101C_psx.c b/src/st/st0/3101C_psx.c
+index 5b2daf9..1de7323 100644
+--- a/src/st/st0/3101C_psx.c
++++ b/src/st/st0/3101C_psx.c
+@@ -114,6 +114,13 @@ u16* func_801B11E8(u8 ch) {
+ #define SJIS_APOSTROPHE '’'
+ #endif
+ 
++#if defined(PLATFORM_PSYZ) && defined(SOTN_TRADUCAO)
++    // port PS2: letra acentuada da tradução (código da fonte 8x8) -> a letra
++    // 12x16 do PtGlifo (src/dra/66590.c)
++    if (ch >= 0xB1 && ch <= 0xCB) {
++        return g_api.func_80106A28(0xF040 + (ch - 0xB1), 0);
++    }
++#endif
+     if (ch >= 'a') {
+         jCh = (SJIS_a - 'a') + ch;
+     } else if (ch >= 'A') {
+@@ -137,6 +144,11 @@ u16* func_801B11E8(u8 ch) {
+ }
+ 
+ #include "prologue_cutscene_script.h"
++#if defined(SOTN_TRADUCAO) && __has_include("prologo_pt.h")
++// port PS2: o texto do prólogo em português (ferramentas/traducao/cenas.py)
++#include "prologo_pt.h"
++#define prologue_script_en prologue_script_pt
++#endif
+ 
+ void func_801B1298(Entity* self) {
+     s16 y0;
 diff --git a/src/st/st0/cutscene.c b/src/st/st0/cutscene.c
 index 6c87f60..8de94d3 100644
 --- a/src/st/st0/cutscene.c

@@ -507,3 +507,41 @@ sel:Yes, 	Sim,
 sel:let's 	vamos 
 sel:get	sair
 sel:out of here.	daqui.
+
+# ---- créditos (SEL, fonte 12x16; os nomes ficam como estão) ----
+cred:-Cast-	-Elenco-
+cred:-Staff-	-Equipe-
+cred:-Producer & Director-	-Produtor e Diretor-
+cred:-Assistant Director-	-Diretor Assistente-
+cred:-Localization A.D.-	-Diretor de Localização-
+cred:-Programers-	-Programadores-
+cred:-Designers-	-Designers-
+cred:-Scenario Writers-	-Roteiristas-
+cred:-Sound Staff-	-Equipe de Som-
+cred:(MUSIC/SOUND EFFECTS)	(MÚSICA/EFEITOS SONOROS)
+cred:(PROGRAM/SOUND EFFECTS)	(PROGRAMA/EFEITOS SONOROS)
+cred:-Musicians-	-Músicos-
+cred:(ELECTRIC GUITAR)	(GUITARRA)
+cred:-Voice Coordinatar-	-Coordenação de Vozes-
+cred:-Product Design-	-Design do Produto-
+cred:-Character Design  	-Design de Personagens
+cred:    & Illustrations-	    e Ilustrações-
+cred:-Ending Theme-	-Tema de Encerramento-
+cred:Produced by	Produzido por
+cred:Music written by	Música de
+cred:Arranged by	Arranjos de
+cred:Recorded by	Gravado por
+cred:Mixed by	Mixado por
+cred:(LEAD VOCAL/BACK CHORUS)	(VOCAL/CORO)
+cred:-Special Thanks-	-Agradecimentos-
+cred:-Translation-	-Tradução-
+cred:-VO Talent Booking-	-Elenco de Vozes-
+cred:-Recording Studio-	-Estúdio de Gravação-
+cred:-Executive Producer-	-Produtor Executivo-
+cred:IMOHORE IMAI(MIXER)	IMOHORE IMAI(MIXAGEM)
+cred:JEFF LORBER(KEYBOARDS)	JEFF LORBER(TECLADOS)
+cred:RIKA MURANAKA(KEYBOARDS)	RIKA MURANAKA(TECLADOS)
+cred:NATE PHILLIPS(BASS)	NATE PHILLIPS(BAIXO)
+cred:JOHN ROBINSON(DRUMS)	JOHN ROBINSON(BATERIA)
+cred:MICHAEL TOMPSON(GUITAR)	MICHAEL TOMPSON(GUITARRA)
+cred:LOUIS CONTE(PERCUSSION)	LOUIS CONTE(PERCUSSÃO)

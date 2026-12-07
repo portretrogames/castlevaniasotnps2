@@ -38,7 +38,17 @@ CENAS = {
     "sel": [("src/st/sel/gen/us/cutscene_endings.h", "cutscene_endings")],
     "bo5": [("src/boss/bo5/gen/cutscene_script_psx.h", "cutscene_script")],
     "mar": [("src/boss/mar/gen/cutscene_data.h", "cutscene_data")],
+    # chefes ainda em assembly ("arquivo.s:rótulo"; registra o entrada_<x>.c
+    # que o ps2/ferramentas/recomp/recomp.py gera)
+    "bo6": [(f"asm/us/boss/bo6/data/303C.data.s:cutscene_script_{k}", "") for k in range(3)],
+    "rbo6": [(f"asm/us/boss/rbo6/data/171C.data.s:cutscene_{k}", "") for k in (1, 3)],
+    # o leitor destes também é assembly (lê os bytes sem o CS_LE): a ponte
+    # rc_ponte_SetCutsceneScript (src/boss/<x>/e_cutscene_dialogue.c) começa
+    # no script traduzido. Só serve sem salto dentro do script (SEM_SALTO).
+    "bo2": [("asm/us/boss/bo2/data/1850.data.s:D_us_80181CCC", "")],
+    "rbo2": [("asm/us/boss/rbo2/data/17BC.data.s:D_us_80181878", "")],
 }
+SEM_SALTO = {"bo2", "rbo2"}
 
 # bytes de cada op (include/cutscene.h)
 TAMANHO = {
@@ -57,8 +67,72 @@ RX_CHAR = re.compile(r"'(\\.|[^'\\])'")
 ESC = {"\\'": "'", "\\\\": "\\", '\\"': '"', "\\n": "\n"}
 
 
+OPS = ["END_CUTSCENE", "LINE_BREAK", "SET_SPEED", "SET_WAIT", "HIDE_DIALOG",
+       "SET_PORTRAIT", "NEXT_DIALOG", "SET_POS", "CLOSE_DIALOG", "PLAY_SOUND",
+       "WAIT_FOR_SOUND", "SCRIPT_UNKNOWN_11", "SET_EVENTS", "SCRIPT_UNKNOWN_13",
+       "SCRIPT_SWITCH", "SCRIPT_UNKNOWN_15", "WAIT_FOR_FLAG", "SET_FLAG",
+       "STOP_EVENTS", "LOAD_PORTRAIT", "SCRIPT_UNKNOWN_20", "SCRIPT_UNKNOWN_21",
+       "SCRIPT_UNKNOWN_22", "SCRIPT_UNKNOWN_23", "WAIT_FOR_FLAG_RESET"]
+
+
+def bytes_asm(s, rotulo):
+    """Os bytes de um rótulo do .s do splat (glabel ... .size)."""
+    out, dentro = bytearray(), False
+    for lin in (DECOMP / s).read_text(encoding="utf-8").split("\n"):
+        if re.match(rf"\s*(glabel|dlabel)\s+{re.escape(rotulo)}\s*$", lin):
+            dentro = True
+            continue
+        if dentro and re.match(rf"\s*\.size\s+{re.escape(rotulo)}\b", lin):
+            return bytes(out)
+        if dentro:
+            m = re.search(r"\.(word|short|half|byte)\s+(0x[0-9A-Fa-f]+|\d+)\s*$", lin)
+            if m:
+                n = {"word": 4, "short": 2, "half": 2, "byte": 1}[m.group(1)]
+                out += int(m.group(2), 0).to_bytes(n, "little")
+            elif re.search(r"\.(word|short|half|byte|ascii|asciz)\b", lin):
+                raise SystemExit(f"{s}: {rotulo}: linha de dados que não sei ler: {lin.strip()}")
+    raise SystemExit(f"{s}: sem o rótulo {rotulo} (ou sem .size)")
+
+
+def linhas_asm(s, rotulo):
+    """O mesmo de linhas_script, para os scripts que só existem nos dados em
+    assembly (chefes ainda em assembly: bo6, rbo6). Ops como bytes crus com o
+    nome num comentário; texto = bytes de 0x20 a 0x7E fora dos argumentos."""
+    b, i, out = bytes_asm(s, rotulo), 0, []
+    hexa = lambda x: ",".join(f"0x{v:02x}" for v in x) + ","
+    while i < len(b):
+        c = b[i]
+        if 0x20 <= c < 0x7F:
+            j = i
+            while j < len(b) and 0x20 <= b[j] < 0x7F:
+                j += 1
+            texto = b[i:j].decode("ascii")
+            out.append(("TEXT", ",".join(c_texto(texto)) + ",", j - i, texto))
+            i = j
+        elif c >= 0x20 or c >= len(OPS):
+            out.append(("BYTES", hexa(b[i:i + 1]), 1, None))
+            i += 1
+        else:
+            n = TAMANHO[OPS[c]]
+            out.append(("OP", f"/*{OPS[c]}*/ " + hexa(b[i:i + n]), n, None))
+            i += n
+            # depois do fim pode vir outro script (bo6 cutscene_script_2); fim
+            # seguido de zero é o fim de verdade: o resto do rótulo são outros
+            # dados que o splat juntou (rbo6 cutscene_3)
+            if c == 0 and (i >= len(b) or b[i] == 0):
+                break
+    return out
+
+
+def nome_op(t):
+    m = re.match(r"(?:/\*)?([A-Z_0-9]+)", t)
+    return m.group(1) if m else ""
+
+
 def linhas_script(h):
     """[(tipo, texto da linha, bytes, texto inglês ou None)]"""
+    if ":" in h:  # "arquivo.s:rótulo"
+        return linhas_asm(*h.split(":", 1))
     out = []
     for lin in (DECOMP / h).read_text(encoding="utf-8").split("\n"):
         t = lin.strip()
@@ -135,6 +209,9 @@ def gera(saida):
             en_pos = pt_pos = 0
             mapa, corpo, faltam, linha = [], [], 0, ""
             for tipo, t, n, texto in linhas_script(h):
+                if est in SEM_SALTO and nome_op(t) in ("SCRIPT_SWITCH", "SCRIPT_UNKNOWN_15"):
+                    raise SystemExit(f"{est}: {h} salta dentro do script; o leitor em "
+                                     "assembly não passa pelo mapa (ver SEM_SALTO)")
                 mapa.append((en_pos, pt_pos))
                 chave = f"{est}:{texto}" if f"{est}:{texto}" in tab else texto
                 if tipo == "TEXT" and chave in tab:
@@ -153,7 +230,8 @@ def gera(saida):
                     if tipo == "TEXT":
                         faltam += 1
                         linha += texto
-                    elif not t.startswith(("SET_WAIT", "SET_SPEED", "PLAY_SOUND", "WAIT_FOR_SOUND")):
+                    elif tipo != "BYTES" and nome_op(t) not in (
+                            "SET_WAIT", "SET_SPEED", "PLAY_SOUND", "WAIT_FOR_SOUND"):
                         # LINE_BREAK, NEXT_DIALOG, CLOSE...: acabou a linha da caixa
                         confere_linha(est, linha)
                         linha = ""
@@ -162,12 +240,19 @@ def gera(saida):
                 en_pos += n
             if en_pos > 0xFFFF or pt_pos > 0xFFFF:
                 raise SystemExit(f"{est}: script grande demais para o mapa de 16 bits")
+            if ":" in h:  # dados em assembly: o nome C é outro, o rótulo vai no __asm__
+                sym = h.split(":", 1)[1]
+                en = f"cena_en_{sym}"
+                ext = f'extern u8 {en}[] __asm__("{sym}");'
+            else:
+                en = sym
+                ext = f"extern u8 {sym}[];"
             txt += [f"// {h}: {faltam} fala(s) sem tradução",
-                    f"extern u8 {sym}[];",
+                    ext,
                     f"static u8 cena_pt_{sym}[] = {{", "// clang-format off", *corpo, "};",
                     f"static const u16 cena_pt_{sym}_mapa[] = {{"
                     + ",".join(f"{a},{b}" for a, b in mapa) + "};"]
-            regs.append(f"CutscenePcTraducao({sym}, {en_pos}, cena_pt_{sym}, "
+            regs.append(f"CutscenePcTraducao({en}, {en_pos}, cena_pt_{sym}, "
                         f"cena_pt_{sym}_mapa, {len(mapa)})")
             print(f"cenas: {est} {sym}: {en_pos} -> {pt_pos} bytes, {faltam} fala(s) sem tradução")
         txt.append("#define CENA_PT_REGISTRA() (" + ", ".join(regs) + ")")

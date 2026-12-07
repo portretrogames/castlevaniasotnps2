@@ -1004,6 +1004,11 @@ def main():
          '#include "%s"' % os.path.normpath(os.path.join(raiz, "src", "pc", "pc.h")),
          "extern LayoutEntity** g_pStObjLayoutHorizontal;",
          "extern LayoutEntity** g_pStObjLayoutVertical;",
+         # falas traduzidas (TRADUCAO=1: ferramentas/traducao/cenas.py gera o
+         # cena_pt_<overlay>.h na pasta cenas_pt do build)
+         '#if defined(SOTN_TRADUCAO) && __has_include("cena_pt_%s.h")' % nome,
+         '#include "cena_pt_%s.h"' % nome,
+         "#endif",
          ""]
     # dados de cena definidos em C (cenas.txt)
     arq_cenas = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cenas.txt")
@@ -1049,6 +1054,9 @@ def main():
          "        g_pStObjLayoutVertical = entityLayoutVertical;",
          "    }",
          "    CutscenePcAlloc(rc_cenas, %d);" % len(cenas),
+         "#ifdef CENA_PT_REGISTRA",
+         "    CENA_PT_REGISTRA();",
+         "#endif",
          "}",
          "",
          "void Psyz_ModuleStop(void) {}"]

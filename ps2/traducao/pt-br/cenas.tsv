@@ -544,3 +544,157 @@ cred:RIKA MURANAKA(KEYBOARDS)	RIKA MURANAKA(TECLADOS)
 cred:NATE PHILLIPS(BASS)	NATE PHILLIPS(BAIXO)
 cred:JOHN ROBINSON(DRUMS)	JOHN ROBINSON(BATERIA)
 cred:LOUIS CONTE(PERCUSSION)	LOUIS CONTE(PERCUSSÃO)
+# Richter (bo6, falas nos dados em assembly)
+bo6:I've been waiting	Eu estava esperando
+bo6:for you.	por você.
+bo6:So it is you...	Então é você...
+bo6:But why is a Belmont	Mas por que um Belmont
+bo6:planning the	planeja a
+bo6:resurrection of	ressurreição do
+bo6:Count Dracula?	Conde Drácula?
+bo6:Answer me!	Responda!
+bo6:Why is a Belmont	Por que um Belmont
+bo6:Count Dracula rises	O Conde Drácula volta
+bo6:but once every	apenas uma vez a cada
+bo6:century 	século, 
+bo6:and my role	e o meu papel
+bo6:is over. 	acaba. 
+bo6:If I can	Se eu puder
+bo6:resurrect him,	revivê-lo,
+bo6:then the battle will	a batalha vai
+bo6:last for eternity!	durar para sempre!
+bo6:If those are your	Se esse é o seu
+bo6:true feelings then	verdadeiro desejo,
+bo6:so be it.	que assim seja.
+bo6:It's over...Belmont.	Acabou... Belmont.
+bo6:So 	Então 
+bo6:the war between	a guerra entre
+bo6:humans and vampires	humanos e vampiros
+bo6:finally ends here...	enfim termina aqui...
+bo6:What need for the	Para que serve o
+bo6:shepherd 	pastor 
+bo6:when the	quando os
+bo6:wolves have all	lobos já se
+bo6:gone...	foram...
+bo6:My time on this	Meu tempo neste
+bo6:world 	mundo 
+bo6:has come 	chegou 
+bo6:to	ao
+bo6:an end...	fim...
+bo6:You've defeated me.	Você me derrotou.
+bo6:But all is 	Mas nem tudo 
+bo6:not yet	está
+bo6:lost.	perdido.
+bo6:The resurrection of	A ressurreição do
+bo6:Count Dracula 	Conde Drácula 
+bo6:is at	está
+bo6:hand!	próxima!
+# Drácula (rbo6, falas nos dados em assembly)
+rbo6:Father...	Pai...
+rbo6:Well met, 	Bem-vindo, 
+rbo6:my son!	meu filho!
+rbo6:It's been a long	Faz muito
+rbo6:time.	tempo.
+rbo6:I was hoping 	Eu esperava 
+rbo6:we	que
+rbo6:would not see each	não nos víssemos
+rbo6:other again. 	de novo. 
+rbo6:I can't	Não posso
+rbo6:allow you to leave	permitir que saia
+rbo6:here, 	daqui, 
+rbo6:Father.	Pai.
+rbo6:You have ever been	Você sempre foi
+rbo6:the ally of humans.	aliado dos humanos.
+rbo6:Have you forgotten	Esqueceu-se
+rbo6:what they did to	do que fizeram
+rbo6:your Mother?	com sua mãe?
+rbo6:Think you I would	Acha que eu
+rbo6:forget such a thing?	esqueceria algo assim?
+rbo6:No. 	Não. 
+rbo6:But neither do	Mas também não
+rbo6:I seek revenge	busco vingança
+rbo6:against them.	contra eles.
+rbo6:Still uttering the	Ainda dizendo as
+rbo6:same nonsense. 	mesmas tolices. 
+rbo6:No	Não
+rbo6:matter. 	importa. 
+rbo6:Now is the	Agora é a
+rbo6:time to put aside	hora de deixar de lado
+rbo6:your weak 	seu fraco 
+rbo6:human side	lado humano
+rbo6:and join me 	e se unir a mim 
+rbo6:in	para
+rbo6:remaking this world!	refazer este mundo!
+rbo6:Dracula, 	Drácula, 
+rbo6:in the name	em nome
+rbo6:of my Mother, 	de minha mãe, 
+rbo6:I will	eu vou
+rbo6:defeat you again.	derrotá-lo de novo.
+rbo6:Go back whence you 	Volte de onde 
+rbo6:came!	veio!
+rbo6:Trouble the soul of	Não perturbe mais
+rbo6:my Mother no more!	a alma de minha mãe!
+rbo6:How? 	Como? 
+rbo6:How is 	Como é 
+rbo6:that I	que eu
+rbo6:have been so	posso ter sido
+rbo6:defeated?	derrotado?
+rbo6:You have been doomed	Você está condenado
+rbo6:ever since you lost	desde que perdeu
+rbo6:the ability to love.	a capacidade de amar.
+rbo6:sarcasm.	sarcasmo.
+rbo6:'For what profit is	'Pois que aproveita
+rbo6:it to man 	ao homem 
+rbo6:if he	ganhar
+rbo6:gains the world,	o mundo inteiro
+rbo6:and loses his own	e perder a sua
+rbo6:soul'?. 	alma?' 
+rbo6:Matthew 	Mateus 
+rbo6:I believe.	se não me engano.
+rbo6:Tell me. 	Diga-me. 
+rbo6:What... 	Quais... 
+rbo6:What were	Quais foram as
+rbo6:Lisa's last words?	últimas falas de Lisa?
+rbo6:She said 	Ela disse: 
+rbo6:"Do not	"Não
+rbo6:hate humans. 	odeie os humanos. 
+rbo6:If you	Se não
+rbo6:cannot live with	puder viver com
+rbo6:them, 	eles, 
+rbo6:then at least	ao menos
+rbo6:do them no harm.	não lhes faça mal.
+rbo6:For their's is	Pois a vida deles
+rbo6:already a hard lot."	já é bem difícil."
+rbo6:She also said to	Ela também pediu
+rbo6:tell you 	para dizer 
+rbo6:that she	que ela
+rbo6:would love you 	o amaria 
+rbo6:for	por
+rbo6:all of eternity...	toda a eternidade...
+rbo6:Lisa, 	Lisa, 
+rbo6:forgive me.	perdoe-me.
+rbo6:Farewell my son...	Adeus, meu filho...
+# Coliseu (bo2, assembly)
+bo2:Who are you!!	Quem é você!!
+bo2:Open Hell's gate!	Que se abra o Inferno!
+bo2:Come forth my	Venham, meus
+bo2:servants!	servos!
+bo2:The scent of your	O cheiro do seu
+bo2:blood...	sangue...
+bo2:You're a	Você é um
+bo2:Crush this flea who	Esmaguem a pulga que
+bo2:invades my castle!	invade meu castelo!
+# Morte (rbo2, assembly)
+rbo2:So 	Então 
+rbo2:you've made it	chegou até
+rbo2:this far...	aqui...
+rbo2:In the name of your	Em nome de seu
+rbo2:Father, 	pai, 
+rbo2:cease this	pare com esta
+rbo2:foolishness.	tolice.
+rbo2:Not while there is	Não enquanto houver
+rbo2:breath in my body.	fôlego em meu corpo.
+rbo2:Then for the Master,	Então, pelo Mestre,
+rbo2:I'll feast on 	devorarei 
+rbo2:your	sua
+rbo2:soul this night!	alma esta noite!

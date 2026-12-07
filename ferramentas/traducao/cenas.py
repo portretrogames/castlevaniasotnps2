@@ -198,6 +198,12 @@ def prologo(saida):
         if not (c.isascii() and (c.isalnum() or c in " ,.'")):
             raise SystemExit(f"prologo.txt: sinal sem lugar no prólogo: {c!r}")
         return "\\'" if c == "'" else c
+    primeira = next((k for k, l in enumerate(linhas) if l), None)
+    if primeira is not None:
+        if primeira + 1 < len(linhas) and not linhas[primeira + 1]:
+            raise SystemExit("prologo.txt: a 1ª linha não pode fechar parágrafo (o jogo lê até o código 1)")
+        if sum(1 for c in linhas[primeira] if c != " ") > 48:
+            raise SystemExit("prologo.txt: a 1ª linha passa de 48 letras (buffer do jogo)")
     partes, i = [], 0
     while i < len(linhas):
         t = linhas[i]
@@ -225,16 +231,41 @@ def prologo(saida):
 CREDITOS = "src/st/sel/gen/us/credits.h"
 
 
+CREDITOS_CENTRO = 84  # o inglês centraliza perto disto (em palavras da VRAM; letra = 3)
+
+
 def creditos(saida, tab):
     """creditos_pt.h: os créditos (SEL) com os títulos traduzidos ("cred:..."
     no cenas.tsv). Os créditos são lidos do começo ao fim, sem endereço para
-    dentro: dá para trocar o vetor inteiro (src/st/sel/cutscene_data.c)."""
+    dentro: dá para trocar o vetor inteiro (src/st/sel/cutscene_data.c).
+    O leitor (credits.c) lê byte com 0x80 como Shift-JIS de 2 bytes: a letra
+    acentuada vai como 0xF0, 0x40+n (a 12x16 do PtGlifo). O X de cada linha é
+    o número da op logo antes dela: recalculado para centralizar."""
     corpo, faltam = [], 0
     for tipo, t, n, texto in linhas_script(CREDITOS):
         chave = f"cred:{texto}"
         if tipo == "TEXT" and chave in tab:
-            el = c_texto(tab[chave], desloca=0)
-            corpo.append(",".join(el) + "," if el else "")
+            pt = tab[chave]
+            if len(pt) > 24:
+                print(f"aviso: créditos: linha com {len(pt)} letras (máx. 24): {pt!r}")
+            el = []
+            for c in pt:
+                cel = pt8x8.celula(c)
+                if cel is not None:
+                    el += ["0xf0", f"0x{0x40 + cel - pt8x8.PRIMEIRA:02x}"]
+                elif c.isascii() and 0x20 <= ord(c) < 0x7f:
+                    el.append("'\\''" if c == "'" else "'\\\\'" if c == "\\" else f"'{c}'")
+                else:
+                    raise SystemExit(f"créditos: letra sem lugar: {c!r} em {pt!r}")
+            m = re.match(r"(CREDITS_[A-Z]+)\((\d+)\),$", corpo[-1] if corpo else "")
+            if m:
+                largura = 3 * len(pt)
+                x = int(m.group(2))
+                for _ in range(2):  # o salto de 8 entre as páginas de textura
+                    total = largura + (8 if x + largura > 0x38 else 0)
+                    x = max(0, round((CREDITOS_CENTRO - total) / 2))
+                corpo[-1] = f"{m.group(1)}({x}),"
+            corpo.append(",".join(el) + ",")
         else:
             if tipo == "TEXT" and re.search(r"[a-z]", texto or ""):
                 faltam += 1

@@ -4373,10 +4373,10 @@ index c97583f..4e437eb 100644
                  self->animCurFrame = 1;
                  SetSubStep(2);
 diff --git a/src/st/sel/credits.c b/src/st/sel/credits.c
-index e87c7fe..3a8c7a4 100644
+index e87c7fe..4793333 100644
 --- a/src/st/sel/credits.c
 +++ b/src/st/sel/credits.c
-@@ -116,7 +116,42 @@ u16* func_801B78BC(char ch) {
+@@ -116,7 +116,37 @@ u16* func_801B78BC(char ch) {
          }
      }
  #else
@@ -4385,11 +4385,6 @@ index e87c7fe..3a8c7a4 100644
 +    // Shift-JIS de dois bytes; num fonte UTF-8 eles não dão esses valores (o
 +    // 'A' provisório que havia aqui não existe na fonte kanji e virava ★ nos
 +    // créditos).
-+#ifdef SOTN_TRADUCAO
-+    if ((u8)ch >= 0xB1 && (u8)ch <= 0xCB) { // letra acentuada da tradução (PtGlifo)
-+        return g_api.func_80106A28(0xF040 + ((u8)ch - 0xB1), 0);
-+    }
-+#endif
 +    if (ch >= 'a') {
 +        jCh = 0x8281 + (ch - 'a'); // ａ
 +    } else if (ch >= 'A') {
@@ -4816,7 +4811,7 @@ index be118a1..31fa406 100644
 +}
 +#endif
 diff --git a/src/st/st0/3101C_psx.c b/src/st/st0/3101C_psx.c
-index 5b2daf9..1de7323 100644
+index 5b2daf9..1a9d9b7 100644
 --- a/src/st/st0/3101C_psx.c
 +++ b/src/st/st0/3101C_psx.c
 @@ -114,6 +114,13 @@ u16* func_801B11E8(u8 ch) {
@@ -4833,14 +4828,16 @@ index 5b2daf9..1de7323 100644
      if (ch >= 'a') {
          jCh = (SJIS_a - 'a') + ch;
      } else if (ch >= 'A') {
-@@ -137,6 +144,11 @@ u16* func_801B11E8(u8 ch) {
+@@ -136,7 +143,13 @@ u16* func_801B11E8(u8 ch) {
+     return g_api.func_80106A28(jCh, 0);
  }
  
- #include "prologue_cutscene_script.h"
 +#if defined(SOTN_TRADUCAO) && __has_include("prologo_pt.h")
 +// port PS2: o texto do prólogo em português (ferramentas/traducao/cenas.py)
 +#include "prologo_pt.h"
 +#define prologue_script_en prologue_script_pt
++#else
+ #include "prologue_cutscene_script.h"
 +#endif
  
  void func_801B1298(Entity* self) {

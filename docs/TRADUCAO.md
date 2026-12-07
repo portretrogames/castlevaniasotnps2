@@ -45,25 +45,37 @@ deles no `.s` gerado do disco (o recompilador precisa de uma tabela de troca), e
   escolhida: o texto PT vira um **script separado** por estágio, e um mapa de posições EN→PT (gerado pelo
   conversor, op por op) leva o ponteiro do script inglês para o mesmo ponto do português no `SetCutsceneScript`
   (e nos saltos). Os eventos continuam os do bloco original. De quebra, isso deixa trocar PT/EN no AJUSTES.
-- **Fonte 12x16** (descrições de itens no menu, "obteve X" ao pegar item): Shift-JIS pela `Krom2RawAdd` (BIOS;
-  no port, a `krom_font` da PsyZ). Códigos fora da tabela voltam -1 e o DRA procura em `g_CustomGlyphs`
-  (`src/dra/66590.c`, glifos 16x15). Plano: acrescentar os acentos ali (patch do DRA) com códigos próprios
-  (ex. 0xEB40…), desenhados a partir das letras da própria `krom_font`.
-- Um conversor (`ps2/ferramentas/traducao/`) transforma o texto PT (UTF-8) nos bytes certos de cada fonte.
+- **Fonte 12x16** (descrições, relíquias, magias, bestiário, mensagens de save): Shift-JIS pela `Krom2RawAdd`
+  (no port, a `krom_font` da PsyZ, domínio público). **Feito (07/12):** o sotn_str grava cada letra acentuada
+  como 0xF040 + posição na mesma tabela da 8x8 (área do usuário do Shift-JIS, que a ROM não tem); o
+  `PtGlifo` (patch em `src/dra/66590.c`) monta a letra da letra sem acento da fonte + o acento (maiúscula:
+  tira 2 linhas repetidas para caber). Nesses textos, sinais e números têm de ser os largos (，．’！？１２３):
+  o jogo lê qualquer outro byte não-letra como Shift-JIS de 2 bytes.
 
-## Como entra no build
+## Como está (07/12/2026)
 
-- `ps2/traducao/pt-br/`: as versões traduzidas dos YAML/tabelas (só o que muda), com o inglês ao lado para
-  revisão. O `ps2_compilar.sh` aplica por cima dos assets extraídos antes do `sotn-assets build`.
-- Idioma em AJUSTES (hoje "só as telas"): o objetivo é PT/EN no mesmo ELF. Tabelas do DRA (menus, itens) dá
-  para trocar por ponteiro no começo; as cenas ficam nos overlays — decidir na fase 1 (compilar os overlays duas
-  vezes ou guardar os dois scripts e escolher pelo idioma).
+`TRADUCAO=1 bash ferramentas/ps2_compilar.sh` faz o jogo em português; sem isso, inglês (o build normal e
+os pacotes continuam em inglês até a tradução ser revisada).
 
-## Fases
+- **`ps2/traducao/pt-br/textos.tsv`** (~1.150 textos, `inglês<TAB>português`): tudo que está no C — status,
+  menus, Sistema, armas/armaduras/acessórios com descrição, bestiário com descrição, relíquias, magias,
+  recordes, telas de save/arquivo, nomes das áreas (pares `A|B`, as duas linhas juntas), músicas, loja do
+  Bibliotecário. O sotn_str (patch, `SOTN_STR_TRADUCAO`) troca cada literal igual ao inglês antes de
+  codificar; as descrições que o sotn-assets gera em `\x..` são decodificadas e comparadas também.
+  `ferramentas/traducao/conferir.py` roda antes do build: letra que a fonte não tem é erro; inglês que não
+  existe no código aparece como aviso; `--avisos` mostra também o que ficou mais comprido que o inglês.
+- **`ps2/traducao/pt-br/cenas.tsv`** (falas, `estágio:inglês<TAB>português`, `|` quebra a linha): os 14
+  scripts em C — prólogo, Maria (relógio, laboratório, capela, centro, torre), Bibliotecário, Morte, Shaft,
+  Súcubo, barqueiro, finais. `ferramentas/traducao/cenas.py` gera `cena_pt_<estágio>.h` (script traduzido +
+  mapa EN→PT op por op) e cada `src/pc/stages|bosses/*.c` registra no `Psyz_ModuleStart`; o `CS_LE()`
+  (no lugar de `*g_Dialogue.scriptCur++` nos 15 `cutscene.c`) passa pelo `CutscenePcTraduz`. O script
+  inglês fica no jogo (eventos e endereços apontam para ele) — e é o que deixa trocar PT/EN depois.
+- Conferido no PCSX2: status, Equipar (nomes e descrição), Relíquias, todos os acentos 12x16, prólogo
+  inteiro (e a luta começa depois).
 
-1. **Infra:** fontes com acento (8x8 e 12x16), conversor, aplicação no build, idioma. **Prova:** o prólogo
-   (Richter x Drácula) e os menus de status em português, com acentos, no PS2 de verdade.
-2. **Glossário** (relíquias, magias, áreas, chefes, termos do menu) — revisado pelo Guilherme antes do grosso.
-3. **Lotes:** menus/status → itens/equipamentos/acessórios → relíquias/magias → bestiário → diálogos (todas as
-   cenas, com a fala da fandub ao lado) → lojas, salas de save, mapa/áreas → finais e créditos.
-4. Imagens com texto (`F_*.BIN`), textos dos overlays em assembly, revisão geral no console.
+**Falta:** falas dos chefes que ainda são assembly (Richter bo6, Drácula rbo6, Morte, Olrox... — os textos
+estão no `.s` recompilado), créditos (`cutscene_credits`), o texto do prólogo que rola na tela
+(`st0/prologue_cutscene_script.h`), imagens com texto (`F_*.BIN`: título, "ATT"/"DEF"), as outras falas
+curtas do jogo (nome da área ao entrar, "Novo jogo"/"Nome"), revisão do Guilherme (glossário) e conferir
+as falas com a fandub (transcrever o XA da Nameless Fandub para alinhar), idioma PT/EN no AJUSTES, teste no
+console.

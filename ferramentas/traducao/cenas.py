@@ -112,6 +112,15 @@ def c_texto(texto):
     return el
 
 
+LARGURA = 24  # letras por linha da caixa de diálogo (192 pontos, letras de até 8)
+
+
+def confere_linha(est, linha):
+    """A linha inteira da caixa (os pedaços entre as pausas da voz somados)."""
+    if len(linha) > LARGURA:
+        print(f"aviso: {est}: linha com {len(linha)} letras (máx. {LARGURA}): {linha!r}")
+
+
 def gera(saida):
     tab = tabela()
     saida = Path(saida)
@@ -122,24 +131,30 @@ def gera(saida):
         regs = []
         for h, sym in scripts:
             en_pos = pt_pos = 0
-            mapa, corpo, faltam = [], [], 0
+            mapa, corpo, faltam, linha = [], [], 0, ""
             for tipo, t, n, texto in linhas_script(h):
                 mapa.append((en_pos, pt_pos))
                 chave = f"{est}:{texto}" if f"{est}:{texto}" in tab else texto
                 if tipo == "TEXT" and chave in tab:
                     for i, p in enumerate(tab[chave].split("|")):
-                        if len(p) > 24:
-                            print(f"aviso: {est}: linha com mais de 24 letras: {p!r}")
                         if i:
+                            confere_linha(est, linha)
+                            linha = ""
                             corpo.append("LINE_BREAK(),")
                             pt_pos += 1
                         el = c_texto(p)
                         if el:
                             corpo.append(",".join(el) + ",")
                         pt_pos += len(el)
+                        linha += p
                 else:
                     if tipo == "TEXT":
                         faltam += 1
+                        linha += texto
+                    elif not t.startswith(("SET_WAIT", "SET_SPEED", "PLAY_SOUND", "WAIT_FOR_SOUND")):
+                        # LINE_BREAK, NEXT_DIALOG, CLOSE...: acabou a linha da caixa
+                        confere_linha(est, linha)
+                        linha = ""
                     corpo.append(t)
                     pt_pos += n
                 en_pos += n

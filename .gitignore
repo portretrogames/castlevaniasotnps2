@@ -17,3 +17,7 @@ SLUS_*
 revisoes/
 __pycache__/
 ps2/teste/
+# saídas do build do audsrv dentro da cópia do kit (ps2/cmake compila lá)
+kit/iop/audsrv/audsrv.irx
+kit/iop/audsrv/*.elf
+kit/iop/audsrv/obj/

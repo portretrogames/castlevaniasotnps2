@@ -81,6 +81,7 @@ if [ "$AUDIO" = 1 ]; then
     MOD=$(pactl load-module module-null-sink sink_name="$SINK") ||
         { echo "AUDIO=1: sem PulseAudio/PipeWire (pactl)"; exit 1; }
     export PULSE_SINK="$SINK"
+    command -v parec >/dev/null || { echo "AUDIO=1: falta o parec (pulseaudio-utils)"; exit 1; }
     parec -d "$SINK.monitor" --file-format=wav "${LOG%.txt}.wav" & AP=$!
 fi
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \
@@ -107,7 +108,13 @@ kill "$XP" 2>/dev/null; P=; XP=
 if [ -n "$AP" ]; then
     kill "$AP" 2>/dev/null; wait "$AP" 2>/dev/null; AP=
     pactl unload-module "$MOD" 2>/dev/null; MOD=
-    echo "som: ${LOG%.txt}.wav"
+    # só o cabeçalho (44 bytes) = a gravação não pegou nada
+    if [ "$(stat -c %s "${LOG%.txt}.wav" 2>/dev/null || echo 0)" -gt 1024 ]; then
+        echo "som: ${LOG%.txt}.wav"
+    else
+        echo "ERRO: AUDIO=1 não gravou som (${LOG%.txt}.wav vazio)"
+        AUDIO_FALHOU=1
+    fi
 fi
 echo "log: $LOG"
 [ -s "$LOG" ] || { echo "ERRO: log vazio"; exit 1; }
@@ -115,3 +122,5 @@ echo "=== saída do port ==="
 grep -a -E "^\[[DIWE]\]|^ps2:" "$LOG" | head -60
 echo "..."
 grep -a -E "quadro:" "$LOG" | tail -10
+[ "${AUDIO_FALHOU:-0}" = 1 ] && exit 1
+exit 0

@@ -870,7 +870,7 @@ index e0b0d65..9552760 100644
               rgb555_flip = signed_output ? 0 : 0x4210;
      unsigned rgb555_bit15 = bit15 ? 0x8000 : 0;
 diff --git a/psyz/src/psyz/psyz_spu.c b/psyz/src/psyz/psyz_spu.c
-index b75e9fd..cd77e13 100644
+index b75e9fd..1b55bf3 100644
 --- a/psyz/src/psyz/psyz_spu.c
 +++ b/psyz/src/psyz/psyz_spu.c
 @@ -1,5 +1,6 @@
@@ -889,7 +889,7 @@ index b75e9fd..cd77e13 100644
  
      // Transfer address (byte address into SPU RAM)
      unsigned transfer_addr;
-@@ -45,6 +46,89 @@ static struct {
+@@ -45,6 +46,93 @@ static struct {
  
  u8* Psyz_SpuGetRam(void) { return spu.ram; }
  
@@ -902,12 +902,14 @@ index b75e9fd..cd77e13 100644
 +unsigned Ps2Spu2_Reg(unsigned i, unsigned short v); // ps2_spu2.c
 +void Ps2Spu2_Mem(unsigned end, unsigned tam);
 +void Ps2Spu2_Ressincronizar(void);
++int Ps2Spu2_Travar(void); // sem interrupções (a thread de som não entra)
++void Ps2Spu2_Destravar(int di);
 +void Psyz_SpuSetTransferAddr(unsigned int addr); // abaixo
 +void Psyz_SpuFifoWrite(unsigned short word);
 +static volatile int spu2;          // ligado por Ps2Spu2_Iniciar
 +static volatile unsigned kon_ativo; // vozes com KON que a resposta ainda não mostrou
 +static volatile unsigned kon_seq[PSYZ_SPU_NUM_VOICES];
-+static unsigned seq_resp;          // seq do último pacote respondido
++static volatile unsigned seq_resp; // seq do último pacote respondido
 +
 +void Psyz_Spu2Ligar(int ligada) { spu2 = ligada; }
 +
@@ -918,6 +920,8 @@ index b75e9fd..cd77e13 100644
 +}
 +
 +// Thread de som: ENVX/ENDX da SPU2 depois do pacote que levou até o item seq.
++// (A thread do jogo, de prioridade menor, não roda no meio desta; do lado do
++// jogo o KON mexe em kon_ativo/ENVX com as interrupções desligadas.)
 +// Uma voz com KON ainda na fila (ou que acabou de ligar e a SPU2 ainda não
 +// subiu o envelope) continua em 1, como se tocasse: o jogo não a toma por
 +// livre entre o KON e a SPU2 começar (~1 VBlank).
@@ -964,22 +968,22 @@ index b75e9fd..cd77e13 100644
 +    int kon = reg_offset == offsetof(SPU_RXX, key_on[0]) ? 0
 +              : reg_offset == offsetof(SPU_RXX, key_on[1]) ? 16
 +                                                          : -1;
-+    if (kon >= 0) {
-+        // antes de pôr na fila: um seq bem à frente, para a resposta que
-+        // chegar no meio não tirar o 1 do ENVX
-+        spu2_key_on(value, kon, seq_resp + 0x40000000u);
++    if (kon < 0) {
++        Ps2Spu2_Reg(reg_offset >> 1, value);
++        return;
 +    }
-+    unsigned s = Ps2Spu2_Reg(reg_offset >> 1, value);
-+    if (kon >= 0) {
-+        spu2_key_on(value, kon, s);
-+    }
++    // KON: a fila e o ENVX de uma vez, sem a resposta da thread de som no
++    // meio (ela poderia zerar o ENVX entre os dois; revisão)
++    int di = Ps2Spu2_Travar();
++    spu2_key_on(value, kon, Ps2Spu2_Reg(reg_offset >> 1, value));
++    Ps2Spu2_Destravar(di);
 +}
 +#endif
 +
  void Psyz_SpuInit(void) {
      if (spu.initialized)
          return;
-@@ -68,13 +152,29 @@ static void spu_reset_hot(void) {
+@@ -68,13 +156,31 @@ static void spu_reset_hot(void) {
      memcpy(spu.ram, saved_ram, PSYZ_SPU_RAM_SIZE);
  }
  
@@ -1000,8 +1004,10 @@ index b75e9fd..cd77e13 100644
 +    reverb_silencio = 0;
 +#ifdef PSYZ_SPU2
 +    if (spu2) {
++        int di = Ps2Spu2_Travar();
 +        kon_ativo = 0;
 +        Ps2Spu2_Ressincronizar(); // KOFF em tudo e a RAM/registradores de novo
++        Ps2Spu2_Destravar(di);
 +    }
 +#endif
 +    Psyz_AudioUnlock();
@@ -1009,7 +1015,7 @@ index b75e9fd..cd77e13 100644
  }
  
  void Psyz_SpuSetTransferAddr(unsigned int addr) {
-@@ -89,13 +189,26 @@ void Psyz_SpuFifoWrite(unsigned short word) {
+@@ -89,13 +195,26 @@ void Psyz_SpuFifoWrite(unsigned short word) {
  #else
      spu.ram[spu.transfer_addr] = (unsigned char)(word & 0xFF);
      spu.ram[spu.transfer_addr + 1] = (unsigned char)((word >> 8) & 0xFF);
@@ -1036,7 +1042,7 @@ index b75e9fd..cd77e13 100644
  }
  
  void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
-@@ -112,12 +225,23 @@ void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
+@@ -112,12 +231,23 @@ void Psyz_SpuMemRead(unsigned int offset, void* dst, unsigned int size) {
  void Psyz_SpuMemWrite(unsigned int offset, const void* src, unsigned int size) {
      unsigned int start = offset & (PSYZ_SPU_RAM_SIZE - 1);
      unsigned int head = PSYZ_SPU_RAM_SIZE - start;
@@ -1060,7 +1066,7 @@ index b75e9fd..cd77e13 100644
  }
  
  static void spu_key_on_voice(int v) {
-@@ -142,6 +266,12 @@ void Psyz_SpuWrite(unsigned int reg_offset, unsigned short value) {
+@@ -142,6 +272,12 @@ void Psyz_SpuWrite(unsigned int reg_offset, unsigned short value) {
          return;
      }
      _spu_RXX->raw[reg_offset >> 1] = value;
@@ -1073,7 +1079,7 @@ index b75e9fd..cd77e13 100644
      if (reg_offset == offsetof(SPU_RXX, key_on[0])) { // voices 0..15
          for (int v = 0; v < 16; v++) {
              if (value & (1u << v))
-@@ -166,6 +296,9 @@ void Psyz_SpuWrite(unsigned int reg_offset, unsigned short value) {
+@@ -166,6 +302,9 @@ void Psyz_SpuWrite(unsigned int reg_offset, unsigned short value) {
          Psyz_SpuSetTransferAddr((unsigned)value << 3);
      } else if (reg_offset == offsetof(SPU_RXX, rev_work_addr)) {
          spu.reverb_cur = ((unsigned)value << 3) & 0x7FFFF;
@@ -1083,7 +1089,7 @@ index b75e9fd..cd77e13 100644
      } else if (reg_offset == offsetof(SPU_RXX, trans_fifo)) {
          Psyz_SpuFifoWrite(value);
      }
-@@ -207,10 +340,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
+@@ -207,10 +346,24 @@ static unsigned reverb_address(u16 raw_offset, int extra_bytes) {
      return addr & 0x7FFFF;
  }
  
@@ -1108,7 +1114,7 @@ index b75e9fd..cd77e13 100644
  
  static void reverb_write(u16 offset, int value) {
      unsigned addr;
-@@ -219,8 +366,13 @@ static void reverb_write(u16 offset, int value) {
+@@ -219,8 +372,13 @@ static void reverb_write(u16 offset, int value) {
          return;
      addr = reverb_address(offset, 0);
      sample = clamp16(value);
@@ -1122,7 +1128,7 @@ index b75e9fd..cd77e13 100644
  }
  
  static int rmul(int x, int coefficient) { return (x * coefficient) >> 14; }
-@@ -266,6 +418,21 @@ static short reverb_network(int ch, int in) {
+@@ -266,6 +424,21 @@ static short reverb_network(int ch, int in) {
  static const short reverb_taps[10] = {
      20492, -5920, 2664, -1232, 532, -206, 70, -20, 4, -2};
  
@@ -1144,7 +1150,7 @@ index b75e9fd..cd77e13 100644
  static int reverb_downsample(int ch, unsigned centre) {
      int acc = spu.reverb_in[centre & 63][ch];
      for (int k = 0; k < 10; k++) {
-@@ -275,6 +442,7 @@ static int reverb_downsample(int ch, unsigned centre) {
+@@ -275,6 +448,7 @@ static int reverb_downsample(int ch, unsigned centre) {
      }
      return clamp16(acc >> 1);
  }
@@ -1152,7 +1158,7 @@ index b75e9fd..cd77e13 100644
  
  static int reverb_upsample(int ch, int on_output_frame) {
      unsigned t = spu.reverb_ticks[ch];
-@@ -282,10 +450,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
+@@ -282,10 +456,21 @@ static int reverb_upsample(int ch, int on_output_frame) {
      if (on_output_frame) {
          return spu.reverb_out[ch][(t - 10) & 31];
      }
@@ -1174,7 +1180,7 @@ index b75e9fd..cd77e13 100644
      return clamp16(acc >> 1);
  }
  
-@@ -306,17 +485,38 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
+@@ -306,17 +491,38 @@ static void reverb_tick(int in_left, int in_right, int out[2]) {
      out[1] = reverb_upsample(1, !(n & 1));
  }
  
@@ -1222,7 +1228,7 @@ index b75e9fd..cd77e13 100644
      if (spu.cd_ring_count < CD_RING_LOW_WATER) {
          size_t space = CD_RING_FRAMES - spu.cd_ring_count;
          size_t write_pos =
-@@ -327,16 +527,72 @@ static void spu_tick(short* out) {
+@@ -327,16 +533,72 @@ static void spu_tick(short* out) {
              chunk = space;
          size_t got = Psyz_CdPullSamples(&spu.cd_ring[write_pos * 2], chunk);
          spu.cd_ring_count += got;
@@ -1298,7 +1304,7 @@ index b75e9fd..cd77e13 100644
  
      // decode+resample, scale volume by ADSR envelope, then mix voices
      short v1_sample = 0, v3_sample = 0;
-@@ -376,23 +632,44 @@ static void spu_tick(short* out) {
+@@ -376,23 +638,44 @@ static void spu_tick(short* out) {
          reverb_input_left = reverb_input_right = 0;
      }
  
@@ -1355,7 +1361,7 @@ index b75e9fd..cd77e13 100644
  
      // Capture buffers back to SPU RAM, as per real hardware
      write_capture(0, (short)cd_left);
-@@ -400,13 +677,7 @@ static void spu_tick(short* out) {
+@@ -400,13 +683,7 @@ static void spu_tick(short* out) {
      write_capture(2, v1_sample);
      write_capture(3, v3_sample);
  
@@ -1370,7 +1376,7 @@ index b75e9fd..cd77e13 100644
  }
  
  void Psyz_SpuPullSamples(short* out, int num_frames) {
-@@ -414,6 +685,14 @@ void Psyz_SpuPullSamples(short* out, int num_frames) {
+@@ -414,6 +691,14 @@ void Psyz_SpuPullSamples(short* out, int num_frames) {
          memset(out, 0, num_frames * 2 * sizeof(short));
          return;
      }

@@ -59,6 +59,8 @@ static struct {
 } copia[COPIAS];
 static unsigned seq_em_voo;
 static int com_voo;                   // há resposta de pacote nosso para ler
+static unsigned pendente_n, pendente_seq; // pacote montado que o kit recusou
+static uint32_t erros_iop;            // blocos recusados pela SPU2 (total do IOP)
 
 static volatile uint32_t est_pacotes, est_bytes, est_regs, est_ressinc;
 
@@ -140,23 +142,33 @@ static int SoLeituraOuChave(unsigned i) {
 }
 
 // Tudo de novo: KOFF em todas as vozes, a RAM inteira e os registradores.
-// Ao ligar e depois de a fila transbordar (o jogo escreveu demais sem a
-// thread de som rodar: as chaves dessa hora se perdem).
+// Ao ligar, depois de a fila transbordar (o jogo escreveu demais sem a thread
+// de som rodar: as chaves dessa hora se perdem) e se a SPU2 recusou dados.
+// Ordem (revisão): vozes e eco, depois a RAM, e só no fim o mBASE (se o jogo
+// já deu um: com 0 o IOP poria a área de trabalho em cima das amostras) e o
+// SPUCNT (liga o eco só com tudo no lugar).
+#define REG_MBASE 0xD1u
+#define REG_SPUCNT 0xD5u
 static void Ressincronizar(void) {
     static unsigned short regs[256];
     int di = DIntr();
     seq_tirado += fila_n; // o que estava na fila conta como enviado
     fila_ini = fila_n = 0;
+    pendente_n = 0;
     transbordou = 0;
     Por((1u << 28) | (0xC6u << 16) | 0xFFFFu); // KOFF 0-15
     Por((1u << 28) | (0xC7u << 16) | 0x00FFu); // KOFF 16-23
     Psyz_Spu2Registradores(regs);
     for (unsigned i = 0; i < 256u; i++) {
-        if (!SoLeituraOuChave(i)) {
+        if (!SoLeituraOuChave(i) && i != REG_MBASE && i != REG_SPUCNT) {
             Por((1u << 28) | (i << 16) | regs[i]);
         }
     }
     PorMem(0, N_BLOCOS);
+    if (regs[REG_MBASE]) {
+        Por((1u << 28) | (REG_MBASE << 16) | regs[REG_MBASE]);
+    }
+    Por((1u << 28) | (REG_SPUCNT << 16) | regs[REG_SPUCNT]);
     est_ressinc++;
     if (di) {
         EIntr();
@@ -244,19 +256,40 @@ void Ps2Spu2_Enviar(void) {
         }
         kit_spu1_resposta r;
         if (com_voo && kit_spu1_resposta_nova(&r)) {
+            com_voo = 0;
             Psyz_Spu2Resposta(r.envx, r.endx, seq_em_voo);
+            if (r.erros != erros_iop) {
+                // a SPU2 recusou um bloco de dados: o IOP parou o pacote ali
+                // e o resto não foi. Manda tudo de novo (revisão).
+                erros_iop = r.erros;
+                printf("ps2: spu2: a SPU2 recusou dados (%u no total), ressincronizando\n",
+                       (unsigned)r.erros);
+                Ressincronizar();
+            }
         }
-        unsigned seq, n = Montar(&seq);
+        unsigned seq, n;
+        if (pendente_n) { // o kit recusou da outra vez: o mesmo pacote
+            n = pendente_n;
+            seq = pendente_seq;
+        } else {
+            n = Montar(&seq);
+        }
         if (!n) {
             if (k > 0) {
                 return;
             }
             pacote[0] = 0;
             n = 1;
+            seq = seq_tirado;
         }
         if (!kit_spu1_enviar(pacote, n)) {
-            return; // (não deve acontecer: o kit só recusa ocupado/sem som)
+            // RPC falhou: os itens já saíram da fila, então o pacote fica
+            // guardado para o próximo VBlank (revisão)
+            pendente_n = n;
+            pendente_seq = seq;
+            return;
         }
+        pendente_n = 0;
         seq_em_voo = seq;
         com_voo = 1;
         est_pacotes++;
@@ -285,6 +318,15 @@ int Ps2Spu2_Iniciar(void) {
 }
 
 int Ps2Spu2_Ativa(void) { return ativa; }
+
+// psyz_spu.c (sem o kernel.h): seção curta sem interrupções, para o KON
+// mexer no ENVX e na fila sem a thread de som no meio
+int Ps2Spu2_Travar(void) { return DIntr(); }
+void Ps2Spu2_Destravar(int di) {
+    if (di) {
+        EIntr();
+    }
+}
 
 void Ps2Spu2_Estatisticas(unsigned* pacotes, unsigned* bytes, unsigned* regs,
                           unsigned* ressinc, unsigned* fila_agora) {

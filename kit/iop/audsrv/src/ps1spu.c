@@ -30,9 +30,11 @@
  *   eco. Aqui o "CD" é o PCM do audsrv, que entra no núcleo 1 (o núcleo 0 só
  *   tem as vozes). O núcleo 1 ganha uma cópia da mesma reverberação (mesmos
  *   registradores; área de trabalho do mesmo tamanho no fim da RAM da SPU2,
- *   0x180000 + mBASE x 8 até 0x1FFFFF, zerada ao trocar o mBASE) com só o PCM
- *   na entrada molhada (MMIX bits 5/4; a saída do núcleo 0, já com eco, entra
- *   só seca). Liga com os bits 7 e 2 do SPUCNT.
+ *   0x180000 + mBASE x 8 até 0x1FFFFF, zerada ao trocar o mBASE). O efeito do
+ *   núcleo 1 segue o bit 7 como o do núcleo 0; o bit 2 liga só a entrada
+ *   molhada do PCM (MMIX bits 5/4): desligado, o eco que já estava lá some
+ *   aos poucos, como no PS1 (revisão: desligar o efeito deixaria a área
+ *   parada sendo lida em laço). A saída do núcleo 0, já com eco, entra só seca.
  *
  * Servidor RPC próprio (AUDSRV_PS1_SID, rpc_server.c): o SIF RPC só aguenta
  * uma chamada em andamento por servidor, e o PCM do audsrv vai ao mesmo
@@ -83,6 +85,7 @@ static u32 pmon, non, eon;          /* máscaras de 24 bits montadas das metades
  * aceita). spucnt começa em iniciar(). */
 static u16 spucnt, mvol[2];
 static int base_ok;                  /* o jogo já deu o mBASE: o efeito pode ligar */
+static u16 mmix1;                    /* MMIX do núcleo 1 sem os bits 5/4 (eco do PCM) */
 static u32 pend_kon, pend_koff;     /* KON/KOFF acumulados no pacote */
 static int gravou_chave;             /* já houve KON/KOFF (fica 1: custa só 25 us por pacote com chave) */
 static int transferir(u32 end, u32 tam);
@@ -113,7 +116,8 @@ static void iniciar(void)
 	m = sceSdGetParam(SD_CORE_1 | SD_PARAM_MMIX);   /* 0xFFC depois do sceSdInit: já tem */
 	/* núcleo 1: o PCM (bits 7/6 seco, 5/4 molhado) e a saída do núcleo 0
 	 * (bits 3/2) só seca, sem os bits 1/0: ela já traz o eco das vozes */
-	sceSdSetParam(SD_CORE_1 | SD_PARAM_MMIX, (u16)((m | 0x0FCu) & ~0x003u));
+	mmix1 = (u16)((m | 0x0CCu) & ~0x033u);
+	sceSdSetParam(SD_CORE_1 | SD_PARAM_MMIX, mmix1);
 	/* 0.3.2: zera a memória do PS1 na SPU2. No console ela vem com o que o
 	 * OPL/navegador deixou (o PCSX2 zera): uma voz numa área que o jogo não
 	 * preencheu tocava ruído. Antes do volume principal, e o último bloco
@@ -194,15 +198,16 @@ static void ruido(u32 clk)
 #define REG_SPU2(o) ((volatile u16 *)(0xBF900000u + (o)))
 #define ECO1_DESLOC 0x80000u   /* meias-palavras: área do núcleo 1 = a do núcleo 0 + 1 MB */
 
-/* Liga o efeito só com o bit 7 do SPUCNT e o mBASE já dado; o do núcleo 1
- * (eco do PCM, o "CD") também com o bit 2. */
+/* Liga o efeito dos dois núcleos com o bit 7 do SPUCNT e o mBASE já dado;
+ * o bit 2 põe o PCM (o "CD") na entrada molhada do núcleo 1. */
 static void efeito(void)
 {
-	int estado, liga = base_ok && (spucnt & 0x80u), cd = liga && (spucnt & 0x04u);
+	int estado, liga = base_ok && (spucnt & 0x80u);
 	CpuSuspendIntr(&estado);
 	*ATTR_NUCLEO0 = (u16)((*ATTR_NUCLEO0 & ~0x80u) | (liga ? 0x80u : 0u));
-	*ATTR_NUCLEO1 = (u16)((*ATTR_NUCLEO1 & ~0x80u) | (cd ? 0x80u : 0u));
+	*ATTR_NUCLEO1 = (u16)((*ATTR_NUCLEO1 & ~0x80u) | (liga ? 0x80u : 0u));
 	CpuResumeIntr(estado);
+	sceSdSetParam(SD_CORE_1 | SD_PARAM_MMIX, (u16)(mmix1 | ((spucnt & 0x04u) ? 0x030u : 0u)));
 }
 
 /* mBASE (1DA2): início da área de trabalho. Troca com o efeito desligado. */
@@ -222,7 +227,8 @@ static void area_eco(u16 v)
 	/* a área do núcleo 1 não é RAM do jogo: zera aqui (no console vem com
 	 * lixo, que sairia como ruído no eco). Do PS1 o jogo zera a dele. */
 	memset(trans_buf, 0, sizeof(trans_buf));
-	for (a = (u32)v * 8u; a < PS1SPU_TAM; a += t) {
+	/* do bloco de 64 bytes que contém o início (o DMA anda de 64 em 64) */
+	for (a = ((u32)v * 8u) & ~63u; a < PS1SPU_TAM; a += t) {
 		t = PS1SPU_TAM - a < sizeof(trans_buf) ? PS1SPU_TAM - a : sizeof(trans_buf);
 		if (transferir(ECO1_DESLOC * 2u + a, t))
 			sceSdVoiceTransStatus(AUDSRV_VOICE_DMA_CH, 1);

@@ -10,7 +10,9 @@ Pedido do Guilherme: "Som com reverb no chip de som do PS2", no kit, para valer 
   24 kHz). Mapeamento: README do Tekken 3, "Som".
 - **Eco do CD** (bit 2 do SPUCNT): o PCM do audsrv (o XA/CD dos ports) entra num eco igual no núcleo 1 (cópia
   dos mesmos registradores, área no fim da RAM da SPU2, zerada ao trocar o mBASE; MMIX do núcleo 1 com só o PCM
-  na entrada molhada). O SOTN liga isso em algumas salas (comando de som 0x5A).
+  na entrada molhada). O SOTN liga isso em algumas salas (comando de som 0x5A). O efeito do núcleo 1 segue o
+  bit 7; o bit 2 só liga a entrada do PCM (desligado, o eco que estava lá some aos poucos, como no PS1).
+  A limpeza da área começa num múltiplo de 64 bytes (o DMA anda de 64 em 64; mBASE do libspu como 0xFFFE).
 - `KIT_SPU1_DADOS_MAX` (8 KB): o maior bloco de dados num pacote (antes só estava no código do IOP).
 - **`include/kit/som_spu1.h`**: deixa de ser "interno da ps1/": port sem a camada ps1/ pode mandar os pacotes
   direto (o SOTN faz isso, AGPL).

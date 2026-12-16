@@ -108,8 +108,17 @@ typedef struct {
     unsigned fila;          // fila do IOP + anel na última conferência
     unsigned silencio;      // quadros de silêncio repostos (fila quase vazia)
     int ajuste;             // quadros a mais/menos por VBlank (malha fechada)
+    int spu2;               // 1 = SPU do PS1 na SPU2 (ps2_spu2.c)
+    unsigned spu2_pacotes, spu2_bytes, spu2_regs; // mandados ao IOP
+    unsigned spu2_ressinc, spu2_fila; // ressincronizações (total), itens na fila
 } Ps2SomEst;
 void Ps2Som_Estatisticas(Ps2SomEst* e);
+// ps2_spu2.c: SPU do PS1 no chip de som do PS2 (SPU_SOFT=1 desliga)
+int Ps2Spu2_Iniciar(void);
+int Ps2Spu2_Ativa(void);
+void Ps2Spu2_Enviar(void); // thread de som, a cada VBlank
+void Ps2Spu2_Estatisticas(unsigned* pacotes, unsigned* bytes, unsigned* regs,
+                          unsigned* ressinc, unsigned* fila_agora);
 
 // ps2_xa.c: música XA lida adiantada numa thread (o libcd do PsyZ, patch, usa)
 int Ps2Xa_Iniciar(int prioridade); // 1 = thread criada (chamado pelo ps2_som.c)

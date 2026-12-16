@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Som do port: a SPU do PS1 em software (PsyZ, psyz_spu.c: 24 vozes, reverb,
-// música XA/CD do disco) tocada pelo audsrv do kit (kit/som.h).
+// Som do port: as vozes da SPU do PS1 tocam no chip de som do PS2 (SPU2), com
+// reverberação (ps2_spu2.c, kit 0.23.0); a música XA/CD do disco é gerada
+// aqui (psyz_spu.c, só a parte do CD) e vai como PCM pelo audsrv do kit
+// (kit/som.h). Com SPU_SOFT=1, ou se o canal da SPU2 não subir, a SPU inteira
+// volta ao software do PsyZ (24 vozes e reverb no EE, ~3,3 ms/VBlank).
 //
 // Uma thread de som, de prioridade maior que a do jogo, é acordada a cada
 // VBlank (ps2_tela.c). Ela manda ao IOP o que já está pronto, gera as amostras
@@ -264,6 +267,10 @@ static void Laco(void* arg) {
             conta >= CONFERIR_VB) {
             conta = 0; // conferiu (com envio em voo fica para o próximo VBlank)
         }
+#ifndef PS2_SPU_SOFTWARE
+        g_Ps2PassoSom = "spu2";
+        Ps2Spu2_Enviar();
+#endif
         g_Ps2PassoSom = "gerando";
         Produzir((unsigned)n);
         __asm__ volatile("mfc0 %0, $9" : "=r"(t1));
@@ -292,6 +299,10 @@ int Ps2Som_Iniciar(void) {
         printf("ps2: som: %s\n", kit_som_estado());
         return 0;
     }
+#ifndef PS2_SPU_SOFTWARE
+    g_Ps2Passo = "som: Ps2Spu2_Iniciar";
+    Ps2Spu2_Iniciar(); // antes da thread de som (ela manda os pacotes)
+#endif
     ee_sema_t s;
     memset(&s, 0, sizeof(s));
     s.init_count = 1;
@@ -360,6 +371,13 @@ void Ps2Som_Estatisticas(Ps2SomEst* e) {
     e->fila = est_fila;
     e->silencio = est_silencio;
     e->ajuste = ajuste;
+#ifndef PS2_SPU_SOFTWARE
+    e->spu2 = Ps2Spu2_Ativa();
+    Ps2Spu2_Estatisticas(&e->spu2_pacotes, &e->spu2_bytes, &e->spu2_regs,
+                         &e->spu2_ressinc, &e->spu2_fila);
+#else
+    e->spu2 = 0;
+#endif
     est_ciclos = est_acordou = est_descartado = est_ocupado = est_spu = 0;
     est_dif = est_quadros = est_silencio = 0;
     if (ligadas) {

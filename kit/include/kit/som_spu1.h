@@ -1,6 +1,9 @@
 /*
- * kit/som_spu1.h — INTERNO da camada ps1/ (0.9.0, desembaraçar E): só o ps1/spu.c usa.
- * Saiu do kit/som.h para não aparecer como API do port. Implementado em src/som.c.
+ * kit/som_spu1.h — SPU do PS1 na SPU2 (implementado em src/som.c).
+ * Usado pela camada ps1/ (ps1/spu.c, Tekken 3) e, desde a 0.23.0, também direto
+ * por port que não usa a ps1/ (Castlevania SOTN: ps2/psyz_ps2/ps2_spu2.c, por
+ * causa da licença). Fica fora do kit/som.h: é coisa de port de PS1, não de
+ * todo port. Com reverberação desde a 0.23.0 (ver iop/audsrv/src/ps1spu.c).
  */
 #ifndef KIT_SOM_SPU1_H
 #define KIT_SOM_SPU1_H
@@ -12,6 +15,9 @@
  * Depende de kit_som_iniciar(). Usa o canal 0 de transferência da SPU2, o
  * mesmo do ADPCM do audsrv (audsrv_load_adpcm...): não use os dois juntos. */
 #define KIT_SPU1_PALAVRAS 4096u        /* palavras de 32 bits por pacote (16 KB) */
+#define KIT_SPU1_DADOS_MAX 8192u       /* bytes num bloco de dados (2<<28): o IOP copia
+                                        * num buffer deste tamanho e, se passar, joga
+                                        * fora o resto do pacote */
 typedef struct {
     uint32_t endx;                     /* bit n = voz n terminou */
     uint16_t envx[24];                 /* envelope atual de cada voz */

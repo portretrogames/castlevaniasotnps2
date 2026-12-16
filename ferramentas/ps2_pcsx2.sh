@@ -2,12 +2,15 @@
 # Roda o ps2/teste/sotn.elf no PCSX2 sem tela (Xvfb) e guarda o log.
 # Adaptado de "PORT RETROGAMES/PS2/Playstation 1/Tekken 3/Codigo/ps2/tools/rodar_pcsx2_linux.sh" (mesmo
 # PCSX2 extraído em ~/work/squashfs-root, HostFs ligado em ~/.config/PCSX2).
-# Uso: [FOTOS=n] bash ferramentas/ps2_pcsx2.sh [segundos=60] [rótulo]
+# Uso: [FOTOS=n] [AUDIO=1] bash ferramentas/ps2_pcsx2.sh [segundos=60] [rótulo]
+#   AUDIO=1: grava o som do PCSX2 em <log>.wav (saída Cubeb numa saída nula
+#   própria do PulseAudio/PipeWire; sem AUDIO o som fica em "Null")
 #   (build AUTO_START: um ps2/teste/roteiro.txt dita os botões; ver ps2_resto.c)
 # Log: ELF OU ISO TESTE/resultados_logs/pcsx2/<data_hora>[_rótulo].txt
 set -u
 SEG="${1:-60}"
 FOTOS="${FOTOS:-0}"
+AUDIO="${AUDIO:-0}"
 if [ "$FOTOS" != 0 ]; then
     [[ "$FOTOS" =~ ^[0-9]+$ && "$SEG" =~ ^[0-9]+$ ]] ||
         { echo "FOTOS e segundos precisam ser inteiros"; exit 1; }
@@ -26,11 +29,13 @@ TELA="${LOG%.txt}.png"
 
 [ -f "$ELF" ] || { echo "falta $ELF (rode ferramentas/ps2_compilar.sh)"; exit 1; }
 [ -x "$PCSX2_DIR/usr/bin/pcsx2-qt" ] || { echo "PCSX2 não achado em $PCSX2_DIR"; exit 1; }
-P=; XP=
+P=; XP=; AP=; MOD=
 limpar() {
     [ -n "$P" ] && kill "$P" 2>/dev/null
     [ -n "$XP" ] && kill "$XP" 2>/dev/null
-    P=; XP=
+    [ -n "$AP" ] && kill "$AP" 2>/dev/null
+    [ -n "$MOD" ] && pactl unload-module "$MOD" 2>/dev/null
+    P=; XP=; AP=; MOD=
 }
 trap limpar EXIT
 trap 'exit 130' INT    # Ctrl+C: sai (o EXIT limpa)
@@ -53,11 +58,13 @@ done
 # temporário e troca no fim (falha no meio não deixa o .ini vazio)
 # (CRLF tirado; sem a chave, ela é acrescentada na seção, ou a seção no fim)
 TMP=$(mktemp "$CFG/PCSX2/inis/PCSX2.ini.XXXXXX") || exit 1
-awk '{sub(/\r$/, "")}
-     /^\[/ {if (sec=="[SPU2/Output]" && !feito) {print "Backend = Null"; feito=1}; sec=$0}
-     sec=="[SPU2/Output]" && /^Backend *=/ {$0="Backend = Null"; feito=1}
+SAIDA_SOM=Null
+[ "$AUDIO" = 1 ] && SAIDA_SOM=Cubeb
+awk -v saida="$SAIDA_SOM" '{sub(/\r$/, "")}
+     /^\[/ {if (sec=="[SPU2/Output]" && !feito) {print "Backend = " saida; feito=1}; sec=$0}
+     sec=="[SPU2/Output]" && /^Backend *=/ {$0="Backend = " saida; feito=1}
      {print}
-     END {if (!feito) {if (sec!="[SPU2/Output]") print "[SPU2/Output]"; print "Backend = Null"}}' \
+     END {if (!feito) {if (sec!="[SPU2/Output]") print "[SPU2/Output]"; print "Backend = " saida}}' \
     "$INI" > "$TMP" && mv "$TMP" "$CFG/PCSX2/inis/PCSX2.ini" ||
     { rm -f "$TMP"; echo "não montou a config do PCSX2"; exit 1; }
 export XDG_CONFIG_HOME="$CFG"
@@ -68,6 +75,14 @@ DISP=":$((90 + RANDOM % 100))"
 Xvfb "$DISP" -screen 0 1280x720x24 >/dev/null 2>&1 & XP=$!
 sleep 2
 export DISPLAY="$DISP"
+if [ "$AUDIO" = 1 ]; then
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    SINK="sotn_pcsx2_$$"
+    MOD=$(pactl load-module module-null-sink sink_name="$SINK") ||
+        { echo "AUDIO=1: sem PulseAudio/PipeWire (pactl)"; exit 1; }
+    export PULSE_SINK="$SINK"
+    parec -d "$SINK.monitor" --file-format=wav "${LOG%.txt}.wav" & AP=$!
+fi
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \
     -fastboot -- "$ELF" >/dev/null 2>&1 & P=$!
 if [ "$FOTOS" -gt 0 ]; then          # FOTOS=n: captura a cada n segundos
@@ -89,6 +104,11 @@ fi
 import -window root "$TELA" 2>/dev/null
 kill "$P" 2>/dev/null; sleep 1; kill -9 "$P" 2>/dev/null   # dá tempo de gravar o log
 kill "$XP" 2>/dev/null; P=; XP=
+if [ -n "$AP" ]; then
+    kill "$AP" 2>/dev/null; wait "$AP" 2>/dev/null; AP=
+    pactl unload-module "$MOD" 2>/dev/null; MOD=
+    echo "som: ${LOG%.txt}.wav"
+fi
 echo "log: $LOG"
 [ -s "$LOG" ] || { echo "ERRO: log vazio"; exit 1; }
 echo "=== saída do port ==="

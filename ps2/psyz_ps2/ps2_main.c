@@ -194,7 +194,7 @@ static const char g_Ps2Versao[] __attribute__((used)) = "SOTN-PS2 " PS2_VERSAO;
     defined(PS2_ESTAGIO) || defined(PS2_FORCAR_IOP) || defined(PS2_SUJAR_RAM) ||           \
     defined(PS2_CHECA_ALINHAMENTO) || defined(PS2_SEM_XA) || defined(PS2_SEM_SOM) ||        \
     defined(PS2_LOG_IMEDIATO) || defined(PS2_SOFTWARE) || defined(PS2_MONITOR) ||           \
-    defined(KIT_TESTE_VIDEO)
+    defined(KIT_TESTE_VIDEO) || defined(PS2_SPU_SOFTWARE)
 #define PS2_BUILD_TESTE 1
 static const char g_Ps2MarcaTeste[] __attribute__((used)) = "SOTN-PS2 BUILD DE TESTE";
 #endif

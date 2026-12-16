@@ -1,5 +1,22 @@
 # Changelog — ps2-port-kit
 
+## 0.23.0 — 15/12/2026 (reverberação da SPU do PS1 no chip de som do PS2)
+Pedido do Guilherme: "Som com reverb no chip de som do PS2", no kit, para valer em todos os ports.
+- **`iop/audsrv/src/ps1spu.c`**: a reverberação do PS1 agora toca na SPU2 (antes os registradores ficavam
+  guardados e o efeito desligado). O eco da SPU2 é o mesmo algoritmo do PS1: os 22 endereços de 1DC0-1DFE vão
+  para 0x2E4-0x33A do núcleo 0 (x4, em meias-palavras), os 10 coeficientes para 0x774-0x786, o mBASE vira o
+  ESA (o fim da área, EEA, é o fim da RAM do PS1), EON -> VMIXEL/VMIXER, 1D84/1D86 -> EVOLL/EVOLR e o bit 7
+  do SPUCNT liga o efeito (só depois de o jogo dar o mBASE). O eco sai ~8% mais curto (a SPU2 faz o efeito a
+  24 kHz). Mapeamento: README do Tekken 3, "Som".
+- **Eco do CD** (bit 2 do SPUCNT): o PCM do audsrv (o XA/CD dos ports) entra num eco igual no núcleo 1 (cópia
+  dos mesmos registradores, área no fim da RAM da SPU2, zerada ao trocar o mBASE; MMIX do núcleo 1 com só o PCM
+  na entrada molhada). O SOTN liga isso em algumas salas (comando de som 0x5A).
+- `KIT_SPU1_DADOS_MAX` (8 KB): o maior bloco de dados num pacote (antes só estava no código do IOP).
+- **`include/kit/som_spu1.h`**: deixa de ser "interno da ps1/": port sem a camada ps1/ pode mandar os pacotes
+  direto (o SOTN faz isso, AGPL).
+- Port que usa a ps1/ (Tekken 3) ganha o eco sem mudar nada, se o jogo usar (o Tekken 3 não usa: 0 escritas em
+  1DC0-1DFF no log). Pendência em cada port: sincronizar e ouvir.
+
 ## 0.22.0 — 04/12/2026 (qual PS2 está rodando; ideias das pesquisas de PS1/PS2/SNES)
 Pedido do Guilherme: passar aos agentes o que as pesquisas de 04/12 acharam e melhorar o kit com isso.
 - **`include/kit/console.h`** (novo, só cabeçalho): `kit_console_ler()` lê o `rom0:ROMVER` da BIOS e

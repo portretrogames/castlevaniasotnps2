@@ -462,6 +462,15 @@ static void LogQuadro(uint32_t agora) {
           som.acordou ? som.spu_us / som.acordou : 0, som.acordou, som.fila, som.ajuste,
           som.descartado, som.silencio, som.ocupado,
           som.quadros ? som.dif * 100u / som.quadros : 0, xa_lidos, xa_faltas);
+    if (som.spu2) { // ps2_spu2.c: o que foi ao IOP nestes ~2 s
+        // SPUCNT (bit 7 = eco ligado), EON (vozes no eco) e mBASE do jogo
+        unsigned short Psyz_SpuRead(unsigned int reg_offset);
+        INFOF("spu2: pacotes=%u regs=%u kb=%u fila=%u ressinc=%u spucnt=%04x eon=%02x%04x "
+              "mbase=%04x",
+              som.spu2_pacotes, som.spu2_regs, som.spu2_bytes / 1024u, som.spu2_fila,
+              som.spu2_ressinc, Psyz_SpuRead(0x1AA), Psyz_SpuRead(0x19A), Psyz_SpuRead(0x198),
+              Psyz_SpuRead(0x1A2));
+    }
     memset(&conta, 0, sizeof(conta));
     log_anterior_us = agora;
 #ifdef PS2_LOG

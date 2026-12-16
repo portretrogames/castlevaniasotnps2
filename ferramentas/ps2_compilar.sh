@@ -76,12 +76,16 @@ CFLAGS_PS2="-fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations"
 [ "${SEM_XA:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SEM_XA"
 # SEM_SOM=1: sem audsrv nem thread de som (só diagnóstico)
 [ "${SEM_SOM:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SEM_SOM"
+# SPU_SOFT=1: a SPU do PS1 toda em software no EE (PsyZ, como até a V15x),
+# em vez de no chip de som do PS2 (ps2_spu2.c). Para comparar.
+[ "${SPU_SOFT:-0}" = 1 ] && CFLAGS_PS2+=" -DPS2_SPU_SOFTWARE"
 # Vão por -DPS2_CFLAGS_EXTRA (patch no CMakeLists: add_compile_options, relido a
 # cada configuração; -DCMAKE_C_FLAGS substituiria os flags do ps2dev.cmake).
 # Uma pasta de build por variante, para trocar de variante sem recompilar tudo.
 B=build/ps2
 [ "${AUTO_START:-0}" = 1 ] && B=build/ps2_auto
 [ "${PS2_SOFTWARE:-0}" = 1 ] && B="${B}_sw"
+[ "${SPU_SOFT:-0}" = 1 ] && B="${B}_spusw"
 [ "${LOG:-0}" = 1 ] && B="${B}_log"
 
 # Versão no log e no OPL: V<nº de commits> (<commit>); "+" = código mudado sem

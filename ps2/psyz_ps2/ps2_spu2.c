@@ -156,9 +156,12 @@ static void Ressincronizar(void) {
     fila_ini = fila_n = 0;
     pendente_n = 0;
     transbordou = 0;
+    Psyz_Spu2Registradores(regs);
+    // eco desligado enquanto a área e a RAM chegam (revisão: depois de um
+    // transbordo o efeito podia estar ligado no IOP)
+    Por((1u << 28) | (REG_SPUCNT << 16) | (regs[REG_SPUCNT] & 0xFF7Fu));
     Por((1u << 28) | (0xC6u << 16) | 0xFFFFu); // KOFF 0-15
     Por((1u << 28) | (0xC7u << 16) | 0x00FFu); // KOFF 16-23
-    Psyz_Spu2Registradores(regs);
     for (unsigned i = 0; i < 256u; i++) {
         if (!SoLeituraOuChave(i) && i != REG_MBASE && i != REG_SPUCNT) {
             Por((1u << 28) | (i << 16) | regs[i]);

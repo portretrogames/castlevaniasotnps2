@@ -77,11 +77,11 @@ sleep 2
 export DISPLAY="$DISP"
 if [ "$AUDIO" = 1 ]; then
     export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    command -v parec >/dev/null || { echo "AUDIO=1: falta o parec (pulseaudio-utils)"; exit 1; }
     SINK="sotn_pcsx2_$$"
     MOD=$(pactl load-module module-null-sink sink_name="$SINK") ||
         { echo "AUDIO=1: sem PulseAudio/PipeWire (pactl)"; exit 1; }
     export PULSE_SINK="$SINK"
-    command -v parec >/dev/null || { echo "AUDIO=1: falta o parec (pulseaudio-utils)"; exit 1; }
     parec -d "$SINK.monitor" --file-format=wav "${LOG%.txt}.wav" & AP=$!
 fi
 "$PCSX2_DIR/usr/bin/pcsx2-qt" -earlyconsolelog -logfile "$LOG" -batch \

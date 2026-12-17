@@ -1,5 +1,15 @@
 # Changelog — ps2-port-kit
 
+## 0.24.1 — 17/12/2026 (revisão do perfil)
+Revisão ChatGPT + Gemini da 0.24.0 (ver ERROS.md, C16):
+- `src/perfil.c`: confere CreateSema/CreateThread/AddIntcHandler2/StartThread e desfaz o que já criou se um falhar
+  (antes ligava a interrupção do timer 1 mesmo sem tratador); limpa EQUF/OVFF antes de ligar; o log "ligado" e a
+  troca de prioridade vêm antes de ligar o timer; no fim tira o tratador e apaga o semáforo; até 65535 amostras
+  (os baldes são de 16 bits). `perfil.h` diz o que não é seguro (printf da thread do perfil no meio de um do jogo).
+- `ferramentas/perfil_resumo.py`: log sem linhas de balde não trava mais esperando o stdin do addr2line; erro do
+  addr2line aparece; com várias rodadas no mesmo log vale a última.
+Testado de novo no PCSX2 (exemplo `PERFIL=1`): mesma saída.
+
 ## 0.24.0 — 17/12/2026 (perfil do EE por amostragem; ISO com ordem fixa)
 Pedido do Guilherme ("pode fazer tudo", lista de pendências das ferramentas novas e do estudo de 15/12).
 - **`include/kit/perfil.h` + `src/perfil.c`** (novo, opcional, só teste): perfil do EE por amostragem, tirado da

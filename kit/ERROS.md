@@ -29,6 +29,13 @@ o console.
 
 ## 2. Corrigidos
 
+### 17/12/2026 — C16: perfil do EE (0.24.0 → 0.24.1), revisão ChatGPT + Gemini
+- `kit_perfil_liga` não conferia o retorno das chamadas ao kernel: com o AddIntcHandler2 recusado, o timer 1 ficava
+  ligado sem tratador (o pedido EQUF nunca era limpo). Corrigido na 0.24.1, desfazendo o que já tinha sido criado.
+- `perfil_resumo.py` travava esperando o stdin do addr2line quando o log não tinha linhas de balde.
+- Achados aceitos só como aviso no `perfil.h`: printf da thread do perfil pode se misturar ao do jogo; baldes não
+  são liberados (um perfil por execução). Testado no PCSX2.
+
 | ID | Versão | Módulo | Problema → correção | Testado |
 |---|---|---|---|---|
 | C15 | 0.23.0 | `iop/audsrv/src/ps1spu.c`, `include/kit/som_spu1.h` | O bloco de dados de um pacote kit_spu1 só pode ter até 8 KB (o IOP copia no `trans_buf`); maior, o IOP para o pacote ali, sem contar erro, e o resto (registradores, KON) se perde. Achado ao ligar a SPU2 no SOTN (o primeiro envio mandava 16 KB por bloco). → `KIT_SPU1_DADOS_MAX` no cabeçalho; o SOTN corta os blocos nele. Revisão da 0.23.0: a limpeza da área de eco do núcleo 1 começava em mBASE x 8 (mBASE do libspu como 0xFFFE não é múltiplo de 64: DMA desalinhado) → começa no bloco de 64 bytes; desligar o efeito do núcleo 1 com o bit 2 deixaria a área parada em laço → o bit 2 só liga a entrada molhada do PCM (MMIX). | PCSX2 (SOTN V177–V179, gravando o som) |

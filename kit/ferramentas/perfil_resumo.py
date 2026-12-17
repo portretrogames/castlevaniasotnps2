@@ -16,10 +16,16 @@ for linha in open(log, errors="replace"):
     if m:
         amostras.append((m.group(1), int(m.group(2))))
     m = re.match(r"PERFIL: (\d+) amostras", linha)
-    if m:
+    if m:   # revisão 17/12: com várias rodadas no mesmo log, vale a última
         total = int(m.group(1))
-saida = subprocess.run([A2L, "-f", "-e", elf, *[f"0x{a}" for a, _ in amostras]],
-                       capture_output=True, text=True).stdout.splitlines()[0::2]
+        amostras = []
+if not amostras:   # revisão 17/12: sem endereços o addr2line esperaria o stdin
+    sys.exit(f"{log}: nenhuma linha 'PERFIL: <endereço> <amostras>' (o perfil terminou?)")
+r = subprocess.run([A2L, "-f", "-e", elf, *[f"0x{a}" for a, _ in amostras]],
+                   capture_output=True, text=True, stdin=subprocess.DEVNULL)
+if r.returncode:
+    sys.exit(f"addr2line falhou: {r.stderr.strip()}")
+saida = r.stdout.splitlines()[0::2]
 por = collections.Counter()
 for (a, n), f in zip(amostras, saida):
     por[f] += n

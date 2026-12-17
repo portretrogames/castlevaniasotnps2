@@ -17,6 +17,9 @@
  *  - o timer 1 não é usado pelo kit nem pela ps2sdk (os alarmes usam o timer 2/3). Se o port usar o
  *    timer 1 para outra coisa, não ligue o perfil;
  *  - os baldes vêm do malloc: 2 bytes a cada 64 de código (10 MB de código = 320 KB);
+ *  - um perfil por execução (os baldes não são liberados); até 65535 amostras (~33 s);
+ *  - a thread do perfil imprime com printf enquanto o jogo está parado no meio do que fazia: se o jogo estava
+ *    num printf/fio pelo host:, as linhas podem se misturar. É ferramenta de teste: não use em ELF de lançamento.
  *  - o EPC de um tratador de interrupção (VBlank, DMA) cai fora do código do port quando o tratador é
  *    do kernel: aparece na linha "fora do código".
  */

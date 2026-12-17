@@ -59,6 +59,11 @@ $(KIT_BUILD)/kit_irx_%.o: $(KIT_BUILD)/kit_irx_%.c
 
 .PRECIOUS: $(KIT_BUILD)/kit_irx_%.c
 
+# ---- Perfil do EE por amostragem (opcional, 0.24.0) --------------------------------------------
+# Só em versões de teste:  EE_OBJS += $(KIT_PERFIL_OBJS)  e  kit_perfil_liga(n) no jogo (ver include/kit/perfil.h).
+# No PC: python3 kit/ferramentas/perfil_resumo.py jogo.log jogo.elf
+KIT_PERFIL_OBJS := $(KIT_BUILD)/kit_perfil.o
+
 # ---- Monitor pela rede (opcional, 0.7.0) ------------------------------------------------------
 # Só entra no ELF de quem pedir:  EE_OBJS += $(KIT_MONITOR_OBJS)  e  EE_CFLAGS += -DKIT_MONITOR
 # (ver include/kit/monitor.h). Embute ps2dev9, netman, smap, ps2ip-nm e o rgmon.irx do kit.

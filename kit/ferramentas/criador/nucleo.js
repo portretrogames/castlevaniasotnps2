@@ -108,7 +108,11 @@ const CriadorNucleo = (() => {
      setores 16 PVD, 17 terminador, 18 versão (vazio), 19 e 21 tabelas de caminho (L e M), 23 a raiz e os
      arquivos em ordem de nome a partir do 24. Os nomes seguem como o port pede (ex.: TEKKEN3_2.BIN;1):
      o cdvdman do PS2 e o do OPL não exigem o 8.3 do nível 1. Devolve um Blob (os dados do jogo não são
-     copiados). arquivos: [{nome: 'SYSTEM.CNF;1', dados | pedaco}]. */
+     copiados). arquivos: [{nome: 'SYSTEM.CNF;1', dados | pedaco}].
+     0.24.0: opcoes.ordem (lista de nomes, sem ';1', sem diferenciar maiúsculas) põe os DADOS desses arquivos
+     primeiro no disco, na ordem dada; o resto vem depois em ordem de nome. A pasta raiz continua em ordem de
+     nome (a ISO 9660 exige). Serve para o que o jogo lê em sequência ficar junto e a leitura não pular pelo
+     disco (ideia do port do Serious Sam, estudo de 15/12). Nome da ordem que não existe na ISO = erro. */
   function gerarIsoBlob(arquivos, opcoes) {
     opcoes = opcoes || {};
     const S = 2048;
@@ -117,8 +121,13 @@ const CriadorNucleo = (() => {
       .sort((a, b) => (a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : 0));
     for (let i = 1; i < lista.length; i++)
       if (lista[i].nome === lista[i - 1].nome) throw new Error('dois arquivos com o nome ' + lista[i].nome);
+    const ordem = (opcoes.ordem || []).map((n) => String(n).toUpperCase().replace(/;1$/, '') + ';1');
+    for (const n of ordem)
+      if (!lista.some((a) => a.nome === n)) throw new Error('iso_ordem: ' + n + ' não está na ISO');
+    const pos = (a) => { const i = ordem.indexOf(a.nome); return i < 0 ? ordem.length : i; };
+    const noDisco = lista.slice().sort((a, b) => pos(a) - pos(b));   /* sort estável: o resto fica por nome */
     let setor = 24;
-    for (const a of lista) {
+    for (const a of noDisco) {
       if (!/^[A-Z0-9_.]+;1$/.test(a.nome) || a.nome.length > 32) throw new Error('nome ruim na ISO: ' + a.nome);
       a.tam = tamanhoDe(a);
       if (a.tam >= 2 ** 32) throw new Error(a.nome + ' passa de 4 GB');
@@ -199,7 +208,7 @@ const CriadorNucleo = (() => {
       o += registro(o, a.setor, a.tam, 0, nome);
     }
     const partes = [cab];
-    for (const a of lista) {
+    for (const a of noDisco) {
       partes.push(parteDe(a));
       const sobra = a.tam === 0 ? S : (S - (a.tam % S)) % S;
       if (sobra) partes.push(new Uint8Array(sobra));
@@ -291,7 +300,7 @@ const CriadorNucleo = (() => {
       ];
       for (const a of doJogo) if (a.naIso !== false) naIso.push({ nome: a.nome + ';1', dados: a.dados, pedaco: a.pedaco });
       for (const e of extras) naIso.push({ nome: e.nome + ';1', dados: e.dados });
-      const blob = gerarIsoBlob(naIso, { volume: cfg.iso_volume || cfg.pasta, quando,
+      const blob = gerarIsoBlob(naIso, { volume: cfg.iso_volume || cfg.pasta, quando, ordem: cfg.iso_ordem,
                                          aplicativo: 'CRIADOR ' + cfg.titulo.toUpperCase() + ' PS2 - RETROGAMES' });
       lista.push({ caminho: caminhoIso(cfg, blob.size), blob });
     }

@@ -40,7 +40,8 @@ Mario World (ISO com a arrumação do pycdlib, testada no OPL). Nada sai do comp
 
 Obrigatórios: `titulo`, `pasta` (A-Z, 0-9, _), `elf`, `iso_id` (`ABCD_000.01`: é o nome do ELF dentro da ISO e o
 ID que o OPL mostra; um por port, nunca o ID do jogo original), `iso_nome`. Opcionais: `title_cfg`,
-`nome_arquivo`, `iso_volume`, `iso_vmode` (`NTSC`), `leia_me`, `site`, `issues`, `aviso_legal`.
+`nome_arquivo`, `iso_volume`, `iso_vmode` (`NTSC`), `iso_ordem` (0.24.0: lista de nomes cujos dados vão primeiro no
+disco, nessa ordem, ex. `["TEKN_003.01", "TEKKEN3.BIN"]`; a pasta da ISO continua em ordem de nome), `leia_me`, `site`, `issues`, `aviso_legal`.
 
 **`jogo.js`** — define `JogoCriador` (e `module.exports` para o Node) com:
 

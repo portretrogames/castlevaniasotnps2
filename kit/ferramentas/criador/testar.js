@@ -87,6 +87,19 @@ print(len(z.namelist()), z.getinfo('APPS/JOGOTESTE/JOGO.BIN').file_size)`, path.
   assert.throws(() => N.arquivosParaGravar({ cfg: { ...CFG, iso_id: 'TST_1' }, elf }), /iso_id/);
   assert.throws(() => N.arquivosParaGravar({ cfg: { ...CFG, pasta: 'a/b' }, elf }), /pasta/);
   assert.throws(() => N.gerarIsoBlob([{ nome: 'A;1', dados: elf }, { nome: 'a;1', dados: elf }]), /dois arquivos/);
+  /* 0.24.0: iso_ordem põe os dados de B antes dos de A no disco; a pasta segue em ordem de nome */
+  {
+    const um = new Uint8Array(3000).fill(1), dois = new Uint8Array(10).fill(2);
+    const iso = Buffer.from(await N.gerarIsoBlob([{ nome: 'A;1', dados: um }, { nome: 'B;1', dados: dois }],
+                                                  { ordem: ['b'] }).arrayBuffer());
+    assert.strictEqual(iso[24 * 2048], 2);            /* B logo no setor 24 */
+    assert.strictEqual(iso[25 * 2048], 1);            /* A depois */
+    const raiz = 23 * 2048 + 34 + 34;                  /* depois de . e .. */
+    assert.strictEqual(iso[raiz + 33], 0x41);          /* 1º registro da pasta ainda é A */
+    assert.strictEqual(iso.readUInt32LE(raiz + 2), 25);
+    assert.throws(() => N.gerarIsoBlob([{ nome: 'A;1', dados: um }], { ordem: ['X'] }), /iso_ordem/);
+    console.log('ISO com ordem: ok');
+  }
   /* revisão 0.13.2: nomes com pasta ou repetidos (sem diferenciar maiúsculas) */
   const um = (nome) => ({ arquivos: [{ nome, dados: new Uint8Array([1]) }] });
   assert.throws(() => N.arquivosParaGravar({ cfg: CFG, elf, jogo: um('../X.BIN') }), /nome de arquivo ruim/);

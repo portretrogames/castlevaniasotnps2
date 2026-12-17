@@ -56,6 +56,12 @@ Detalhes de cada versão: `CHANGELOG.md`. Histórico anterior ao kit: catálogo 
 - **`dma_channel_fast_waits` em mais de um canal trava** (03/12, demo do rg_vu1 no PS2): o
   `dma_wait_fast()` só volta quando TODOS os canais marcados terminaram. Marcar só o GIF.
 - **Contadores de desempenho no PCSX2**: falhas de cache não contam (ficam 0); medir no console.
+- **Textura repetida por mais de 2047 texels num triângulo "risca" no PS2 real** (regra do port do Serious Sam,
+  estudo de 15/12; o PCSX2 desenha certo): dividir o triângulo e recentralizar a UV (voltas inteiras da textura)
+  ao montar. Feito no conversor de mapas do Skies (17/12, `mapa_ps2.py`, `divide_uv`: 18 e 16 triângulos
+  divididos nos mapas A008A e A034H, imagem do PC igual). Não confirmado no console por nós ainda.
+- **Timer 1 livre para o perfil** (0.24.0): o `kit/perfil.h` usa o timer 1 e a INTC_TIM1. A ps2sdk usa o
+  timer 2/3 para os alarmes; port que usar o timer 1 não pode ligar o perfil.
 
 - Memória do GS e da SPU2 vêm com lixo no console (o PCSX2 zera): zerar no início.
 - Arredondamento de UV em sprite no GS: amostrar no centro do texel.

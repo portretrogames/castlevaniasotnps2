@@ -1,5 +1,26 @@
 # Changelog — ps2-port-kit
 
+## 0.24.0 — 17/12/2026 (perfil do EE por amostragem; ISO com ordem fixa)
+Pedido do Guilherme ("pode fazer tudo", lista de pendências das ferramentas novas e do estudo de 15/12).
+- **`include/kit/perfil.h` + `src/perfil.c`** (novo, opcional, só teste): perfil do EE por amostragem, tirado da
+  Coletânea DK (`ps2/perfil_ee.c`). O timer 1 interrompe 2000 vezes por segundo e conta o EPC em baldes de 64
+  bytes do código (`_ftext.._etext`, baldes no `malloc`); depois de N amostras uma thread de prioridade 32 imprime
+  os baldes mais quentes (`PERFIL: <end> <amostras> <%>`, `PERFIL: fim`). `kit_perfil_liga(n)`,
+  `kit_perfil_zona`/`kit_perfil_so_zona(z)` para medir só uma parte do quadro, `kit_perfil_total()`.
+  No Makefile: `EE_OBJS += $(KIT_PERFIL_OBJS)`. No PC: `ferramentas/perfil_resumo.py jogo.log jogo.elf` (junta por
+  função com o addr2line do `$PS2DEV`). Diferença da versão do DK: faixa de código pelos símbolos do linkfile (antes
+  24 MB fixos, 768 KB de .bss) e a zona é escolhida em tempo de execução.
+  Exemplo: `make -C exemplo PERFIL=1`. Testado no PCSX2 (17/12): 8000 amostras em 4 s, 100% em `main` (o laço de
+  espera do exemplo), como esperado. No PS2 real foi usado pela Coletânea DK (17/12) na versão de lá.
+- **Criador comum: `iso_ordem`** (`ferramentas/criador/nucleo.js`, opção do `criador.json`): os dados dos arquivos
+  listados vão primeiro no disco, na ordem dada (ex.: o ELF e depois o arquivo grande que o jogo lê em sequência);
+  a pasta raiz continua em ordem de nome, como a ISO 9660 exige. Ideia do port do Serious Sam (estudo de 15/12).
+  Testes: `node ferramentas/criador/testar.js` (novo caso) e leitura pelo pycdlib (setores na ordem pedida).
+  Nenhum port usa ainda; sem `iso_ordem` a ISO sai igual à de antes.
+- Avaliado e **não feito**: o "frame log binário com thread" do Quake 2 PS2. O monitor do kit (0.7.0) já grava um
+  registro binário de 64 bytes por quadro num anel que o IOP manda pela rede, sem escrita do EE em arquivo
+  (o problema que o próprio autor do Quake viu: a gravação derrubava quadros). Fica como está.
+
 ## 0.23.0 — 15/12/2026 (reverberação da SPU do PS1 no chip de som do PS2)
 Pedido do Guilherme: "Som com reverb no chip de som do PS2", no kit, para valer em todos os ports.
 - **`iop/audsrv/src/ps1spu.c`**: a reverberação do PS1 agora toca na SPU2 (antes os registradores ficavam

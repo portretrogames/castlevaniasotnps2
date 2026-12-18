@@ -54,7 +54,7 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
 
 ### Camadas
 - `include/kit/abertura.h`, `ajustes.h`, `trapacas.h`, `logo3d.h` — **telas iguais em todos os ports**
-  (0.11.0): abertura (vinheta com a logomarca 3D, título, "Apoie o projeto" com o QR do Pix), AJUSTES, carregando,
+  (0.11.0): abertura (vinheta "Play" com a logo da loja — 0.25.0, antes a logomarca 3D —, título, "Apoie o projeto" com o QR do Pix), AJUSTES, carregando,
   teste do vídeo, lista de trapaças e as trapaças (SNES e PS1); 0.12.0: tela de erro ("JOGO NÃO ENCONTRADO"). Desenhadas num quadro 320 x 224; o port mostra,
   lê os botões e manda o som. Opcionais: `EE_OBJS += $(KIT_TELAS_OBJS)` e `EE_LIBS += -ldebug`.
 - `include/kit/console.h` (0.22.0) — **qual PS2 está rodando** (versão e região da BIOS; IOP provável) para o log.
@@ -62,8 +62,9 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
   fonte do jogo e ícone (como no Mario). Sem tema, as telas de sempre.
 - `include/kit/teste_video.h` + `ferramentas/bancada/matriz_video.sh` (0.17.0) — **modos de vídeo padrão dos testes na bancada**: 480p 4:3, 480p 16:9 e 240p 4:3 (240p só pelo log; 480i 4:3 só para a foto do 240p). Só no ELF de teste (`-DKIT_TESTE_VIDEO`).
 - `include/`, `src/`, `iop/`, `kit.mk` — **base PS2** (qualquer port: PS1, SNES…).
-  Inclui (0.10.0) `kit/logo3d.h`: a logomarca da Retrogames em 3D para a vinheta de abertura
-  (dados gerados por `ferramentas/logo3d/gerar_logo3d.py`).
+  A vinheta "Play" (0.25.0) usa a logo do CDR da loja em partes (`src/logo_play_dados.h`, gerado por
+  `ferramentas/logo_play/gerar_logo_play.py`). A logomarca 3D (0.10.0, `kit/logo3d.h`) continua no kit para
+  quem a desenha nas próprias telas: `EE_OBJS += $(KIT_LOGO3D_OBJS)` (o Digimon).
 - `ferramentas/criador/` (0.13.0) — **o criador comum**: a página `Criar_<Jogo>_PS2.html` do jogador e o
   `criar.js` do PC montam a pasta `APPS/<PASTA>`, a ISO para o OPL ou os dois, com o `criador.json` e o `jogo.js`
   do port (ver `ferramentas/criador/README.md`).

@@ -1,5 +1,37 @@
 # Changelog — ps2-port-kit
 
+## 0.25.0 — 18/12/2026 (vinheta "Play" na abertura)
+Pedido do Guilherme: achou estranho o estilo 3D da abertura e pediu uma entrada moderna com a logo da loja;
+escolheu a proposta "Play" (prévia aprovada em vídeo) e pediu para valer nos próximos projetos.
+- **`src/abertura.c`**: a vinheta da Retrogames agora é a "Play" (4,75 s): o triângulo de play vermelho da logo
+  entra sozinho no centro com mola, pulsa, desliza para o lugar dele; o controle aparece atrás; RETRO e GAMES
+  abrem da esquerda, de trás do play; um brilho corre nas letras; entram "MANUTENÇÃO . COMPRA . VENDA",
+  "Patos de Minas - MG" e "apresenta". Fundo roxo escuro com um brilho no meio que acende (com pontilhado 4x4:
+  sem ele o degradê mostra anéis). Som novo, sintetizado na hora: sopro (ruído filtrado que abre), batida grave
+  com estalo quando o play assenta, dois toques agudos no brilho. Título e tela de apoio iguais; START pula
+  como antes; com `vinheta_com_fundo` do tema, o fundo do jogo fica atrás da vinheta como antes.
+- **A logo vem do CDR da loja** (`PROJETOS/logo marca 3d port ps2/LOGO RETROGAMES.cdr`): o CDR é do
+  CorelDRAW 2025 e a libcdr do Ubuntu não o lê, então a fonte é a prévia 648x256 que o Corel guarda dentro do
+  arquivo (`ferramentas/logo_play/logo retrogames vetor.png`). `ferramentas/logo_play/gerar_logo_play.py`
+  recorta do fundo branco (alfa pela distância ao branco, cor sem o branco da borda), passa o cinza-escuro da
+  marca para branco (a vinheta tem fundo escuro), separa controle / play / RETRO / GAMES / frase e grava
+  `src/logo_play_dados.h` (cada parte já no tamanho e no lugar da tela; o play em 2x, desenhado com filtro
+  bilinear em cor pré-multiplicada até 1,7x maior). ~29 mil pixels no total.
+- **`kit.mk`**: `KIT_TELAS_OBJS` não leva mais a logo 3D (economiza os 300 KB de .bss do z-buffer dela). Ela
+  continua no kit (`include/kit/logo3d.h`, `src/logo3d.c`) para quem a desenha nas próprias telas:
+  `EE_OBJS += $(KIT_LOGO3D_OBJS)` (o Digimon, que a usa no menu dele).
+- Conferido no PC: `testes/telas_pc.c` e um programa que grava a abertura em vídeo com a fonte msx real do
+  PS2SDK e o som do kit (ASan/UBSan, sem aviso com -Wall -Wextra).
+- **PS2 real** (bancada, 18/12, no Moonwalker, primeiro port a usar a abertura do kit): imagem certa (foto da
+  captura), desenho no EE **4,9 ms por quadro** em média na abertura inteira (1677 quadros); o som gravado da
+  placa de captura bate com o do PC (envelope com correlação 0,99). O pior quadro era 141 ms: a tabela do brilho
+  do fundo (71 mil `powf`) era feita no 1º quadro da vinheta, com o som já tocando; agora é feita antes de a
+  abertura começar (`glow_prepara`): pior quadro 14,5 ms. Revisão (ChatGPT; o Gemini não leu, o patch com os
+  dados da logo passa de 100 KB): o som chamava `expf`/`sinf` a cada amostra da batida; agora tabela de seno de
+  1024 pontos e decaimento multiplicativo (mesmo som: correlação 1,0000 com o de antes). Preparo antes do 1º
+  quadro (som + tabelas, tela ainda preta) no PS2 real: 0,40 s.
+- Pendência em cada port: sincronizar, conferir o log da abertura e, no Digimon, somar `$(KIT_LOGO3D_OBJS)`.
+
 ## 0.24.1 — 17/12/2026 (revisão do perfil)
 Revisão ChatGPT + Gemini da 0.24.0 (ver ERROS.md, C16):
 - `src/perfil.c`: confere CreateSema/CreateThread/AddIntcHandler2/StartThread e desfaz o que já criou se um falhar

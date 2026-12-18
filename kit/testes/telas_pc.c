@@ -3,7 +3,7 @@
  * tema de teste (-t) saem com fundo, caixas, fonte e ícone do "jogo" de mentira. Grava cada tela em PPM
  * numa pasta, para olhar.
  *   gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc \
- *       testes/telas_pc.c src/ajustes.c src/abertura.c src/logo3d.c -o /tmp/kit_telas -lm
+ *       testes/telas_pc.c src/ajustes.c src/abertura.c -o /tmp/kit_telas -lm   (0.25.0: sem a logo 3D)
  *   /tmp/kit_telas [-t] [pasta]       (sem pasta: só os hashes) */
 #include "kit/abertura.h"
 #include "kit/ajustes.h"

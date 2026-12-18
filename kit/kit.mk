@@ -23,11 +23,13 @@ KIT_IRX_OBJS  := $(addprefix $(KIT_BUILD)/kit_irx_,$(addsuffix .o,$(KIT_IRX_NOME
 KIT_IOP_OBJ := $(KIT_BUILD)/kit_iop.o
 KIT_OBJS  := $(KIT_BUILD)/kit_controle.o $(KIT_BUILD)/kit_cartao.o $(KIT_BUILD)/kit_armazenamento.o \
              $(KIT_BUILD)/kit_diagnostico.o $(KIT_BUILD)/kit_som.o $(KIT_IRX_OBJS) $(KIT_IOP_OBJ)
-# 0.11.0: telas iguais em todos os ports (abertura com a logo 3D e o QR, AJUSTES, trapaças), opcionais:
+# 0.11.0: telas iguais em todos os ports (abertura com a vinheta e o QR, AJUSTES, trapaças), opcionais:
 #   EE_OBJS += $(KIT_TELAS_OBJS)   e   EE_LIBS += -ldebug   (a fonte 8x8 msx)
-# (a logo 3D, 0.10.0, saiu do KIT_OBJS: o z-buffer dela tem 300 KB de .bss e só a abertura usa)
-KIT_TELAS_OBJS := $(KIT_BUILD)/kit_abertura.o $(KIT_BUILD)/kit_ajustes.o $(KIT_BUILD)/kit_trapacas.o \
-                  $(KIT_BUILD)/kit_logo3d.o
+# 0.25.0: a abertura usa a vinheta "Play" (src/logo_play_dados.h) e não mais a logo 3D. A logo 3D (0.10.0;
+# z-buffer de 300 KB de .bss) ficou à parte para quem a desenha nas próprias telas (o Digimon):
+#   EE_OBJS += $(KIT_LOGO3D_OBJS)
+KIT_TELAS_OBJS := $(KIT_BUILD)/kit_abertura.o $(KIT_BUILD)/kit_ajustes.o $(KIT_BUILD)/kit_trapacas.o
+KIT_LOGO3D_OBJS := $(KIT_BUILD)/kit_logo3d.o
 
 # 0.9.4: KIT_SEM_PRINTF=1 cala as mensagens dos módulos do kit (ELF de lançamento sem log; kit/saida.h)
 KIT_CFLAGS_EXTRA := $(if $(filter 1,$(KIT_SEM_PRINTF)),-DKIT_SEM_PRINTF)

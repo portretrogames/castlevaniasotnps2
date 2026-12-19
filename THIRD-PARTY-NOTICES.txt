@@ -29,8 +29,10 @@ ps2/licencas/PsyZ-LICENSE.txt e ps2/licencas/MPL-2.0.txt.
 ----------------
 O código do port feito pela Retrogames (ps2/psyz_ps2/, ps2/ferramentas/,
 ferramentas/, kit/) leva a licença MIT onde o arquivo diz (SPDX) e, junto do
-resto, segue a AGPL-3.0 do jogo. ps2/psyz_ps2/gs_render.c vem do port do
-Tekken 3 PS2 da própria Retrogames.
+resto, segue a AGPL-3.0 do jogo. Desde o kit 0.34.0 a parte genérica do
+backend da PsyZ (desenho no GS, tela, som, XA, disco, overlays) fica em
+kit/psyz/ (MIT); gs_render.c e cartao_ps1.c vêm do port do Tekken 3 PS2
+da própria Retrogames.
 
 Bibliotecas do PS2 (texto de cada licença em ps2/licencas/, e Licencas/ no
 pacote): PS2SDK e gsKit (AFL-2.0), audsrv (LGPL-2), newlib, FatFs (bdmfs_fatfs

@@ -75,7 +75,12 @@ fi
 
 SUJO=""
 # 0.13.3: o relatório do revisar.sh (revisoes/, .equipe/) não vai para os ports: não conta como mudança
-if [ -n "$(git -C "$BASE" status --porcelain -- . ':!revisoes' ':!.equipe')" ]; then
+# 0.34.0: mudança sem commit numa camada que este port não leva (ps1/ com --sem-ps1, snes/ com --sem-snes)
+# também não conta: outro agente mexendo no ps1/ não marca '+mudanças' no SOTN
+FORA_SUJO=(':!revisoes' ':!.equipe')
+[ "$SEM_PS1" = 1 ] && FORA_SUJO+=(':!ps1')
+[ "$SEM_SNES" = 1 ] && FORA_SUJO+=(':!snes')
+if [ -n "$(git -C "$BASE" status --porcelain -- . "${FORA_SUJO[@]}")" ]; then
     echo "AVISO: a base tem mudanças sem commit; a ORIGEM vai marcar '+mudanças'"
     SUJO="+mudanças"
 fi

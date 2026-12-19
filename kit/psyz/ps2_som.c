@@ -31,7 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "kit/som.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 void Psyz_SpuPullSamples(short* out, int numFrames); // psyz/spu.h
 extern void* _gp;

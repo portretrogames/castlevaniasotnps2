@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../psyz_ps2/cartao_ps1.h"
+#include "../../kit/psyz/cartao_ps1.h" // kit 0.34.0
 
 static uint8_t xor7f(const uint8_t *q) { uint8_t x = 0; int i; for (i = 0; i < 0x7F; i++) x ^= q[i]; return x; }
 

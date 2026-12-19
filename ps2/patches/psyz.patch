@@ -93,7 +93,7 @@ index f218b34..a24e43f 100644
 +    # desenho no GS (ps2_gpu.c + gs_render.c); o rasterizador por software do
 +    # PsyZ (sem SDL) mantém a VRAM-sombra e é o caminho de referência
 +    list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_gpu.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/../kit/psyz/ps2_gpu.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_fonte_pt.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_imagens_pt.c)
 +    # o imagens_pt.h gerado (TRADUCAO=1) muda: recompila
@@ -101,12 +101,12 @@ index f218b34..a24e43f 100644
 +        set_property(SOURCE ${PSYZ_PS2_DIR}/psyz_ps2/ps2_imagens_pt.c APPEND PROPERTY
 +                     OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/cenas_pt/imagens_pt.h")
 +    endif()
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_resto.c)
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_modulos.c)
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_iso.c)
-+    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/ps2_filme.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/../kit/psyz/ps2_resto.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/../kit/psyz/ps2_modulos.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/../kit/psyz/ps2_iso.c)
++    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/../kit/psyz/ps2_filme.c)
 +    list(APPEND PSYZ_SOURCES ${PSYZ_PS2_DIR}/psyz_ps2/recomp_rt.c)
-+    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2)
++    list(APPEND PSYZ_INC ${CMAKE_CURRENT_SOURCE_DIR}/src ${PSYZ_PS2_DIR}/psyz_ps2 ${PSYZ_PS2_DIR}/../kit/psyz)
 +    list(APPEND PSYZ_INC ${PSYZ_PS2_DIR}/../kit/include)
 +    # eedebug: tratador de exceção do sotn_log.elf (ps2_excecao.c)
 +    # -ldebug: a fonte 8x8 msx das telas do kit (abertura); "debug" sozinho é
@@ -162,18 +162,18 @@ index f218b34..a24e43f 100644
 +        DEPENDS ${_audsrv_fontes} ${_audsrv_dir}/Makefile ${PSYZ_PS2_DIR}/cmake/irx_conferir.py
 +        COMMENT "PS2: compilando e embutindo o audsrv do kit")
 +    list(APPEND PS2_IRX_C ${_c})
-+    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/psyz_ps2/ps2_os.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_som.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_spu2.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_xa.c
++    add_library(psyz_ps2_os OBJECT ${PSYZ_PS2_DIR}/../kit/psyz/ps2_os.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/ps2_som.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/ps2_spu2.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/ps2_xa.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_vigia.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_excecao.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_cartao.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/cartao_ps1.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/cartao_ps1.c
 +        ${PS2_KIT}/src/som.c
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_main.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_tela.c
-+        ${PSYZ_PS2_DIR}/psyz_ps2/gs_render.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/ps2_tela.c
++        ${PSYZ_PS2_DIR}/../kit/psyz/gs_render.c
 +        ${PS2_KIT}/src/controle.c
 +        ${PS2_KIT}/src/armazenamento.c
 +        ${PS2_KIT}/src/iop.c
@@ -194,7 +194,7 @@ index f218b34..a24e43f 100644
 +    # considera "implícitos" do compilador, e o ps2sdk entra nessa lista
 +    target_compile_options(psyz_ps2_os BEFORE PRIVATE
 +        "-I$ENV{PS2SDK}/ee/include" "-I$ENV{PS2SDK}/common/include"
-+        "-I$ENV{PS2DEV}/gsKit/include" "-I${PS2_KIT}/include")
++        "-I$ENV{PS2DEV}/gsKit/include" "-I${PS2_KIT}/include" "-I${PS2_KIT}/psyz" "-I${PSYZ_PS2_DIR}/psyz_ps2")
 +    # log no pendrive (ferramentas/ps2_compilar.sh LOG=1): ELF à parte, como no Tekken
 +    set(PS2_LOG OFF CACHE BOOL "grava o log no pendrive (sotn_log.txt)")
 +    if(PS2_LOG)

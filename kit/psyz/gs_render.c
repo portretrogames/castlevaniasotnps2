@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Origem: port do Tekken 3 PS2 (Retrogames), ps2/runtime/gs_render.c, commit
  * 1731797 (V49), testado no console. Copiado para o port do SOTN sem o bench
  * (gsr_bench) e os contadores de diagnóstico do Tekken (g_tmp_*).

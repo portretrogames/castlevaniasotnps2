@@ -11,7 +11,7 @@
 #include <string.h>
 #include "kit/controle.h"
 #include "kit/diagnostico.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 #include "psyz/os.h" // Psyz_OsNowUs
 
 // ---- log -------------------------------------------------------------------

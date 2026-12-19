@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 #include "ps2_modulos.h"
 
 #define MAX_ABERTOS 16

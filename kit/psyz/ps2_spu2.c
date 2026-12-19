@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "kit/som_spu1.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 #ifndef PS2_SPU_SOFTWARE
 

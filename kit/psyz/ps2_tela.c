@@ -25,7 +25,7 @@
 #include <string.h>
 #include <timer.h>
 #include "gs_render.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 #define TELA_W 640 // largura do buffer da tela (FBW 10)
 #define TEX_W_MAX 640 // maior largura do PS1 (modo 640)

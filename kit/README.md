@@ -75,6 +75,10 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
   memória e memory card do PS1, carregador do PS-X EXE (0.12.0, `ps1/exe.h`); o jogo fornece o `jogo.h` e o que
   está em `ps1/jogo_ganchos.h`. Licença
   PolyForm Noncommercial (ver `ps1/README.md`). Usado pelo Tekken 3.
+- `psyz/` — **backend PS2 da PsyZ** (0.34.0) para ports de PS1 feitos de uma **decompilação**:
+  a PsyZ troca a Psy-Q, e esta camada desenha no GS (`gs_render`), toca na SPU2 e no audsrv,
+  lê os arquivos de dentro do `.bin`, cuida dos overlays e do controle; o jogo fornece o
+  `jogo_psyz.h`. MIT (ver `psyz/README.md`). Veio do SOTN, que a usa.
 - `snes/` — **camada SNES** (0.6.0): abertura, AJUSTES, ROM/pendrive/Memory Card,
   trapaças, reamostragem do som; o jogo fornece o `jogo_snes.h`. zlib/MIT (ver
   `snes/README.md`). Usado pelo Rock n' Roll Racing.

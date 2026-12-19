@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 #define RAW 2352
 #define DADOS 2048

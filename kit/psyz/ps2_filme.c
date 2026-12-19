@@ -18,7 +18,7 @@
 #include <libcd.h>
 #include <string.h>
 #include "psyz/os.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 // libcd_stream.h (decomp do PsyZ)
 extern StHEADER* StRingAddr;

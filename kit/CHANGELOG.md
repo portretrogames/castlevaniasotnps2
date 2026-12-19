@@ -1,5 +1,82 @@
 # Changelog — ps2-port-kit
 
+## 0.34.0 — 19/12/2026 (camada psyz/: o backend PS2 da PsyZ, vindo do SOTN)
+Pedido do Guilherme depois do guia da "HAL da Psy-Q" (`_ESTUDO/estudos/guia-hal-psyq-ps2-2026-12-19.md`).
+- **`psyz/` (nova, MIT):** a parte genérica do backend PS2 da PsyZ que estava em `ps2/psyz_ps2/` do SOTN:
+  `ps2_gpu.c` + `gs_render.c/.h` (desenho no GS), `ps2_tela.c`, `ps2_os.c`, `ps2_som.c`, `ps2_spu2.c`, `ps2_xa.c`,
+  `ps2_filme.c`, `ps2_iso.c`, `ps2_modulos.c/.h`, `ps2_resto.c`, `cartao_ps1.c/.h`. As declarações viraram
+  `psyz/psyz_ps2.h`; o que só o jogo tem (telas, trapaças, memory card, tradução, vigia) o jogo declara no
+  `jogo_psyz.h`, que o `psyz_ps2.h` inclui no fim. Contrato e ganchos em `psyz/README.md`.
+  Mudança no código: só os `#include` (`ps2_interno.h` → `psyz_ps2.h`; os dois headers da tradução do SOTN
+  saíram do `ps2_gpu.c` e foram para o `jogo_psyz.h` do SOTN) e o SPDX MIT em `gs_render` e `cartao_ps1`.
+- **`ferramentas/sincronizar.sh`:** mudança sem commit numa camada que o port não leva (`ps1/` com
+  `--sem-ps1`, `snes/` com `--sem-snes`) não marca mais `+mudanças` na ORIGEM desse port.
+- Conferido no **PC**: o SOTN compilado com `kit/psyz` tem as mesmas funções, do mesmo tamanho, que o de
+  antes (nm; só a string da versão mudou); `ps2/testes/iso_teste.sh` (296 arquivos iguais) e
+  `cartao_teste.sh` passam. Ports que não usam a camada (Tekken 3, Crash, RnRR, Digimon) só ganham a pasta
+  na próxima sincronização.
+
+## 0.33.0 — 19/12/2026 (tela sem rasgo: dois buffers, troca no VBlank real)
+Achado no port do Crash 3 (o cliente filmou a TV tremendo no meio da tela na abertura), testado no **PS2** real.
+- **`ps1/video_gs.c`**: havia um buffer de tela só, e a cópia da VRAM do PS1 para ele saía no VBlank *emulado*
+  (qualquer altura do feixe da TV): metade da imagem nova e metade da velha, um rasgo andando no meio da tela.
+  Agora são dois buffers de 16 bits (o mesmo espaço do buffer de 32 bits de antes; o PS1 tem 15 bits de cor):
+  desenha no que não está na TV e a troca (DISPFB2) é feita na interrupção do VBlank real do PS2.
+  Gravação da captura a 60 quadros: nenhum quadro com só uma parte da tela mudada.
+- Vale para todos os ports de PS1 (Tekken 3 precisa ser refeito com o kit novo).
+
+## 0.32.0 — 19/12/2026 (ganchos para o port ver som/CD parados e apertar botão)
+Achado no port do Crash 3 (cena da abertura que para no port), testado no **PS2** real pela bancada.
+- **`ps1/pad.c`/`pad.h`**: `ps2_pad_forcar` (0xFFFF = nada): botões que o port força apertados no controle 1;
+  `ps1/video_gs.c` aplica depois de ler o controle no VBlank.
+- **`ps1/spu.c`/`spu.h`**: `ps2_spu_n_kon` conta os KON do jogo.
+- **`ps1/cdrom.c`/`cdrom.h`**: `ps2_cd_n_cmd` conta os comandos do jogo ao CD (fora o GetStat).
+- Sem efeito em quem não usa (Tekken 3).
+
+## 0.31.0 — 19/12/2026 (interpretador: load delay do R3000)
+Achado no port do Crash 3 (o código carregado do disco roda no interpretador), testado no **PS2** real.
+- **`ps1/interp.c`**: LB/LH/LW/LBU/LHU/MFC0/MFC2/CFC2 com o atraso de uma instrução do R3000: a instrução
+  seguinte ainda lê o valor velho; se ela gravar o mesmo registrador, a carga se perde; LWL/LWR enxergam a
+  carga pendente. A carga pendente é aplicada antes de sair para o código compilado e antes de uma IRQ.
+
+## 0.30.0 — 19/12/2026 (BIOS: InitPAD com a libapi antiga; SPU: voz de uma vez só)
+Achado no port do Crash 2 e do Crash 3 (Crash Collection 3 em 1), testado no **PS2** real pela bancada.
+- **`ps1/bios_hle.c` + `ps1/pad.c`**: depois do `_patch_pad` (B0:57) a BIOS só deixa de gravar nos buffers do
+  InitPAD se o jogo falar com o controle direto pela SIO (libpad nova, PadInitDirect: Crash 3). A libapi antiga
+  (InitPAD + `_patch_pad` + `_remove_ChgclrPAD`, Crash 2) não toca na SIO e lê os buffers que a BIOS enche: com a
+  0.29.0 o Crash 2 ficava sem controle. `ps2_pad_sio_jogo` (pad.h) marca o 1º comando 0x01 do jogo pela SIO.
+- **`ps1/spu.c`**: voz que chega ao bloco com END e sem REPEAT (flags 1): no PS1 o envelope vai a 0 na hora; a
+  SPU2 só entra em release. O ENVX lido passa a 0 quando o ENDX da voz liga e o primeiro END a partir do SSA não
+  repete (até o próximo KON). Sem efeito visto no Tekken 3.
+
+## 0.29.0 — 19/12/2026 (BIOS: InitPAD com a libpad da PsyQ)
+Achado no port do Crash 3 (sem controle) e do Crash 2, testado no **PS2** real pela bancada.
+- **`ps1/bios_hle.c`**: a libpad mais nova (PadInitDirect) chama InitPAD/StartPAD e logo faz o `_patch_pad`
+  (GetB0Table, B0:57) para desligar a leitura de controle da BIOS e falar direto com a SIO. Depois do B0:57 a
+  BIOS HLE não grava mais nos buffers do InitPAD (antes gravava a cada VBlank por cima dos da libpad).
+
+## 0.28.0 — 18/12/2026 (BIOS: controle pela BIOS)
+Achado no port do Crash 1 (os botões não chegavam ao jogo), testado no **PS2** real pela bancada.
+- **`ps1/bios_hle.c`**: InitPAD/StartPAD/StopPAD (B0:12/13/14) e OutdatedPadInitAndStart/GetButtons (B0:15/16).
+  A cada VBlank, como a BIOS do PS1, grava os controles (`ps2_pad_botoes`) no lugar que o jogo deu: palavra da
+  PsyQ (bytes trocados, ativo em 0) no B0:15; buffers no formato da SIO (00, 41, botões) no B0:12. Jogos que
+  falam direto com a SIO (Tekken 3) não chamam estas funções.
+
+## 0.27.0 — 18/12/2026 (BIOS: GetC0Table/GetB0Table e o patch da libpad)
+Achado no port do Crash 2 (Crash Collection 3 em 1), testado no **PS2** real pela bancada.
+- **`ps1/bios_hle.c`**: B0:56/B0:57 devolvem tabelas falsas na RAM do kernel (0x7C00/0x7A00); B0[0x5B] aponta para
+  0x7000, e as rotinas internas que a libpad da PsyQ chama depois do `_patch_pad` (0x7884, 0x7894) só voltam.
+  Os NOPs que a libpad escreve caem nessa área livre.
+
+## 0.26.0 — 18/12/2026 (BIOS: setjmp/longjmp e libc da tabela A0)
+Achado no port do Crash 1 (Crash Collection 3 em 1), testado no **PS2** real pela bancada.
+- **`ps1/bios_hle.c`**: `setjmp` (A0:13) e `longjmp` (A0:14) da BIOS. O Crash monta o `jmp_buf` da saída
+  das interrupções (`SetCustomExitFromException`) com o setjmp da BIOS (o Tekken traz o próprio).
+- **`ps1/bios_hle.c`**: libc da tabela A0 (abs, atoi, strcat/strncat, strcmp/strncmp, strcpy/strncpy, strlen,
+  index/rindex/strchr/strrchr, toupper/tolower, bcopy, bzero, bcmp/memcmp, memcpy, memset, memmove, memchr,
+  rand/srand). Antes devolviam 0 sem fazer nada.
+- Com as duas, o Crash 1 passa do boot e desenha a abertura no console.
+
 ## 0.25.0 — 18/12/2026 (vinheta "Play" na abertura)
 Pedido do Guilherme: achou estranho o estilo 3D da abertura e pediu uma entrada moderna com a logo da loja;
 escolheu a proposta "Play" (prévia aprovada em vídeo) e pediu para valer nos próximos projetos.

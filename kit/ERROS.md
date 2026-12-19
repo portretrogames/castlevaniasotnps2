@@ -25,7 +25,58 @@ o console.
 | K6 | `ps1/mdec.c` | DMA1 cancelado deixa a saída pendente no MDEC; pedido maior que `SAIDA_MAX` perde macroblocos. | Aberto. Revisão 01/12. |
 | K7 | `ps1/cdrom.c` | Espera bloqueante (`fileXioWaitAsync(FXIO_WAIT)`) sem prazo: se o IOP parar de responder, o laço fica preso. | Aberto. Revisão 01/12. |
 | K8 | `iop/audsrv` | Desde o 0.3.4 até um bloco pode ficar retido na fila (toca silêncio até chegar o bloco inteiro): `audsrv_wait_audio` com tamanho perto da fila inteira pode não voltar. | Aberto. Tekken e SOTN não chamam `audsrv_wait_audio` (usam `audsrv_available`). Revisão 01/12. |
+| K14 | Crash 3 (código carregado do disco, interpretador) | Depois do "Novo jogo" a cena do quintal (Coco e o notebook) vai direto ao plano final e para: a fala toca até o fim, o CD fica ocioso, o laço principal roda, mas a cena não passa para a próxima (no mednafen dura ~42 s e segue). Já descartados: dados do CD, som/SPU2, tempo de busca, V48, load delay (0.31), IRQ da SPU, r0, GTE. | Contorno no port (V64, 0.32.0): som e CD parados por 8 s sem o jogador apertar nada → o port aperta triângulo/quadrado/bola/X (um por tentativa); o jogo pula a cena e chega à sala dos portais (testado no PS2, 19/12). Causa real em aberto. |
 | K9 | `src/cartao.c` + cartão dos jogos | Cartão trocado no meio de uma gravação em etapas: o kit continua na mesma porta e pode gravar no cartão novo. | Aberto, raro. Vale para o Tekken e o SOTN. Revisão 01/12. |
+
+### Armadilha (19/12/2026) — código gerado gravando no r0
+- **Problema:** Crash 2 caía ao entrar na sala dos portais (callback de VSync saltando para 0, ponteiros
+  0x0F0F0F0F). **Causa:** `mfc2 zero, $9` (0x80042E08, usado só para esperar a GTE) virava
+  `cpu->gpr[0] = gte_read_data(...)`: o r0 ficava com lixo e todo `beqz`/`move ..., zero` errava.
+- **Correção:** no port (tools/transformar_gerado.py, V63) toda escrita `cpu->gpr[0] = X;` vira `(void)(X);`.
+  Vale para qualquer port: conferir com `grep 'cpu->gpr\[0\] = ' gerado/`.
+- **Testado:** PS2 real: o Crash 2 passa da sala dos portais e entra na fase.
+
+### K-BIOS5 (0.30.0, corrigido) — Crash 2 sem controle depois da 0.29.0
+- **Problema:** Crash 2 não respondia aos botões na tela título (só demonstrações).
+- **Causa:** a 0.29.0 parava de gravar nos buffers do InitPAD depois de qualquer B0:57. O Crash 2 usa a libapi
+  antiga: `_patch_pad` também chama o B0:57, mas o jogo continua lendo o controle pelos buffers (0x80069920,
+  0x8006996C, 0x22 bytes) que a BIOS enche no VBlank.
+- **Correção:** a BIOS só para se o jogo mandar comando de controle pela SIO (`ps2_pad_sio_jogo`).
+- **Testado:** PS2 real (bancada): Crash 2 entra em "Novo jogo" e chega à sala dos portais.
+- **Engano registrado:** a 0.29.0 dizia que o Crash 2 "parou de cair" com ela: sem controle ele só ficava nas
+  demonstrações. A queda continua (C2-1 no port, em aberto): no Crash 2, ao entrar na sala dos portais, rotina em
+  assembly de desenho (0x8003CD0C) lê um ponteiro lixo (0x0F0F0F0F). Não depende da BIOS do controle nem de IRQ
+  (cai do mesmo jeito com a IRQ adiada fora dessas rotinas).
+
+### K-BIOS4 (0.29.0, corrigido) — BIOS gravava nos buffers da libpad depois do _patch_pad
+- **Problema:** Crash 3 parado na tela título (não respondia aos botões).
+- **Causa:** a 0.28.0 atualizava os buffers do InitPAD a cada VBlank mesmo depois do `_patch_pad` da libpad
+  (que no PS1 desliga a leitura da BIOS): os buffers da libpad eram sobrescritos.
+- **Correção:** depois do GetB0Table (B0:57) a BIOS não grava mais nesses buffers.
+- **Testado:** PS2 real (bancada).
+
+### K-BIOS3 (0.28.0, corrigido) — controle pela BIOS não existia
+- **Problema:** Crash 1 rodava (menu, demonstrações) mas não respondia a nenhum botão.
+- **Causa:** a PadInit/PadRead da PsyQ usa B0:15/B0:16 (Crash 1) ou InitPAD/StartPAD (Crash 2): quem lê os
+  controles é a BIOS, no VBlank. A BIOS HLE só imitava a SIO (o caminho da libpad do Tekken).
+- **Correção:** B0:12-16 e a atualização no VBlank (`bios_pad_vblank`).
+- **Testado:** PS2 real (bancada).
+
+### K-BIOS2 (0.27.0, corrigido) — GetB0Table devolvia 0 e a libpad saltava para 0x884
+- **Problema:** Crash 2 voltava ao navegador do PS2 no começo (depois de InitPAD/StartPAD).
+- **Causa:** `_patch_pad` da libpad (PsyQ) lê `GetB0Table()[0x5B]` e chama base+0x884/0x894 da BIOS; com B0:57
+  devolvendo 0, saltava para 0x884 (fora do código: `abort()`).
+- **Correção:** tabelas B0/C0 falsas na RAM do kernel e as duas rotinas internas tratadas como "volta".
+- **Testado:** PS2 real (bancada).
+
+### K-BIOS1 (0.26.0, corrigido) — BIOS A0:13/14 e libc A0 não implementados
+- **Problema:** Crash 1 voltava ao navegador do PS2 logo depois do `CD_sync` (sem mensagem: `abort()` na versão limpa).
+- **Causa:** chamada da BIOS não tratada devolve v0 = 0 sem fazer nada. O setjmp (A0:13) não gravava o `jmp_buf`,
+  e o `SetCustomExitFromException` ficava com ra = 0: a 1ª IRQ saltava para 0. Depois, memcpy/strcpy/strlen
+  (A0:2A/19/1B) vazios davam ponteiro lixo ao alocador do jogo (leitura em 0xFFFFFFEC).
+- **Correção:** `ps1/bios_hle.c` implementa setjmp/longjmp e a libc da tabela A0.
+- **Testado:** PS2 real (bancada, PS2LINK), Crash 1 chega na abertura. Tekken 3 não usa estas chamadas.
+- **Armadilha:** para achar chamada da BIOS que falta, ELF de diagnóstico que imprime cada (tabela, número) a primeira vez.
 
 ## 2. Corrigidos
 

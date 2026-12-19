@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /*
  * gs_render.h — desenha os comandos da GPU do PS1 no GS do PS2.
  *

@@ -26,11 +26,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "gs_render.h"
-#include "ps2_fonte_pt.h"
-#include "ps2_imagens_pt.h"
 #include "psyz/os.h" // psyz/src/psyz/os.h
 #include "kit/diagnostico.h"
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 #define QUADRO_US 16683 // NTSC: 1/59,94 s (relógio, se a tela não iniciar)
 #define R software_rasterizer

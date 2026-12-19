@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#include "ps2_interno.h"
+#include "psyz_ps2.h"
 
 extern void* _gp;
 

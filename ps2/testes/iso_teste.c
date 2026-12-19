@@ -27,9 +27,12 @@ static FILE* funopen_teste(void* c, int (*l)(void*, char*, int), void* e,
 }
 void Ps2_LogAgora(void) {}
 const char* volatile g_Ps2Passo; // ps2_vigia.c (só no ELF de log)
+// ps2_main.c: caminho dentro da ISO do criador; no PC o caminho fica como está
+// (faltava aqui desde que o ps2_iso.c passou a chamá-lo: o teste não ligava)
+int Ps2_CaminhoCd(char* caminho, size_t tam) { (void)caminho; (void)tam; return 1; }
 #define funopen funopen_teste
 #define fpos_t long
-#include "../psyz_ps2/ps2_iso.c"
+#include "../../kit/psyz/ps2_iso.c" // kit 0.34.0 (antes ps2/psyz_ps2)
 
 int main(int argc, char** argv) {
     if (argc < 3 || !Ps2Iso_Montar(argv[1])) {

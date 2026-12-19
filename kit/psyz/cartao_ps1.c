@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* cartao_ps1.c — ver cartao_ps1.h. Cópia do port do Tekken 3 (V59,
  * ps2/runtime/cartao_ps1.c); diferenças: leitura e escrita de qualquer
  * tamanho e conforme o modo do open (ver transferir). */

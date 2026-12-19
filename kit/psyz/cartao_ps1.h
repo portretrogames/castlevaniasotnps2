@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /*
  * cartao_ps1.h — memory card do PS1 imitado (V59), para as chamadas da BIOS
  * (bios_hle.c): uma imagem de 128 KB (16 blocos de 8 KB, 1024 quadros de

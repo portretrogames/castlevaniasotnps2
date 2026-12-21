@@ -35,6 +35,9 @@ typedef struct {
     int taxa_som;
     int (*som_livre)(void *ctx);
     void (*som_manda)(void *ctx, const int16_t *estereo, int quadros);
+    /* 0.36.0: 1 = só a vinheta da Retrogames (o port desenha o título e a tela de apoio com as telas
+     * temáticas dele, como o Yu-Gi-Oh FM: ajustes_titulo/ajustes_apoio). 0 = a abertura inteira. */
+    int so_vinheta;
 } KitAbertura;
 
 /* A abertura inteira. Volta com a tela em preto. */

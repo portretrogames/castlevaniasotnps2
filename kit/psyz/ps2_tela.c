@@ -420,7 +420,7 @@ void Ps2Tela_MostrarGs(int x, int y, int w, int h) {
     if (!gs || !g_gsr_ativo) {
         return;
     }
-    gsr_exibir(gs->ScreenBuffer[0], TELA_W / 64u, gs->PSM, (unsigned)img_x, (unsigned)img_w,
+    gsr_exibir_em(gs->ScreenBuffer[0], TELA_W / 64u, gs->PSM, (unsigned)img_x, (unsigned)img_w,
                (unsigned)gs->Height,
                (unsigned)x, (unsigned)y, (unsigned)w, (unsigned)h);
 }

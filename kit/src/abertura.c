@@ -436,6 +436,7 @@ void kit_abertura(const KitAbertura *ab) {
     if (f < C_START && (pressed & KIT_ABERTURA_START)) skip += C_START - f, f = C_START;
     if (f >= C_START + 60 && leaving < 0 && (pressed & (KIT_ABERTURA_START | KIT_ABERTURA_X))) leaving = 0;
     if (f >= C_START + 60 * 20 && leaving < 0) leaving = 0;
+    if (ab->so_vinheta && f >= B_START) break;   /* 0.36.0: o título e o apoio ficam com o port */
     if (f >= A_START && f < C_START) feed_sound(ab);
     else if (f >= C_START && sound) feed_silence(ab);
     memset(canvas_px, 0, sizeof(canvas_px));

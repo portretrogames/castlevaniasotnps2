@@ -79,6 +79,9 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
   a PsyZ troca a Psy-Q, e esta camada desenha no GS (`gs_render`), toca na SPU2 e no audsrv,
   lê os arquivos de dentro do `.bin`, cuida dos overlays e do controle; o jogo fornece o
   `jogo_psyz.h`. MIT (ver `psyz/README.md`). Veio do SOTN, que a usa.
+- `ferramentas/novo_port_ps1/` + `modelos/port_ps1_recomp/` (0.35.0) — **port novo de PS1 num comando**:
+  `novo_port_ps1.sh --id X --nome "..." --imagem disco.cue` faz do disco ao ELF (psxrecomp + `ps1/` +
+  telas do kit) e o `ROTEIRO.md` leva do primeiro boot aos 60 quadros. `modelos/` não vai para os ports.
 - `snes/` — **camada SNES** (0.6.0): abertura, AJUSTES, ROM/pendrive/Memory Card,
   trapaças, reamostragem do som; o jogo fornece o `jogo_snes.h`. zlib/MIT (ver
   `snes/README.md`). Usado pelo Rock n' Roll Racing.

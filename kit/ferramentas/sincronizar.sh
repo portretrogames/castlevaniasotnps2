@@ -35,6 +35,8 @@ FORA+=(testes/cartao_ps2/build testes/stick_ps2/build testes/cartao_ps2/teste_ca
 # 0.12.0: resultados da revisão da equipe (revisar.sh rodado na base) não são do kit: sem isso o --conferir de
 # todos os ports falhava enquanto existisse .equipe/ na base
 FORA+=(.equipe revisoes)
+# 0.35.0: o modelo de port novo (modelos/) é só da base: o novo_port_ps1.sh copia dele, os ports não levam
+FORA+=(modelos)
 [ "$SEM_PS1" = 1 ] && FORA+=(ps1)
 [ "$SEM_SNES" = 1 ] && FORA+=(snes)
 OPCOES=""
@@ -77,7 +79,7 @@ SUJO=""
 # 0.13.3: o relatório do revisar.sh (revisoes/, .equipe/) não vai para os ports: não conta como mudança
 # 0.34.0: mudança sem commit numa camada que este port não leva (ps1/ com --sem-ps1, snes/ com --sem-snes)
 # também não conta: outro agente mexendo no ps1/ não marca '+mudanças' no SOTN
-FORA_SUJO=(':!revisoes' ':!.equipe')
+FORA_SUJO=(':!revisoes' ':!.equipe' ':!modelos')
 [ "$SEM_PS1" = 1 ] && FORA_SUJO+=(':!ps1')
 [ "$SEM_SNES" = 1 ] && FORA_SUJO+=(':!snes')
 if [ -n "$(git -C "$BASE" status --porcelain -- . "${FORA_SUJO[@]}")" ]; then

@@ -28,6 +28,14 @@ o console.
 | K14 | Crash 3 (código carregado do disco, interpretador) | Depois do "Novo jogo" a cena do quintal (Coco e o notebook) vai direto ao plano final e para: a fala toca até o fim, o CD fica ocioso, o laço principal roda, mas a cena não passa para a próxima (no mednafen dura ~42 s e segue). Já descartados: dados do CD, som/SPU2, tempo de busca, V48, load delay (0.31), IRQ da SPU, r0, GTE. | Contorno no port (V64, 0.32.0): som e CD parados por 8 s sem o jogador apertar nada → o port aperta triângulo/quadrado/bola/X (um por tentativa); o jogo pula a cena e chega à sala dos portais (testado no PS2, 19/12). Causa real em aberto. |
 | K9 | `src/cartao.c` + cartão dos jogos | Cartão trocado no meio de uma gravação em etapas: o kit continua na mesma porta e pode gravar no cartão novo. | Aberto, raro. Vale para o Tekken e o SOTN. Revisão 01/12. |
 
+### K-MEM1 (0.35.1, corrigido) — leitura da ROM da BIOS do PS1 (região) parava o jogo
+- **Problema:** Yu-Gi-Oh FM (port de teste do `novo_port_ps1.sh`) voltava ao navegador do PS2 ~2 s depois da abertura.
+- **Causa:** o jogo lê 0xBFC7FF52, a letra da região no fim do texto "System ROM Version ..." da BIOS do PS1; o
+  `ps1/memory.c` não tinha a ROM no mapa e chamava `abort()`.
+- **Correção:** ROM só de leitura com o texto da versão e a região (`PS1_BIOS_REGIAO`, padrão 'A'); o resto lê 0.
+  Acesso fora do mapa passa a dizer o endereço antes do `abort()`.
+- **Testado:** PCSX2 (tela título a ~57 quadros/s) e **PS2 real** (bancada, 19/12, 75 s: tela título "PUSH START BUTTON").
+
 ### Armadilha (19/12/2026) — código gerado gravando no r0
 - **Problema:** Crash 2 caía ao entrar na sala dos portais (callback de VSync saltando para 0, ponteiros
   0x0F0F0F0F). **Causa:** `mfc2 zero, $9` (0x80042E08, usado só para esperar a GTE) virava

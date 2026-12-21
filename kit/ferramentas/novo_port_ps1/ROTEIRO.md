@@ -1,0 +1,100 @@
+# Roteiro: port novo de PS1, do disco aos 60 quadros (kit 0.36.0)
+
+Tudo o que o Tekken 3 e os 3 Crash ensinaram, na ordem em que acontece.
+Cada passo diz **o que olhar** e **o que fazer**. Detalhes de cada erro: `ERROS.md`.
+
+## 0. Qual caminho? (1 minuto)
+
+| o jogo tem… | caminho | começa por |
+|---|---|---|
+| só o disco (caso normal) | **recompilação** (psxrecomp + `kit/ps1/`), como Tekken 3 e Crash | `novo_port_ps1.sh` (abaixo) |
+| decompilação em C pronta (SOTN, e outros do decomp.dev) | **PsyZ** (`kit/psyz/`), como o SOTN | `psyz/README.md` e o CMake do SOTN |
+| motor próprio já reescrito (YGO FM) | SDK do port (`src/pc/sdk`) | — |
+
+Antes de escolher, 2 comandos do `_ESTUDO/estudos/criacoes/` dizem o que o jogo usa da Psy-Q:
+`rg_psyq/rodar_tudo.sh` (nomes das funções por assinatura) e `ps1_hal/cobertura.py`
+(quanto a PsyZ cobre; só importa no caminho PsyZ).
+
+## 1. Disco → ELF (10–20 min, sem mexer em nada)
+
+```sh
+cd "PORT RETROGAMES/PS2/ps2-port-kit"
+ferramentas/novo_port_ps1/novo_port_ps1.sh --id spyro --nome "Spyro the Dragon" \
+    --imagem "/caminho/Spyro the Dragon (USA).cue"
+```
+
+Cria `Playstation 1/<nome>/` com `Codigo/` (git, aviso do MURAL), a cópia do kit, o C gerado,
+o projeto PS2 do modelo `modelos/port_ps1_recomp` e `ELF OU ISO TESTE/APPS/<ID>/`.
+Se parar numa etapa: corrigir e `--destino "<pasta>" --etapa <etapa>`.
+
+- **Imagem**: `.bin/.cue` de 2352 bytes. `.iso` perde o XA. Áudio no mesmo `.bin` dos dados: separar
+  as faixas (o script avisa).
+- **"strict falhou"**: normal; refaz sem strict e o que faltar vai para o interpretador do kit.
+- **`v_wait`/`VBlank da libpad` "não achado"**: o jogo usa outra versão da Psy-Q. Achar pelo `rg_psyq`
+  ou no Ghidra e pôr no `jogo.h` (`JOGO_PAD_VBLANK`) e no `transformar_gerado.py` (V48).
+
+## 2. Primeiro boot (PCSX2, depois console)
+
+```sh
+cd "<pasta>/Codigo/<id>" && rgforge pc <id>.elf --seg 75
+```
+**Use 75 s ou mais e olhe a foto**: até ~20 s a tela é a abertura do kit (vinheta + Apoie), e o
+veredito "TELA: PASSA" só diz que a tela não está preta. Ele também passa com o **navegador do PS2**
+(tela "Memory Card"): isso quer dizer que o ELF saiu (19/12: o teste do Yu-Gi-Oh FM deu PASSA assim, e os
+PASSA dos Crash em 18/12 eram a tela Apoie).
+
+| sintoma no log/tela | causa provável | o que fazer |
+|---|---|---|
+| "função não achada 0x8xxxxxxx" | função chamada por ponteiro, sem semente | endereço em `<pasta>/sementes.txt`, `--etapa preparar` |
+| "MEM: acesso fora do mapa … em xxxxxxxx" no log de diagnóstico | o jogo lê/escreve um endereço que o kit não imita | ver qual é (BIOS ROM `BFC…`, expansão `1F00…`) e imitar em `ps1/memory.c`; ex.: região da BIOS em `BFC7FF52` (Yu-Gi-Oh FM, 0.35.1) |
+| volta ao navegador do PS2 logo no começo | chamada da BIOS sem tratamento (`abort()`) | ELF de diagnóstico: `make EE_BIN=diag.elf DIAG_CF=-DPORT_DIAG DIAG_LD="-Wl,--wrap=abort -Wl,--wrap=exit"` (o log do EE sai no PCSX2 com `-logfile`); implementar em `ps1/bios_hle.c` (K-BIOS1/2) |
+| menu roda, botões não | controle pela BIOS (B0:12-16, InitPAD/StartPAD) | já no kit desde 0.28–0.30; conferir no log qual caminho o jogo usa (K-BIOS3/4/5) |
+| ponteiros 0x0F0F0F0F, salto para 0 | escrita no r0 no código gerado | V63 já está no modelo; conferir `grep 'cpu->gpr\[0\] = ' ../gerado/` |
+| cai ao trocar de fase, `$sp` estranho | jogo troca de pilha à mão | `--sem-v56 --refazer-modelo --etapa ps2` |
+| "VSync: timeout" | v_wait mais rápido que no PS1 | V48: endereço do v_wait no `transformar_gerado.py` |
+| trava em cena carregada do CD | código do overlay no interpretador | ver K14; perfil e região nativa (passo 4) |
+
+No **console** (sempre, o PCSX2 perdoa): `rgforge console <id>.elf --pasta --seg 75`. Memória do GS/SPU2
+vem com lixo, IRX desalinhado só falha lá (`ERROS.md` §3).
+
+## 3. Jogável
+
+- **Controle**: porta 1, digital + analógico esquerdo como direcional (kit).
+- **Memory card**: o cartão do PS1 vira a imagem `<ID>.MCR` na pasta `<ID>PS2` do cartão do PS2 (já no modelo).
+- **Som**: SPU→SPU2 e XA pelo kit; CD-DA só se o disco tiver a faixa 2 separada.
+- **Ícone do save**: o modelo ainda traz o do Tekken (`runtime/cartao_icone.h`); gerar o do jogo com `tools/gerar_icone.py`.
+
+## 3b. Telas e tema do jogo (sempre as telas novas)
+As telas do port são as do **Yu-Gi-Oh FM** (`runtime/ajustes.c`, `tema_disco.c`, `trapacas.c`, `intro_qr.h`,
+copiados de `Yu-Gi-Oh! Forbidden Memories/Codigo/src/ps2/`), ligadas em `runtime/telas.c`. Nunca as antigas (V62).
+A ideia é a do Super Mario World: cada port com a arte, a fonte e as caixas do **próprio jogo**, lidas do disco do
+jogador na hora (nada do jogo no repositório). Num jogo novo:
+1. `tema_disco.c`: troque as posições do `WA_MRG.MRG` pelas da arte deste jogo (fundo, fonte, ícone, moldura).
+   Ache no jogo rodando (VRAM no PCSX2) e no disco; o formato do `TemaDisco` pode mudar com o jogo.
+2. `ajustes.c`: os textos com o nome do jogo (título, rodapé, carregando), o desenho da TV e as frases das linhas.
+3. `trapacas.c`: as prontas e o `trapacas_padrao` deste jogo (as do Yu-Gi-Oh só valem nele).
+4. `traducao.c`: com a tradução pronta, `jogo_traducao_pronta()` = 1 e a linha Idioma passa a mudar o jogo.
+Confira pela FOTO (PCSX2 e bancada, ≥ 75 s): o "TELA: PASSA" do rgforge passa até no navegador do PS2.
+
+## 4. 60 quadros (ou o quadro do jogo)
+
+1. **Medir antes**: perfil por amostragem no ELF de diagnóstico (Crash 3: `PORT_DIAG`) ou o monitor do kit
+   (`kit/monitor.h`, `ferramentas/rgmon.py`). Número de desempenho só vale do **console**.
+2. **Rotinas quentes em C nativo**: endereço `inicio:fim` em `tools/nativas.txt` (uma por linha) →
+   `tools/nativo.py` traduz do EXE (LWL/LWR, GTE). Regiões com saltos internos: linha `R ini:fim,... > entradas`
+   (V67 do Crash 3).
+3. **Overlays** (código que o jogo carrega do CD): `tools/nativas_overlay.txt`, senão ficam no interpretador.
+4. **Tempo preso ao quadro**: se abaixo de 30/60 fps algo "corre na frente" (Crash 3, V65), prender o relógio
+   do jogo ao quadro no `transformar_gerado.py`.
+5. **Tela**: kit 0.33 já tem dois buffers com troca no VBlank real e 480 linhas (sem rasgo nem tremido).
+
+## 5. Entrega
+
+`bash tools/gerar_elf.sh` → `ELF OU ISO TESTE/APPS/<ID>/` + `Criar_<Id>_PS2.html` (o jogador monta com o disco
+dele). Nada da Sony no pacote: `gerado/`, `referencia/`, `.bin` e o EXE ficam fora do git.
+
+## Melhorou um port? Volte com a melhoria para o modelo
+
+O que for genérico (correção no `transformar_gerado.py`, `nativo.py`, `main.c`…) entra também em
+`modelos/port_ps1_recomp/` no mesmo commit do kit, com os nomes do jogo trocados pelos marcadores
+`@EXE@ @UP@ @LO@ @NOME@…` (lista em `preencher_modelo.py`). Assim o próximo port já nasce com ela.

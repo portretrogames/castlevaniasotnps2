@@ -1,2 +1,2 @@
-ps2-port-kit v0.25.0-11-g9493118 (2026-12-19) — sem ps1/ — sem snes/
+ps2-port-kit v0.25.0-24-g8e2e165 (2026-12-21) — sem ps1/ — sem snes/
 Cópia gerada por ferramentas/sincronizar.sh — não editar aqui; corrigir na base.

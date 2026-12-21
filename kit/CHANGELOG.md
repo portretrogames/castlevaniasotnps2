@@ -1,5 +1,115 @@
 # Changelog — ps2-port-kit
 
+## 0.39.0 — 21/12/2026 (`kit/comum/`: o hardware do PS1 igual em todos os ports)
+Pedido do Guilherme: todo jogo de PS1 usa o mesmo hardware, então a camada tem que ser a mesma em todos os
+ports (como a Capcom na Mega Man X Collection: uma camada Psy-Q no ELF, cada jogo um módulo). Estudo:
+`_ESTUDO/estudos/base-comum-ports-ps1-2026-12-21.md`.
+- **`comum/gs_render.c/.h` (MIT)**: uma GPU do PS1 no GS só. Base: `ps1/gs_render.c` 0.38 (scratchpad,
+  envio adiado do MDEC, VRAM que dá a volta, vértice sem limite, `sync.l "memory"`). Do SOTN entra o meio
+  texel nos quadriláteros "de sprite" (`meio_texel_quad`; faixas pretas no Drácula no PS2 real), agora em
+  todos os ports. Sai da cópia do SOTN o painel de texto e os contadores (ninguém usava). `quente.h` só
+  quando existe no include path (recomp); na PsyZ as variáveis ficam no `.bss` como antes.
+- **`comum/cartao_ps1.c/.h` (MIT)**: um memory card do PS1 só. `CARTAO_PS1_LIVRE` (ligado em `psyz/`) = regra
+  da libmcrd (qualquer tamanho, modo do open); sem ele (recomp) = regra da BIOS (quadros de 128). Soma sem
+  estouro (V61) nos dois.
+- `ps1/` e `psyz/` guardam arquivos de mesmo nome que só incluem os de `comum/`: Makefiles e CMake dos ports
+  não mudam. `psyz/ps2_tela.c` chama `gsr_exibir_em` (mesma ordem de parâmetros da cópia antiga do SOTN).
+- Testado antes de entrar no main (ramo `unificado`, cópias em /tmp): Tekken 3 (0.32 → 0.39) e Crash 2 (0.34 → 0.39)
+  no PCSX2 e no PS2 real da bancada (luta/fase em 3D aos 200 s, igual aos ports atuais); `psyz/` compilado com
+  as flags do SOTN sem avisos. Fotos: `_ESTUDO/estudos/teste-kit-unificado-2026-12-21/`.
+- `comum/gs_render.c`: a parte do autoteste que usa a GPU emulada (`ps2_gpu_gp0_bloco`) só entra com `GSR_COM_GPU_PS1` (ligado pelo `ps1/gs_render.c`). Sem isso o SOTN (psyz/) não linkava.
+- `comum/gs_render.c`: o vértice sem limite (`xyz_vert`, rápido) só na camada ps1/, onde a GPU já corta em 11 bits. No psyz/ os vértices vêm em int da API e um fora da faixa virava uma barra na tela do título do SOTN (PCSX2); lá passa pelo limite de 0..4095, como antes.
+
+## 0.38.0 — 20/12/2026 (código vizinho de variável não cai mais no interpretador)
+- `ps1/codigo.c` (`trecho_original`): num grânulo de 64 bytes sujo, só o pedaço do trecho pedido decide se o
+  código compilado vale. Antes o grânulo inteiro era comparado: uma variável escrita no mesmo grânulo deixava
+  o código vizinho "mudado" para sempre. No Crash 3 o handler do root counter 2 (0x8003AE70, logo antes do
+  relógio 0x8003AE8C) rodava no interpretador ~1000 vezes por segundo (perfil da história, PS2 real).
+- `ps1/io.c`: `ps2_perfil_gpu_ciclos` soma o tempo das listas da GPU (perfil do ELF de diagnóstico).
+
+## 0.37.0 — 20/12/2026 (vídeos do MDEC a 15 quadros/s no PS2 real: abertura do Yu-Gi-Oh sem engasgo)
+O Guilherme viu a abertura do Yu-Gi-Oh FM (port feito pelo gerador) engasgando; a 0.3.3 beta (decomp) não engasga.
+Medido com o ELF de diagnóstico: ~11–13 quadros/s no PCSX2 e no PS2 real (o vídeo é de 15), igual no kit
+antigo (não foi a 0.36.0). No PS2 real o kit gastava ~45% do tempo do vídeo: IDCT 15%, cor 9%, envio das faixas
+ao GS 9%, conversão de 24 bits 6%. Com tudo abaixo: **15 quadros/s** (13,5–15,5) no PS2 real e no PCSX2, o
+vídeo acaba no tempo certo.
+- **`ps1/mdec.c`**: IDCT com as instruções de 128 bits do EE (MMI, `idct_linha_mmi`): PMADDH soma v*E[z][x] nas
+  8 saídas de uma vez; mesmas somas de 32 bits e o mesmo arredondamento do C (igual bit a bit). Só com
+  `-DKIT_MDEC_MMI` (o modelo `port_ps1_recomp` liga); quando a tabela chega, `idct_conferir_mmi` compara com o C
+  em 64 blocos de teste e, se algo diferir, fica o C. No PS2 real o IDCT caiu de ~300 para ~135 ms a cada 2 s.
+  Caminho em C também mais leve quando a tabela é a do PS1 (`idct_rapida`: soma e diferença das saídas x e 7-x,
+  4 ou 5 multiplicações por coeficiente em vez de 8, mantendo o pulo dos zeros), conferido igual bit a bit
+  contra o kit 0.36.0 em 40 mil macroblocos aleatórios no PC (os testes do MDEC dos ports não mudam).
+- **`ps1/video_gs.c`**: no modo de 24 bits a imagem vai ao GS como textura **PSMCT24** (o formato da VRAM do
+  PS1 nesse modo): um memcpy por linha em vez de converter cada pixel para 15 bits, e o vídeo sai com as cores
+  de 24 bits. A cópia agora é feita quando o jogo troca o quadro exibido (GP1 05h) ou, sem troca, quando a VRAM
+  mudou (a cada 3 VBlanks); antes era a cada 3 VBlanks fixos (quadros de 3 e de 6 VBlanks num vídeo de 15/s).
+  Se a textura de 24 bits não couber (mais de ~640x340), fica a conversão de antes.
+- **`ps1/gs_render.c/.h`**, **`ps1/gpu.c`**: `gsr_enviar_adiado`. Com a exibição em 24 bits, as faixas que o jogo
+  manda para a VRAM (LoadImage) só juntam um retângulo; ele vai ao GS de uma vez antes do próximo comando ao GS
+  (`reservar`), em vez de uma cópia para a fila e um envio por faixa.
+- **`modelos/port_ps1_recomp/Makefile`**: `-DKIT_MDEC_MMI`; a conferência `build/mult1_ok` aceita o multiplicador 1
+  em `gte.o` e `mdec.o` (o PMADDH escreve HI/LO inteiros; os dois trechos são asm fechados). Tekken 3 e Crash
+  continuam no C até ligarem as duas coisas no Makefile deles.
+- Testado com o port de teste do Yu-Gi-Oh FM: 0 avisos, `make test` ok; **PCSX2**: 15 quadros/s, vídeo com as
+  cores certas; **PS2 real** (bancada): 15 quadros/s no ELF de diagnóstico, o MMI passou na conferência.
+
+## 0.36.0 — 19/12/2026 (port novo de PS1 já com as telas novas do Yu-Gi-Oh: tema do jogo, trapaças, resolução)
+Regra do Guilherme: ports novos usam SEMPRE as telas novas, as do port do Yu-Gi-Oh FM (a ideia do Super Mario
+World: as telas com a arte, a fonte e as caixas do próprio jogo); as telas antigas (V62 do Tekken) saem do modelo.
+- **`modelos/port_ps1_recomp/runtime/`**: saíram o `telas.c`/`telas.h` antigos (abertura, erro e lista de
+  trapaças do kit, sem vídeo nem tema). Entraram, copiados sem mudança de `Yu-Gi-Oh! Forbidden Memories/Codigo/
+  src/ps2/`: `ajustes.c/.h` (AJUSTES com vídeo, tela, idioma, posição e trapaças; "a imagem apareceu?"; lista de
+  trapaças; título; apoio; carregando), `tema_disco.c/.h` (a arte lida do disco do jogador), `trapacas.c/.h` e
+  `intro_qr.h`. O `telas.c` novo liga essas telas ao port recompilado com a lógica do `platform_ps2.c` do
+  Yu-Gi-Oh (AJUSTES.TXT ao lado do ELF ou no memory card na ISO, contagem de 5 s, confirmação do modo novo,
+  TRAPACAS.TXT/.LIG, L2+R2+X troca 4:3/16:9 no jogo). `telas_erro.c`: a tela "Jogo não encontrado" do kit.
+  `traducao.c`: gancho da tradução (sem ela a linha Idioma fica em English, como no Yu-Gi-Oh sem o pt-br.txt).
+  `kit_trapacas.o` fora do link (os nomes são os mesmos do `trapacas.c` do Yu-Gi-Oh).
+- **`ps1/video_gs.c/.h`**: modos de vídeo para a tela AJUSTES: `ps2_video_init_telas`, `ps2_video_abrir_modo`
+  (480i, 240p, 480p; 16:9 com faixas pretas só no 480p), `ps2_video_iniciar_desenho`, `ps2_video_larga`,
+  `ps2_video_posicao` (posição na TV, também ao vivo no 480i pelo gsKit). PCRTC do 240p/480p com os números do
+  Yu-Gi-Oh (os mesmos de `psyz/ps2_tela.c`). `ps2_video_init()` continua igual (Tekken e Crash não mudam).
+- **`ps1/gs_render.c/.h`**: `gsr_exibir_em` (a imagem a partir de uma coluna, para o 16:9); `gsr_exibir` igual.
+- **`kit/abertura.h`**: `KitAbertura.so_vinheta` = só a vinheta (o port desenha título e apoio com as telas dele).
+- **`novo_port_ps1.sh`**: avisa que as telas vêm com a arte do Yu-Gi-Oh e que, num jogo novo, `tema_disco.c` e os
+  textos do `ajustes.c` são trocados pelos do jogo (ROTEIRO, "Telas e tema do jogo").
+- Testado com o port de teste do Yu-Gi-Oh FM (em /tmp): 0 avisos, `make test` ok; **PCSX2**: vinheta, AJUSTES com
+  a moldura de pedra, as cartas e a fonte do jogo; jogo em 480p 16:9 e em 240p; **PS2 real**: 480p 16:9 na tela
+  título e a tela AJUSTES.
+
+## 0.35.1 — 19/12/2026 (ROM da BIOS do PS1 no mapa: o Yu-Gi-Oh FM chega à tela título)
+- **`ps1/memory.c`**: leitura na ROM da BIOS do PS1 (0x1FC00000–0x1FC7FFFF, KUSEG/KSEG0/KSEG1) não para mais o
+  jogo: devolve o texto da versão em 0x7FF32 ("System ROM Version 4.1 12/16/97 ") com a letra da região em
+  0x7FF52 (`PS1_BIOS_REGIAO`, padrão `'A'`), e 0 no resto. Acesso fora do mapa agora escreve
+  "MEM: acesso fora do mapa (...) em xxxxxxxx" antes do `abort()` (no ELF de diagnóstico vai para o log).
+- Achado com o port de teste do Yu-Gi-Oh FM feito pelo `novo_port_ps1.sh`: ~2 s depois de iniciar o som o jogo lia
+  0xBFC7FF52 (região) e voltava ao navegador do PS2. Com a correção, no **PCSX2**: tela título ("PUSH START
+  BUTTON") em ~57 quadros/s, 90 s sem parar; **PS2 real** (bancada, 75 s): tela título também. Tekken 3 e Crash não leem a ROM (não mudam).
+- `ROTEIRO.md`: sintoma "MEM: acesso fora do mapa" e o ELF de diagnóstico com `--wrap=exit`.
+
+## 0.35.0 — 19/12/2026 (port novo de PS1 num comando)
+Pedido do Guilherme: "com todo nosso estudo, deixar pronto para fazer os ports de PS1 o mais rápido".
+- **`ferramentas/novo_port_ps1/novo_port_ps1.sh`**: o `portar_crash.sh` da Crash Collection generalizado
+  para qualquer jogo (`--id`, `--nome`, `--imagem`; etapas checar, preparar, gerar, ps2, compilar, testar;
+  `--etapa`/`--so` para refazer; a ficha fica em `<port>/novo_port.env`). Cria `Playstation 1/<nome>/Codigo`
+  (git + aviso do MURAL + 1º commit), a cópia do kit, o C gerado e o pacote em `ELF OU ISO TESTE/APPS/<ID>`.
+  `ler_disco.py`: EXE pelo SYSTEM.CNF (também dentro de pasta), faixas de áudio, setores e CRC32 para o criador.
+  `preencher_modelo.py`: acha o v_wait e o VBlank da libpad pelos bytes dos do Tekken 3 (a carga do EXE
+  vem do cabeçalho, não fixa) e preenche os marcadores. O teste roda o `rgforge pc` com 75 s.
+- **`modelos/port_ps1_recomp/`**: o projeto PS2 de um port recompilado com marcadores (`@EXE@ @UP@ @LO@ @NOME@
+  @TELA@ @PADVB@ @VWAIT@ @T1@…`). Saiu do Crash 1 com o `nativo.py` (LWL/LWR, regiões `R`) e o
+  `transformar_gerado.py` (V63, regiões V67) do Crash 3; sem o V65 e o perfil do v_wait (só do Crash 3), sem o
+  teste do criador e a página antiga do Tekken. `CRASH_DIAG` virou `PORT_DIAG`. CD-DA só quando o disco tem a
+  faixa de áudio em arquivo à parte. `tests/som_test.c`: o teste do CD-DA só roda com `JOGO_CDDA_NOMES` (sem
+  isso o `make test` parava em `assert(cdda_arq)`; nos Crash, que vieram do mesmo arquivo, também para).
+- **`ferramentas/novo_port_ps1/ROTEIRO.md`**: do disco aos 60 quadros (sintoma → causa → o que fazer).
+- **`ferramentas/sincronizar.sh`**: `modelos/` não vai para a cópia dos ports (nem conta como mudança).
+- Testado no **PC** com o Yu-Gi-Oh FM (SLUS_014.11, em /tmp): disco → ELF em ~6 min, 0 avisos do gcc,
+  ELF de 21,5 MB carregado, `make test` passa; no PCSX2 a abertura do kit roda e depois o jogo volta ao navegador do PS2.
+  Achado: o veredito "TELA: PASSA" do `rgforge pc` também passa com o navegador e com a tela Apoie
+  (os PASSA dos Crash em 18/12 eram a tela Apoie): olhar a foto.
+
 ## 0.34.0 — 19/12/2026 (camada psyz/: o backend PS2 da PsyZ, vindo do SOTN)
 Pedido do Guilherme depois do guia da "HAL da Psy-Q" (`_ESTUDO/estudos/guia-hal-psyq-ps2-2026-12-19.md`).
 - **`psyz/` (nova, MIT):** a parte genérica do backend PS2 da PsyZ que estava em `ps2/psyz_ps2/` do SOTN:
@@ -23,6 +133,22 @@ Achado no port do Crash 3 (o cliente filmou a TV tremendo no meio da tela na abe
   Agora são dois buffers de 16 bits (o mesmo espaço do buffer de 32 bits de antes; o PS1 tem 15 bits de cor):
   desenha no que não está na TV e a troca (DISPFB2) é feita na interrupção do VBlank real do PS2.
   Gravação da captura a 60 quadros: nenhum quadro com só uma parte da tela mudada.
+- **Tela com 480 linhas** (eram 448): a imagem de 240 linhas do PS1 sai com cada linha em exatamente 2
+  linhas da TV, os dois campos do entrelaçado ficam iguais. Com 448 (escala 1,87) algumas linhas do PS1
+  caíam numa linha só da TV, apareciam num campo e não no outro: as bordas tremiam (visto na filmagem
+  da abertura do Crash 3). 480i do PS1 sai 1:1; altura menor fica no alto com o resto preto.
+  `ps2_video_mostrar_rgb` também desenha no buffer de trás e troca no VBlank.
+- **`ps1/gs_render.c` (`gsr_exibir`): lado direito tremendo.** A cópia da VRAM do PS1 para a tela era um
+  sprite da largura toda; com 512 -> 640 o GS acumula o erro do passo de U ao longo da linha e, no terço
+  direito, a amostra trocava de texel conforme o buffer do jogo (x=0 ou x=512): colunas pulando a cada
+  quadro (medido na captura, sala dos portais do Crash 3 parada). Agora em colunas de 32 pixels com o U de
+  cada uma calculado exato, e fora da escala inteira a amostra começa em 1/8 de texel.
+- `gsr_exibir`: com a área exibida começando em página inteira (64x64), a textura começa nela (TBP0
+  deslocado) e U/V saem de 0: os dois buffers do jogo dão as mesmas amostras, inclusive a última coluna.
+- Sem esperar o GS a cada VBlank: a cópia vai na fila e vira troca pendente no VBlank seguinte (com o DMA
+  do GIF parado). A espera segurava o jogo nas cenas pesadas.
+- `KIT_CAMPO_TROCA` (0/1 = troca só naquele campo do entrelaçado, -1 = alterna a cada 10 s para medir;
+  padrão 2 = qualquer campo, até medir qual é o certo).
 - Vale para todos os ports de PS1 (Tekken 3 precisa ser refeito com o kit novo).
 
 ## 0.32.0 — 19/12/2026 (ganchos para o port ver som/CD parados e apertar botão)

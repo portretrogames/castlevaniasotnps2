@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Telas comuns do kit no SOTN: a abertura da Retrogames (kit/abertura.h, 0.11:
-// logomarca em 3D, título, "Apoie o projeto") antes do logo da Konami, igual ao
-// Tekken 3, e a tela de erro quando falta um arquivo (kit/ajustes.h, 0.12). O
-// kit desenha o quadro 320x224 pela CPU; aqui ele vai para a tela
-// (Ps2Tela_MostrarRgb), os botões vêm do kit_controle e o som do kit_som.
+// As telas do SOTN antes do jogo. Desde 21/12/2026 as telas novas (as do port do Yu-Gi-Oh FM e do Tekken 3,
+// modelo do kit 0.36.0) com a arte do próprio SOTN lida do disco (ajustes_sotn.c, tema_sotn.c): o título e o
+// "Apoie o projeto" depois da vinheta da Retrogames (kit/abertura.h, só a vinheta), a tela AJUSTES, o "a
+// imagem apareceu?" e a lista de trapaças. Sem o disco montado, as do kit (kit/ajustes.h), e a tela de erro
+// quando falta um arquivo continua a do kit (sem disco não há arte). O quadro é desenhado pela CPU e vai para
+// a tela (Ps2Tela_MostrarRgb); os botões vêm do kit_controle e o som do kit_som.
 // Compilado no alvo psyz_ps2_os (includes do ps2sdk).
 #include <stdint.h>
 #include <stdio.h>
@@ -16,8 +17,11 @@
 #include "kit/som.h"
 #include "kit/teste_video.h"
 #include "kit/trapacas.h"
+#include "ajustes_sotn.h"
+#include "intro_qr.h"
 #include "ps2_interno.h"
 #include "psyz/os.h" // Psyz_OsNowUs
+#include "tema_sotn.h"
 
 extern unsigned char msx[]; // fonte 8x8 da libdebug do PS2SDK (-ldebug)
 
@@ -25,13 +29,43 @@ extern unsigned char msx[]; // fonte 8x8 da libdebug do PS2SDK (-ldebug)
 // manda o quadro (tela de buffer único: desenhar no meio da varredura rasga).
 // O contador cai no relógio do EE sem a interrupção; 50 ms de prazo para um
 // contador parado não segurar o boot (revisão).
-static void Mostra(void* ctx, uint32_t* q, int brilho) {
-    (void)ctx;
+static void MostraTam(uint32_t* q, int w, int h, int brilho) {
     unsigned v = Ps2Tela_VBlanks();
     uint32_t t0 = Psyz_OsNowUs();
     while (Ps2Tela_VBlanks() == v && Psyz_OsNowUs() - t0 < 50000u) {
     }
-    Ps2Tela_MostrarRgb(q, KIT_ABERTURA_W, KIT_ABERTURA_H, brilho);
+    Ps2Tela_MostrarRgb(q, w, h, brilho);
+}
+
+static void Mostra(void* ctx, uint32_t* q, int brilho) {
+    (void)ctx;
+    MostraTam(q, KIT_ABERTURA_W, KIT_ABERTURA_H, brilho);
+}
+
+// As telas novas são de 320 x 240.
+static void MostraTema(uint32_t* q, int brilho) { MostraTam(q, TA_W, TA_H, brilho); }
+
+// ---- o tema do disco (tema_sotn.c): lido uma vez, do .bin montado (Ps2Iso) ----
+static int LerIso(void* ctx, const char* nome, long pos, void* dst, int n) {
+    (void)ctx;
+    FILE* f = Ps2Iso_Abrir(nome);
+    if (!f) {
+        return 0;
+    }
+    int lidos = fseek(f, pos, SEEK_SET) == 0 ? (int)fread(dst, 1, (size_t)n, f) : 0;
+    fclose(f);
+    return lidos;
+}
+
+static const TemaSotn* Tema(void) {
+    static TemaSotn tema; // ~160 KB, fixo: nada de alocar
+    static int estado;    // 0 = não tentou, 1 = lido, -1 = sem
+    if (estado == 0 && Ps2Iso_Montado()) {
+        estado = tema_sotn_le(&tema, LerIso, NULL) ? 1 : -1;
+        printf("ps2: telas: tema do disco %s\n", estado > 0 ? "lido" : "NAO lido (telas do kit)");
+        ta_tema(estado > 0 ? &tema : NULL);
+    }
+    return estado > 0 ? &tema : NULL;
 }
 
 // Botões seguros agora nos dois controles, ativo em 1 (o kit_controle dá ativo em 0)
@@ -132,11 +166,48 @@ void Ps2Telas_Abertura(void) {
         .taxa_som = som ? (int)PS2_SOM_HZ : 0,
         .som_livre = SomLivre,
         .som_manda = SomManda,
+        .so_vinheta = Tema() != NULL, // com o tema: o título e o apoio são os novos (abaixo)
     };
     JogoDoKit();
     printf("ps2: abertura do kit (som %s)\n", som ? "ligado" : "desligado");
     Ps2_LogAgora();
     kit_abertura(&a);
+    if (a.so_vinheta) {
+        // o título (~4 s) e o apoio (X/START depois de 1 s; sozinho em 20 s), como nas telas do Yu-Gi-Oh
+        enum { TITULO = 240, APOIO_MIN = 60, APOIO_MAX = 60 * 20 };
+        uint32_t* q = Ps2Tela_QuadroRgb();
+        unsigned antes = Segurando();
+        int saindo = -1;
+        for (int f = 0;; f++) {
+            unsigned b = Segurando(), novos = b & ~antes;
+            antes = b;
+            if (f < TITULO && (novos & KIT_BOTAO_START)) {
+                f = TITULO;
+            }
+            int g = f - TITULO, brilho = 128;
+            if (saindo < 0 && g >= APOIO_MIN && (novos & (KIT_BOTAO_START | KIT_BOTAO_X))) {
+                saindo = f;
+            }
+            if (saindo < 0 && g >= APOIO_MAX) {
+                saindo = f;
+            }
+            Silencio();
+            if (g < 0) {
+                ta_titulo(q, msx, Ps2_VersaoCurta(), f);
+                brilho = f < 20 ? f * 128 / 20 : f >= TITULO - 20 ? (TITULO - f) * 128 / 20 : 128;
+            } else {
+                ta_apoio(q, msx, g, g >= APOIO_MIN, &intro_qr[0][0], INTRO_QR_N);
+                brilho = g < 20 ? g * 128 / 20 : 128;
+            }
+            if (saindo >= 0) {
+                brilho = 128 - (f - saindo) * 128 / 20;
+                if (f - saindo > 20) {
+                    break;
+                }
+            }
+            MostraTema(q, brilho < 0 ? 0 : brilho);
+        }
+    }
     Silencio(); // sai com a fila do IOP só de silêncio
     printf("ps2: abertura do kit: fim\n");
     Ps2_LogAgora();
@@ -181,6 +252,24 @@ static void TelaDeErro(const Erro* e) {
     Mostra(NULL, q, 128); // sai com a tela em preto
 }
 
+// A lista de trapaças: a nova com o tema, a do kit sem ele.
+static void ListaDesenha(uint32_t* q, const ListaTrapacas* l, int f) {
+    if (Tema()) {
+        static TaTrapaca ta[TRAPACA_MAX];
+        int n = l->n > TRAPACA_MAX ? TRAPACA_MAX : l->n;
+        for (int i = 0; i < n; i++) {
+            ta[i].nome = l->itens[i].nome;
+            ta[i].ligada = l->itens[i].ligada;
+            ta[i].valida = l->itens[i].valida;
+        }
+        ta_trapacas(q, msx, ta, n, l->marcada, l->lugar, l->no_jogo, l->idioma, f);
+        MostraTema(q, 128);
+        return;
+    }
+    kit_ajustes_trapacas(q, msx, l, f, NULL);
+    Mostra(NULL, q, 128);
+}
+
 int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar, int no_jogo) {
     enum { W = KIT_ABERTURA_W, H = KIT_ABERTURA_H };
     Trapacas* t = trapacas;
@@ -221,8 +310,7 @@ int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar, int no_jogo) {
                            lugar[0] ? lugar : "lista padrao (troque com o TRAPACAS.TXT)", no_jogo != 0};
         // sem Silencio(): no jogo a thread do ps2_som.c manda o silêncio
         // (Ps2Som_Pausar) e ela usa o envio sem esperar, que não se mistura
-        kit_ajustes_trapacas(q, msx, &l, f, NULL);
-        Mostra(NULL, q, 128);
+        ListaDesenha(q, &l, f);
     }
     // o jogo não pode receber o O/START que fechou a lista: espera soltar (até 2 s)
     uint32_t t0 = Psyz_OsNowUs();
@@ -230,8 +318,7 @@ int Ps2Telas_ListaTrapacas(void* trapacas, const char* lugar, int no_jogo) {
     for (int f = 0; Segurando() && Psyz_OsNowUs() - t0 < 2000000u; f++) {
         // o buffer foi convertido no lugar ao mostrar: desenha de novo
         l.lugar = lugar[0] ? lugar : "lista padrao (troque com o TRAPACAS.TXT)";
-        kit_ajustes_trapacas(q, msx, &l, f, NULL);
-        Mostra(NULL, q, 128);
+        ListaDesenha(q, &l, f);
     }
     return mudou;
 }
@@ -380,8 +467,13 @@ static int Confirma(int video) {
         if (f > 20 && (novos & (KIT_BOTAO_X | KIT_BOTAO_START))) {
             return 1;
         }
-        kit_ajustes_confirma(q, msx, video, atual.idioma, 10 - f / 60, f);
-        Mostra(NULL, q, f < 15 ? f * 128 / 15 : 128);
+        if (Tema()) {
+            ta_confirma(q, msx, video, atual.idioma, 10 - f / 60, f);
+            MostraTema(q, f < 15 ? f * 128 / 15 : 128);
+        } else {
+            kit_ajustes_confirma(q, msx, video, atual.idioma, 10 - f / 60, f);
+            Mostra(NULL, q, f < 15 ? f * 128 / 15 : 128);
+        }
     }
     return 0;
 }
@@ -442,7 +534,12 @@ static void Tela(Escolha* e, int contagem, const char* aviso) {
             saindo = f;
         }
         a.segundos = contagem ? 5 - f / 60 : -1;
-        kit_ajustes(q, msx, &a, f);
+        if (Tema()) {
+            TaAjustes ta = {a.linha, a.video, a.tela, a.idioma, a.segundos, a.aviso, a.situacao, a.trapacas};
+            ta_desenha(q, msx, &ta, f);
+        } else {
+            kit_ajustes(q, msx, &a, f);
+        }
         int brilho = f < 15 ? f * 128 / 15 : 128;
         if (saindo >= 0) {
             brilho = 128 - (f - saindo) * 128 / 15;
@@ -450,7 +547,11 @@ static void Tela(Escolha* e, int contagem, const char* aviso) {
                 break;
             }
         }
-        Mostra(NULL, q, brilho < 0 ? 0 : brilho);
+        if (Tema()) {
+            MostraTema(q, brilho < 0 ? 0 : brilho);
+        } else {
+            Mostra(NULL, q, brilho < 0 ? 0 : brilho);
+        }
     }
     e->video = a.video;
     e->tela = a.tela;

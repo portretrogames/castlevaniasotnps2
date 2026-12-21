@@ -66,7 +66,7 @@ index d1af7e2..b993747 100644
      if (mode & CdlModeStream) {
          if (mode & CdlModeSize1) {
 diff --git a/psyz/CMakeLists.txt b/psyz/CMakeLists.txt
-index f218b34..a24e43f 100644
+index f218b34..58360fb 100644
 --- a/psyz/CMakeLists.txt
 +++ b/psyz/CMakeLists.txt
 @@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/module.cmake)
@@ -124,7 +124,7 @@ index f218b34..a24e43f 100644
      list(APPEND PSYZ_SOURCES src/platform/sdl3_software.c)
  endif()
  
-@@ -341,7 +371,118 @@ if(PSYZ_IS_IOS)
+@@ -341,7 +371,121 @@ if(PSYZ_IS_IOS)
  endif()
  target_include_directories(psyz PUBLIC ${PSYZ_INC})
  set_property(TARGET psyz PROPERTY PSYZ_EXPORT_TO_MODULES 1)
@@ -181,6 +181,9 @@ index f218b34..a24e43f 100644
 +        ${PS2_KIT}/src/diagnostico.c
 +        # telas comuns do kit 0.11 (abertura da Retrogames; fonte msx: -ldebug)
 +        ${PSYZ_PS2_DIR}/psyz_ps2/ps2_telas.c
++        # telas novas (21/12/2026): as do Yu-Gi-Oh/Tekken com a arte do SOTN lida do disco
++        ${PSYZ_PS2_DIR}/psyz_ps2/ajustes_sotn.c
++        ${PSYZ_PS2_DIR}/psyz_ps2/tema_sotn.c
 +        ${PS2_KIT}/src/abertura.c
 +        ${PS2_KIT}/src/logo3d.c
 +        ${PS2_KIT}/src/ajustes.c

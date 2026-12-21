@@ -62,10 +62,14 @@ static const Letra kLetras[] = {
 static const char* const kConfereA[8] = {
     "...##...", "..#..#..", ".#....#.", ".######.", ".#....#.", ".#....#.", ".#....#.", "........"};
 
+// Onde a fonte está: na VRAM inteira (1024 palavras por linha, em x 896, y 256) ou num bloco solto de
+// 32 x 128 palavras (Ps2FontePt_AplicarBloco: a cópia das telas, tema_sotn.c).
+static int base_x = FONTE_X, base_y = FONTE_Y, passo = 1024;
+
 static uint16_t* Palavra(uint16_t* vram, int celula, int linha, int ponto) {
-    int x = FONTE_X + (celula & 0xF) * 2 + ponto / 4;
-    int y = FONTE_Y + (celula >> 4) * 8 + linha;
-    return &vram[y * 1024 + x];
+    int x = base_x + (celula & 0xF) * 2 + ponto / 4;
+    int y = base_y + (celula >> 4) * 8 + linha;
+    return &vram[y * passo + x];
 }
 
 static int Ponto(uint16_t* vram, int celula, int linha, int ponto) {
@@ -89,6 +93,13 @@ int Ps2FontePt_Aplicar(uint16_t* vram) {
                 Pintar(vram, kLetras[i].celula, l, p,
                        kLetras[i].linhas[l][p] == '#' ? TINTA : 0);
     return 1;
+}
+
+int Ps2FontePt_AplicarBloco(uint16_t* bloco) {
+    base_x = 0, base_y = 0, passo = 32;
+    int ok = Ps2FontePt_Aplicar(bloco);
+    base_x = FONTE_X, base_y = FONTE_Y, passo = 1024;
+    return ok;
 }
 
 int Ps2FontePt_EhAFonte(int x, int y, int w, int h) {

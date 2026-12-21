@@ -29,13 +29,19 @@ enum {
     R_SCISSOR_2 = 0x41, R_ALPHA_2 = 0x43, R_DIMX = 0x44, R_DTHE = 0x45,
     R_COLCLAMP = 0x46, R_TEST_2 = 0x48, R_PABE = 0x49, R_FBA_2 = 0x4B,
     R_FRAME_2 = 0x4D, R_ZBUF_2 = 0x4F, R_BITBLTBUF = 0x50, R_TRXPOS = 0x51,
-    R_TRXREG = 0x52, R_TRXDIR = 0x53,
+    R_TRXREG = 0x52, R_TRXDIR = 0x53, R_FINISH = 0x61,
 };
 enum { PSM_CT16 = 0x02, PSM_T8 = 0x13, PSM_T4 = 0x14 };
 #define OFS 2048            /* coordenadas do PS1 podem ser negativas */
 
 /* ---------------- fila de pacotes (2 buffers, DMA para o GIF) ---------------- */
+/* 0.46.0: o port pode pedir uma fila menor (-DGSR_FILA_QW=8192: 256 KB em vez de 1 MB; o Yu-Gi-Oh tem
+ * pouca RAM livre). A fila cheia só é enviada antes (gsr_flush), nada se perde. */
+#ifdef GSR_FILA_QW
+#define FILA_QW GSR_FILA_QW
+#else
 #define FILA_QW 32768u
+#endif
 static uint64_t fila[2][FILA_QW * 2] __attribute__((aligned(64)));
 static PS2_QUENTE int      fila_atual;
 static PS2_QUENTE uint32_t fila_n;              /* qwords usados no buffer atual */
@@ -96,6 +102,7 @@ typedef struct {
     int tx, ty, prof;           /* prof: 0 = 4 bits, 1 = 8 bits; -1 = livre */
     uint64_t versao;            /* versao_pagina: 2 colunas em 64 bits */
     uint32_t uso;
+    int banco;                  /* 0.45.0: 0 = VRAM do PS1; > 0 = banco de textura do port (gsr_banco) */
 } Fatia;
 #define MAX_FATIAS 40
 static PS2_QUENTE Fatia fatias[MAX_FATIAS];
@@ -147,9 +154,41 @@ static void base(void)
     c_validos = 1;
 }
 
+/* 0.47.0: blocos de 64 x 32 da VRAM em que o GS desenhou depois da última cópia vinda da CPU (gsr_enviar).
+ * A sombra da CPU está velha neles (gsr_gs_mais_novo); gsr_ler traz o que o GS tem. */
+static PS2_QUENTE uint8_t gs_novo[16 * 16];
+static uint64_t gs_area_marcada = ~0ull;             /* SCISSOR da área já marcada */
+static void marcar_gs(unsigned x0, unsigned y0, unsigned x1, unsigned y1)
+{
+    unsigned bx, by;
+    if (x1 > 1023u) x1 = 1023u;         /* quem chama não dá a volta; até a borda */
+    if (y1 > 511u) y1 = 511u;
+    if (x0 > x1 || y0 > y1) return;
+    for (by = y0 >> 5; by <= y1 >> 5; by++)
+        for (bx = x0 >> 6; bx <= x1 >> 6; bx++) gs_novo[by * 16u + bx] = 1;
+}
+static void desmarcar_gs(unsigned x, unsigned y, unsigned w, unsigned h)
+{
+    unsigned bx, by;
+    for (by = y >> 5; by <= (y + h - 1u) >> 5 && by < 16u; by++)
+        for (bx = x >> 6; bx <= (x + w - 1u) >> 6 && bx < 16u; bx++)
+            if ((by << 5) >= y && ((by + 1u) << 5) <= y + h && (bx << 6) >= x && ((bx + 1u) << 6) <= x + w)
+                gs_novo[by * 16u + bx] = 0;
+    gs_area_marcada = ~0ull;
+}
+
+static void reiniciar_extras(void);   /* 0.46.0: bancos e 16:9 largo (abaixo) */
+
 int gsr_init(uint32_t vram_bytes, uint32_t cache_bytes, unsigned slots)
 {
     unsigned i;
+    if (g_gsr_ativo) {                  /* 0.46.0: de novo (o Yu-Gi-Oh refaz o GS depois da abertura) */
+        gsr_flush();
+        dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    }
+    reiniciar_extras();
+    memset(gs_novo, 0, sizeof(gs_novo));
+    gs_area_marcada = ~0ull;
     FlushCache(0);                      /* nada da fila pode estar no cache */
     vram_fbp = vram_bytes / 8192u;
     vram_tbp = vram_bytes / 256u;
@@ -261,16 +300,80 @@ static void upload_imagem(uint32_t dbp, uint32_t dbw, uint32_t dpsm, unsigned dx
     }
 }
 
+/* ---------------- bancos de textura (0.45.0, ramo largo-16x9; vem do port do Yu-Gi-Oh) ----------------
+ * Um banco é uma "VRAM" extra (1024 x 512, 16 bits) na RAM do port, que um polígono pode ler no lugar da VRAM
+ * do PS1 (no Yu-Gi-Oh: as letras da tradução, os modelos do campo, os mods). gsr_banco(id, pixels, geracao)
+ * vale para os desenhos seguintes (id 0 = a VRAM); a geração muda quando o port mexe nos pixels. Páginas de
+ * 4/8 bits: os índices vão para o cache como os da VRAM e a CLUT vem do próprio banco (enviada para uma linha
+ * reservada); 15 bits: a página de 256 x 256 vai inteira para uma área reservada (CT16). A memória (3 fatias
+ * do fim do cache) é reservada por gsr_bancos_reservar(), logo depois do gsr_init e antes do gsr_largo. */
+static const uint16_t *banco_px;
+static int banco_id, banco_mem;
+static unsigned banco_ger;
+static uint32_t banco_tbp15, banco_cbp;
+static int b15_id = -1, b15_tx, b15_ty;
+static unsigned b15_ger;
+static int bclut_id = -1, bclut_n;
+static uint32_t bclut_clut;
+static unsigned bclut_ger;
+
+int gsr_bancos_reservar(void)
+{
+    if (banco_mem) return 1;
+    if (n_fatias < 3u + 8u) return 0;
+    n_fatias -= 3u;
+    banco_tbp15 = fatias[n_fatias].tbp;          /* 2 fatias: 256 x 256 CT16 = 128 KB */
+    banco_cbp = fatias[n_fatias + 2u].tbp;       /* 1 fatia: a CLUT (uma linha de 256) */
+    banco_mem = 1;
+    return 1;
+}
+
+void gsr_banco(int id, const uint16_t *pixels, unsigned geracao)
+{
+    if (!pixels || !banco_mem) id = 0, pixels = NULL;
+    if (id == banco_id && pixels == banco_px && geracao == banco_ger) return;
+    banco_id = id; banco_px = pixels; banco_ger = geracao;
+    chave_valida = 0;
+}
+
+/* Um retângulo (sx, sy, w, h) de 16 bits do banco para (dx, dy) de uma área CT16 do GS, dando a volta na
+ * "VRAM" do banco (1024 x 512). */
+static void banco_enviar(uint32_t dbp, uint32_t dbw, unsigned sx, unsigned sy, unsigned w, unsigned h,
+                         unsigned dx, unsigned dy)
+{
+    sx &= 1023u; sy &= 511u;
+    if (sy + h > 512u) {
+        unsigned a = 512u - sy;
+        banco_enviar(dbp, dbw, sx, sy, w, a, dx, dy);
+        banco_enviar(dbp, dbw, sx, 0, w, h - a, dx, dy + a);
+        return;
+    }
+    if (sx + w > 1024u) {
+        unsigned a = 1024u - sx;
+        banco_enviar(dbp, dbw, sx, sy, a, h, dx, dy);
+        banco_enviar(dbp, dbw, 0, sy, w - a, h, dx + a, dy);
+        return;
+    }
+    if ((w * 2u) & 15u) {                        /* a fila quer múltiplos de 16 bytes: linha a linha */
+        unsigned k;
+        for (k = 0; k < h; k++)
+            upload_imagem(dbp, dbw, PSM_CT16, dx, dy + k, w, 1, &banco_px[(sy + k) * 1024u + sx], 2048u, w * 2u);
+    } else
+        upload_imagem(dbp, dbw, PSM_CT16, dx, dy, w, h, &banco_px[sy * 1024u + sx], 2048u, w * 2u);
+}
+
 static PS2_QUENTE Fatia *ultima_fatia;
 static Fatia *pagina_indices(int tx, int ty, int prof)
 {
     unsigned i, melhor = 0;
-    uint64_t v = versao_pagina(tx, ty, prof);
+    int banco = banco_px ? banco_id : 0;
+    uint64_t v = banco ? ((1ull << 63) | (uint64_t)banco_ger) : versao_pagina(tx, ty, prof);
+    const uint16_t *fonte = banco ? banco_px : sombra_vram;
     Fatia *f = ultima_fatia;
-    if (f && f->prof == prof && f->tx == tx && f->ty == ty && f->versao == v) return f;
+    if (f && f->prof == prof && f->tx == tx && f->ty == ty && f->versao == v && f->banco == banco) return f;
     for (i = 0; i < n_fatias; i++) {
         f = &fatias[i];
-        if (f->prof == prof && f->tx == tx && f->ty == ty) {
+        if (f->prof == prof && f->tx == tx && f->ty == ty && f->banco == banco) {
             if (f->versao == v) { f->uso = ++relogio_uso; ultima_fatia = f; return f; }
             melhor = i;
             goto enviar;
@@ -283,8 +386,8 @@ static Fatia *pagina_indices(int tx, int ty, int prof)
         }
 enviar:
     f = &fatias[melhor];
-    f->tx = tx; f->ty = ty; f->prof = prof; f->versao = v; f->uso = ++relogio_uso;
-    {   /* 256 linhas a partir de ty; 4 bits = 1 coluna de 64 px, 8 bits = 2 */
+    f->tx = tx; f->ty = ty; f->prof = prof; f->versao = v; f->uso = ++relogio_uso; f->banco = banco;
+    if (!banco) {   /* 256 linhas a partir de ty; 4 bits = 1 coluna de 64 px, 8 bits = 2 */
         unsigned c, l = (unsigned)ty / 256u, nc = prof ? 2u : 1u, k;
         if ((unsigned)tx & 63u) nc++;           /* (páginas do PS1 são múltiplas de 64) */
         for (k = 0; k < nc; k++) {
@@ -297,8 +400,15 @@ enviar:
         /* linhas de 128 (4 bits) ou 256 bytes (8 bits) tiradas da sombra */
         static uint16_t tmp[256 * 128] __attribute__((aligned(16)));
         unsigned largura = prof ? 128u : 64u, y;
+        if ((unsigned)tx + largura <= 1024u && (unsigned)ty + 256u <= 512u) {
+            /* 0.50.0: a página está inteira na sombra: vai direto para a fila, sem passar pelo tmp (as linhas têm
+             * 128 ou 256 bytes, múltiplos de 16). No Crash 2 a cópia do meio gastava 6,5% do tempo do EE. */
+            upload_imagem(f->tbp, 4, prof ? PSM_T8 : PSM_T4, 0, 0, 256, 256,
+                          &fonte[(unsigned)ty * 1024u + (unsigned)tx], 2048u, largura * 2u);
+            goto enviada;
+        }
         for (y = 0; y < 256u; y++) {
-            const uint16_t *lin = &sombra_vram[(((unsigned)ty + y) & 511u) * 1024u];
+            const uint16_t *lin = &fonte[(((unsigned)ty + y) & 511u) * 1024u];
             if ((unsigned)tx + largura <= 1024u)
                 memcpy(&tmp[y * largura], &lin[tx], largura * 2u);
             else {
@@ -310,6 +420,7 @@ enviar:
         upload_imagem(f->tbp, 4, prof ? PSM_T8 : PSM_T4, 0, 0, 256, 256,
                       tmp, largura * 2u, largura * 2u);
     }
+enviada:
     textura_versao++;
     textura_suja = 1;
     ultima_fatia = f;
@@ -336,6 +447,10 @@ static void estado_comum(const GsrEstado *e, int semi, int textura, int dither)
     if (y1 > 511u) y1 = 511u;
     sc = (uint64_t)x0 | ((uint64_t)x1 << 16) | ((uint64_t)y0 << 32) | ((uint64_t)y1 << 48);
     set_reg(R_SCISSOR_2, sc, &c_scissor);
+    if (sc != gs_area_marcada) {        /* 0.47.0: a área inteira vale como desenhada pelo GS */
+        marcar_gs(x0, y0, x1, y1);
+        gs_area_marcada = sc;
+    }
     /* alfa >= 1 passa (descarta texel transparente); máscara: DATE */
     test = 1u | (5u << 1) | (1u << 4) | (1u << 16) | (1u << 17);
     if (e->mascara & 2u) test |= 1u << 14;
@@ -370,7 +485,40 @@ static void estado_textura(const GsrEstado *e, unsigned op, uint32_t clut, int *
     unsigned prof = (e->modo >> 7) & 3u;
     uint64_t tfx = (op & 1u) ? 1u : 0u;              /* bruto: DECAL; senão MODULATE */
     uint64_t tex0, clamp;
-    if (prof >= 2u) {
+    if (banco_px && prof >= 2u) {
+        /* 0.45.0: página de 15 bits de um banco: inteira na área reservada (UV a partir da página) */
+        if (b15_id != banco_id || b15_tx != tx || b15_ty != ty || b15_ger != banco_ger) {
+            banco_enviar(banco_tbp15, 4u, (unsigned)tx, (unsigned)ty, 256u, 256u, 0, 0);
+            b15_id = banco_id; b15_tx = tx; b15_ty = ty; b15_ger = banco_ger;
+            textura_suja = 1;
+            c_tex0 = ~0ull;
+        }
+        tex0 = (uint64_t)banco_tbp15 | (4ull << 14) | ((uint64_t)PSM_CT16 << 20) |
+               (8ull << 26) | (8ull << 30) | (1ull << 34) | (tfx << 35);
+        clamp = 2u | (2u << 2) | (255ull << 14) | (255ull << 34);
+        *du = 0; *dv = 0;
+    } else if (banco_px) {
+        /* 0.45.0: 4/8 bits de um banco: índices no cache, CLUT do banco na linha reservada */
+        Fatia *f = pagina_indices(tx, ty, (int)prof);
+        unsigned um = e->janela & 31u, vm = (e->janela >> 5) & 31u;
+        unsigned uf = (e->janela >> 10) & 31u, vf = (e->janela >> 15) & 31u;
+        unsigned n = prof ? 256u : 16u;
+        if (bclut_id != banco_id || bclut_clut != clut || bclut_ger != banco_ger || bclut_n != (int)n) {
+            banco_enviar(banco_cbp, 4u, (clut & 63u) * 16u, (clut >> 6) & 511u, n, 1u, 0, 0);
+            bclut_id = banco_id; bclut_clut = clut; bclut_ger = banco_ger; bclut_n = (int)n;
+            textura_suja = 1;
+            c_tex0 = ~0ull;
+        }
+        set_reg(R_TEXCLUT, 4u, &c_texclut);              /* CBW 4 (256), COU 0, COV 0 */
+        tex0 = (uint64_t)f->tbp | (4ull << 14) | ((uint64_t)(prof ? PSM_T8 : PSM_T4) << 20) |
+               (8ull << 26) | (8ull << 30) | (1ull << 34) | (tfx << 35) |
+               ((uint64_t)banco_cbp << 37) | ((uint64_t)PSM_CT16 << 51) | (1ull << 55) |
+               (1ull << 61);                               /* CSM2, carrega a CLUT */
+        clamp = 3u | (3u << 2) |
+                ((uint64_t)((~(um << 3)) & 0xFFu) << 4) | ((uint64_t)((uf & um) << 3) << 14) |
+                ((uint64_t)((~(vm << 3)) & 0xFFu) << 24) | ((uint64_t)((vf & vm) << 3) << 34);
+        *du = 0; *dv = 0;
+    } else if (prof >= 2u) {
         tex0 = (uint64_t)vram_tbp | (16ull << 14) | ((uint64_t)PSM_CT16 << 20) |
                (10ull << 26) | (9ull << 30) | (1ull << 34) | (tfx << 35);
         clamp = 2u | (2u << 2) | ((uint64_t)tx << 4) | ((uint64_t)(tx + 255 > 1023 ? 1023 : tx + 255) << 14) |
@@ -482,12 +630,272 @@ static inline int mesma_chave(const GsrEstado *e, unsigned op_bits, uint32_t clu
     return 0;
 }
 
+/* ---------------- 16:9 largo (0.44.0, ramo largo-16x9; vem do gs_gpu.c do port do Yu-Gi-Oh) ----------------
+ * Com gsr_largo(1), cada área de desenho do tamanho de uma tela (largura 256..640, altura 192..512) ganha
+ * uma imagem larga: a mesma área com uma margem de 1/6 da largura de cada lado (320 -> 428, a conta do
+ * 16:9). Polígonos e linhas são desenhados de novo nela até as bordas largas; sprites (2D) ficam no corte
+ * do 4:3, menos os de cor sólida da largura toda (fades, limpeza), que vão até as bordas. Preenchimentos,
+ * cópias e envios da CPU na área são espelhados no centro (cópia local do GS). A VRAM do PS1 nunca muda:
+ * nada que o jogo lê é diferente. gsr_exibir_em mostra a imagem larga na tela toda (sem as faixas).
+ * Os lados só têm o que o jogo mandou para a GPU: um jogo que descarta o que sai do 4:3 antes (comum nos
+ * de recompilação) deixa os lados em parte vazios. Por isso é escolha de cada port.
+ * A memória vem das últimas fatias do cache de texturas (até 16, deixando 8 para as texturas): 2 imagens
+ * se couberem (320 x 240: 224 KB cada), senão 1 (368 x 480 do Tekken 3: 512 KB). */
+#define LARGO_ALVOS 2
+typedef struct {
+    int usado;
+    unsigned x1, y1, x2, y2, m, fbw, desenhos;
+    uint32_t fbp, carimbo;
+} AlvoLargo;
+static AlvoLargo alvos[LARGO_ALVOS];
+static int largo_on;
+static unsigned largo_cedidas;
+static uint32_t largo_relogio, largo_pool_fbp, largo_pool_pag, largo_tam;   /* em páginas de 8 KB */
+
+static unsigned largo_margem(unsigned w) { return ((w / 6u) + 1u) & ~1u; }
+
+/* Volta FRAME/XYOFFSET/SCISSOR para a VRAM do PS1 (o resto do estado não muda). */
+static void largo_fim(void)
+{
+    reservar(4);
+    tag_ad(3);
+    ad(R_FRAME_2, (uint64_t)vram_fbp | (16ull << 16) | ((uint64_t)PSM_CT16 << 24));
+    ad(R_XYOFFSET_2, (uint64_t)(OFS << 4) | ((uint64_t)(OFS << 4) << 32));
+    ad(R_SCISSOR_2, c_scissor != ~0ull ? c_scissor : 0);
+}
+
+/* Desenho na imagem larga com coordenadas do PS1 (janela = x - x1 + m), corte em [sx0, sx1] da janela. */
+static void largo_inicio(const AlvoLargo *a, unsigned sx0, unsigned sx1)
+{
+    reservar(4);
+    tag_ad(3);
+    ad(R_FRAME_2, (uint64_t)a->fbp | ((uint64_t)a->fbw << 16) | ((uint64_t)PSM_CT16 << 24));
+    ad(R_XYOFFSET_2, ((uint64_t)(OFS + a->x1 - a->m) << 4) | ((uint64_t)((OFS + a->y1) << 4) << 32));
+    ad(R_SCISSOR_2, (uint64_t)sx0 | ((uint64_t)sx1 << 16) | ((uint64_t)(a->y2 - a->y1) << 48));
+}
+
+/* Retângulo de cor sólida na imagem larga, em coordenadas da janela. Deixa TEST/FBA/DTHE/PRIM mudados:
+ * quem chama invalida o estado (c_validos = 0 ou restaura). */
+static void largo_ret(const AlvoLargo *a, unsigned wx, unsigned wy, unsigned ww, unsigned wh, uint64_t cor)
+{
+    unsigned W = a->x2 - a->x1 + 1u + 2u * a->m;
+    if (!ww || !wh) return;
+    largo_inicio(a, 0, W - 1u);
+    reservar(8);
+    tag_ad(7);
+    ad(R_TEST_2, (1u << 16) | (1u << 17));
+    ad(R_FBA_2, 0);
+    ad(R_DTHE, 0);
+    ad(R_PRIM, 6u | (1u << 9));
+    ad(R_RGBAQ, cor);
+    ad(R_XYZ2, xyz((int)(a->x1 - a->m + wx), (int)(a->y1 + wy)));
+    ad(R_XYZ2, xyz((int)(a->x1 - a->m + wx + ww), (int)(a->y1 + wy + wh)));
+    largo_fim();
+}
+
+/* Volta TEST/FBA/DTHE ao que o cache de estado diz (depois de largo_ret). */
+static void largo_restaura_estado(void)
+{
+    reservar(4);
+    tag_ad(3);
+    ad(R_TEST_2, c_test != ~0ull ? c_test : 0);
+    ad(R_FBA_2, (uint64_t)(c_fba > 0));
+    ad(R_DTHE, (uint64_t)(c_dthe > 0));
+}
+
+/* O que a VRAM tem no retângulo vai para o centro da imagem larga (cópia local do GS). Com `lados`, as
+ * mesmas linhas dos lados recebem `cor` quando o retângulo cobre a largura toda. */
+static void largo_copia(AlvoLargo *a, unsigned x, unsigned y, unsigned w, unsigned h, int lados, uint64_t cor)
+{
+    unsigned x0 = x > a->x1 ? x : a->x1, y0 = y > a->y1 ? y : a->y1;
+    unsigned xe = x + w - 1u < a->x2 ? x + w - 1u : a->x2, ye = y + h - 1u < a->y2 ? y + h - 1u : a->y2;
+    if (x0 > xe || y0 > ye) return;
+    reservar(6);
+    tag_ad(4);
+    ad(R_BITBLTBUF, (uint64_t)vram_tbp | (16ull << 16) | ((uint64_t)PSM_CT16 << 24) |
+       ((uint64_t)(a->fbp * 32u) << 32) | ((uint64_t)a->fbw << 48) | ((uint64_t)PSM_CT16 << 56));
+    ad(R_TRXPOS, (uint64_t)x0 | ((uint64_t)y0 << 16) | ((uint64_t)(x0 - a->x1 + a->m) << 32) |
+       ((uint64_t)(y0 - a->y1) << 48));
+    ad(R_TRXREG, (uint64_t)(xe - x0 + 1u) | ((uint64_t)(ye - y0 + 1u) << 32));
+    ad(R_TRXDIR, 2);
+    if (lados && x0 == a->x1 && xe == a->x2) {
+        unsigned w4 = a->x2 - a->x1 + 1u;
+        largo_ret(a, 0, y0 - a->y1, a->m, ye - y0 + 1u, cor);
+        largo_ret(a, w4 + a->m, y0 - a->y1, a->m, ye - y0 + 1u, cor);
+        largo_restaura_estado();
+    }
+}
+
+/* Espelha na imagem larga o que mudou na VRAM (preenchimento, cópia, envio da CPU). */
+static void largo_espelhar(unsigned x, unsigned y, unsigned w, unsigned h, int lados, uint64_t cor)
+{
+    int t;
+    if (!largo_on) return;
+    for (t = 0; t < LARGO_ALVOS; t++)
+        if (alvos[t].usado) largo_copia(&alvos[t], x & 1023u, y & 511u, w, h, lados, cor);
+}
+
+/* A imagem larga da área de desenho de `e`, criada no primeiro uso (começa com o que a VRAM tem e os lados
+ * pretos); NULL fora de uma área do tamanho de uma tela. Chamar ANTES de montar o estado: criar mexe em
+ * TEST/FBA/DTHE/PRIM (invalida o cache de estado). */
+static AlvoLargo *largo_alvo(const GsrEstado *e)
+{
+    unsigned x1 = e->area_ini & 1023u, y1 = (e->area_ini >> 10) & 511u;
+    unsigned x2 = e->area_fim & 1023u, y2 = (e->area_fim >> 10) & 511u, w, h, m, fbw, tam, cabem;
+    int t, velho = 0;
+    AlvoLargo *a;
+    if (x2 < x1 || y2 < y1) return NULL;
+    w = x2 - x1 + 1u; h = y2 - y1 + 1u;
+    if (w < 256u || w > 640u || h < 192u || h > 512u) return NULL;
+    for (t = 0; t < LARGO_ALVOS; t++) {
+        a = &alvos[t];
+        if (a->usado && a->x1 == x1 && a->y1 == y1 && a->x2 == x2 && a->y2 == y2) {
+            a->carimbo = ++largo_relogio;
+            return a;
+        }
+    }
+    m = largo_margem(w);
+    fbw = (w + 2u * m + 63u) / 64u;
+    tam = fbw * ((h + 63u) / 64u);                   /* páginas de 64 x 64 (CT16) */
+    cabem = largo_pool_pag / tam;
+    if (!cabem) return NULL;
+    if (cabem > LARGO_ALVOS) cabem = LARGO_ALVOS;
+    if (tam != largo_tam) {                          /* outro tamanho de tela: recomeça a divisão */
+        for (t = 0; t < LARGO_ALVOS; t++) alvos[t].usado = 0;
+        largo_tam = tam;
+    }
+    for (t = 0; t < (int)cabem; t++) {
+        if (!alvos[t].usado) { velho = t; break; }
+        if (alvos[t].carimbo < alvos[velho].carimbo) velho = t;
+    }
+    a = &alvos[velho];
+    a->usado = 1;
+    a->x1 = x1; a->y1 = y1; a->x2 = x2; a->y2 = y2;
+    a->m = m;
+    a->fbw = fbw;
+    a->fbp = largo_pool_fbp + (uint32_t)velho * tam;
+    a->desenhos = 0;
+    a->carimbo = ++largo_relogio;
+    largo_ret(a, 0, 0, w + 2u * m, h, rgba(0, 0, 0, 0));
+    largo_copia(a, x1, y1, w, h, 0, 0);
+    c_validos = 0;
+    chave_valida = 0;
+    return a;
+}
+
+/* Desenha de novo na imagem larga o pacote que acabou de ir para a fila (nq qwords a partir de pac,
+ * cópia local). corte: 1 = só o 4:3 (sprites). */
+static void largo_repetir(AlvoLargo *a, const uint64_t *pac, unsigned nq, int corte)
+{
+    unsigned w = a->x2 - a->x1 + 1u;
+    largo_inicio(a, corte ? a->m : 0u, corte ? a->m + w - 1u : w + 2u * a->m - 1u);
+    reservar(nq);
+    memcpy(fila_ptr(), pac, nq * 16u);
+    fila_n += nq;
+    largo_fim();
+    a->desenhos++;
+}
+
+/* O mesmo, a partir do pacote na fila (UCAB): sync.l para as escritas saírem do buffer antes de ler. */
+static void largo_pacote(AlvoLargo *a, const uint64_t *p0, unsigned nq, int corte)
+{
+    uint64_t pac[2 * 16];
+    if (nq > 16u) return;
+    __asm__ volatile("sync.l" ::: "memory");
+    memcpy(pac, p0, nq * 16u);
+    largo_repetir(a, pac, nq, corte);
+}
+
+/* Liga/desliga. Ligar cede as últimas fatias do cache (texturas de 4/8 bits) para as 2 imagens largas;
+ * 0 se não houver fatias que bastem (fica como estava). */
+int gsr_largo(int ligado)
+{
+    unsigned i, precisa;
+    static int falhou;                                   /* não tenta de novo a cada quadro */
+    if (!ligado == !largo_on) return 1;
+    if (ligado && falhou) return 0;
+    gsr_flush();
+    dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    if (ligado) {
+        precisa = n_fatias > 8u ? n_fatias - 8u : 0u;
+        if (precisa > 16u) precisa = 16u;
+        if (precisa < 4u) {                              /* 4 fatias = 32 páginas: 1 imagem de 320 x 240 */
+            printf("gs_render: sem fatias para o 16:9 largo (%u)\n", n_fatias);
+            falhou = 1;
+            return 0;
+        }
+        n_fatias -= precisa;
+        largo_cedidas = precisa;
+        largo_pool_fbp = fatias[n_fatias].tbp * 256u / 8192u;
+        largo_pool_pag = precisa * 8u;
+        largo_tam = 0;
+        for (i = 0; i < LARGO_ALVOS; i++) alvos[i].usado = 0;
+        for (i = n_fatias; i < n_fatias + precisa; i++) { fatias[i].prof = -1; fatias[i].uso = 0; }
+        largo_on = 1;
+        printf("gs_render: 16:9 largo ligado (%u fatias do cache, %u páginas)\n", precisa, largo_pool_pag);
+    } else {
+        for (i = n_fatias; i < n_fatias + largo_cedidas; i++) { fatias[i].prof = -1; fatias[i].uso = 0; }
+        n_fatias += largo_cedidas;
+        largo_cedidas = 0;
+        largo_on = 0;
+        memset(alvos, 0, sizeof(alvos));
+    }
+    ultima_fatia = NULL;
+    textura_versao++;
+    c_validos = 0;
+    chave_valida = 0;
+    return 1;
+}
+int gsr_largo_ligado(void) { return largo_on; }
+
+/* 0.46.0: para o port que mostra a tela por conta própria (o Yu-Gi-Oh liga o PCRTC direto na memória do GS):
+ * a imagem larga da área de desenho que começa em (x, y), com largura w e pelo menos h linhas. Devolve 1 e
+ * fbp (páginas de 8 KB), fbw (em 64 px) e a margem de cada lado; 0 se não houver. Se nada foi desenhado nela
+ * desde a última vez (vídeo, imagem posta direto na VRAM), pinta os lados de preto (ficariam velhos). */
+int gsr_largo_imagem(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *fbp, unsigned *fbw, unsigned *margem)
+{
+    int t;
+    if (!largo_on) return 0;
+    x &= 1023u; y &= 511u;
+    for (t = 0; t < LARGO_ALVOS; t++) {
+        AlvoLargo *a = &alvos[t];
+        if (!a->usado || a->x1 != x || a->y1 != y || a->x2 - a->x1 + 1u != w || a->y2 - a->y1 + 1u < h) continue;
+        if (!a->desenhos) {
+            unsigned ah = a->y2 - a->y1 + 1u;
+            largo_ret(a, 0, 0, a->m, ah, rgba(0, 0, 0, 0));
+            largo_ret(a, w + a->m, 0, a->m, ah, rgba(0, 0, 0, 0));
+            c_validos = 0;
+            chave_valida = 0;
+        }
+        a->desenhos = 0;
+        *fbp = a->fbp; *fbw = a->fbw; *margem = a->m;
+        return 1;
+    }
+    return 0;
+}
+
+/* 0.46.0: gsr_init de novo começa sem bancos e sem o largo (as fatias voltam todas para o cache). */
+static void reiniciar_extras(void)
+{
+    unsigned i;
+    banco_mem = 0; banco_px = NULL; banco_id = 0; banco_ger = 0;
+    b15_id = -1; bclut_id = -1;
+    largo_on = 0; largo_cedidas = 0; largo_tam = 0;
+    memset(alvos, 0, sizeof(alvos));
+    for (i = 0; i < MAX_FATIAS; i++) { fatias[i].prof = -1; fatias[i].uso = 0; fatias[i].banco = 0; }
+    ultima_fatia = NULL;
+    chave_valida = 0;
+    c_validos = 0;
+    textura_versao++;
+}
+
 /* ---------------- primitivas ---------------- */
 void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, uint32_t clut)
 {
     int tex = (op & 4u) != 0, semi = (op & 2u) != 0, gouraud = (op & 16u) != 0;
     int du = 0, dv = 0, i, a = tex ? 0x80 : 0x7F;
     uint64_t prim = 4u /* tristrip */ | (1u << 9) /* CTXT 2 */ | (1u << 8) /* UV */;
+    AlvoLargo *la = largo_on ? largo_alvo(e) : NULL;     /* 0.44.0: antes do estado (criar mexe nele) */
     desenhou_desde_flush = 1;
     /* op relevante para o estado: semi, textura, bruto, gouraud (dither) */
     /* textura de 15 bits ignora a CLUT (lixo no pacote não troca o estado) */
@@ -513,6 +921,7 @@ void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, u
             for (i = 0; i < 4; i++) { xs[i] = v[i].x; ys[i] = v[i].y; us[i] = v[i].u; vs[i] = v[i].v; }
             meio = meio_texel_quad(xs, ys, us, vs);
         }
+        uint64_t *p0 = p;
         if (tex && (op & 1u)) cor0 = rgba(0x80, 0x80, 0x80, a);
         p[0] = (uint64_t)k | (1ull << 60); p[1] = 0xEull;
         p[2] = prim; p[3] = R_PRIM;
@@ -529,6 +938,7 @@ void gsr_poligono(const GsrEstado *e, const GsrVertice *v, int n, unsigned op, u
             p += 2;
         }
         fila_n += 1u + k;
+        if (la) largo_pacote(la, p0, 1u + k, 0);
     }
 }
 
@@ -546,6 +956,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
     uint32_t a = tex ? 0x80u : 0x7Fu;
     uint64_t prim = 4u | (1u << 9) | (1u << 8);
     const uint32_t *q = pk + 1;
+    AlvoLargo *la;
     cor[0] = pk[0];
     for (i = 0; i < n; i++) {
         uint32_t pos;
@@ -563,6 +974,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
         if (ys[i] > maxy) maxy = ys[i];
     }
     if (maxx - minx > 1023 || maxy - miny > 511) return;
+    la = largo_on ? largo_alvo(e) : NULL;
     desenhou_desde_flush = 1;
     if (!mesma_chave(e, (op & 0x17u) | 0x100u, (tex && ((e->modo >> 7) & 3u) < 2u) ? clut : 0u)) {
         estado_comum(e, semi, tex, gouraud && (e->modo & 0x200u));
@@ -585,6 +997,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
             for (i = 0; i < 4u; i++) { us[i] = (int)(uvw[i] & 255u); vs[i] = (int)((uvw[i] >> 8) & 255u); }
             meio = meio_texel_quad(xs, ys, us, vs);
         }
+        uint64_t *p0 = p;
         p[0] = (uint64_t)k | (1ull << 60); p[1] = 0xEull;
         p[2] = prim; p[3] = R_PRIM;
         p += 4;
@@ -602,6 +1015,7 @@ void gsr_poligono_pk(const GsrEstado *e, const uint32_t *pk, unsigned op, uint32
             p += 2;
         }
         fila_n += 1u + k;
+        if (la) largo_pacote(la, p0, 1u + k, 0);
     }
 }
 
@@ -609,8 +1023,10 @@ void gsr_sprite(const GsrEstado *e, const GsrVertice *p, int w, int h, unsigned 
 {
     int tex = (op & 4u) != 0, semi = (op & 2u) != 0;
     int du = 0, dv = 0, a = tex ? 0x80 : 0x7F, r = p->r, g = p->g, b = p->b;
-    uint64_t prim = 6u /* sprite */ | (1u << 9) | (1u << 8);
+    uint64_t prim = 6u /* sprite */ | (1u << 9) | (1u << 8), *p0;
+    AlvoLargo *la;
     if (!w || !h) return;
+    la = largo_on ? largo_alvo(e) : NULL;
     desenhou_desde_flush = 1;
     if (!mesma_chave(e, (op & 0x07u) | 0x200u, (tex && ((e->modo >> 7) & 3u) < 2u) ? clut : 0u)) {
         estado_comum(e, semi, tex, 0);
@@ -622,6 +1038,7 @@ void gsr_sprite(const GsrEstado *e, const GsrVertice *p, int w, int h, unsigned 
     if (semi) prim |= 1u << 6;
     if (tex && (op & 1u)) r = g = b = 0x80;
     reservar(9);
+    p0 = fila_ptr();
     tag_ad(tex ? 6u : 4u);
     ad(R_PRIM, prim);
     ad(R_RGBAQ, rgba(r, g, b, a));
@@ -636,24 +1053,43 @@ void gsr_sprite(const GsrEstado *e, const GsrVertice *p, int w, int h, unsigned 
     ad(R_XYZ2, xyz(p->x, p->y));
     if (tex) ad(R_UV, uv(p->u + du + w, p->v + dv + h) + MEIO_TEXEL);
     ad(R_XYZ2, xyz(p->x + w, p->y + h));
+    if (la) {
+        /* 0.44.0: sprites no corte do 4:3; os de cor sólida da largura toda (fade, limpeza) até as bordas */
+        if (!tex && p->x <= (int)la->x1 && p->x + w > (int)la->x2) {
+            int m = (int)la->m;
+            largo_inicio(la, 0, la->x2 - la->x1 + 2u * la->m);
+            reservar(6);
+            tag_ad(4);
+            ad(R_PRIM, prim);
+            ad(R_RGBAQ, rgba(r, g, b, a));
+            ad(R_XYZ2, xyz(p->x - m, p->y));
+            ad(R_XYZ2, xyz(p->x + w + m, p->y + h));
+            largo_fim();
+            la->desenhos++;
+        } else largo_pacote(la, p0, tex ? 7u : 5u, 1);
+    }
 }
 
 void gsr_linha(const GsrEstado *e, const GsrVertice *p, const GsrVertice *q, unsigned op)
 {
     int semi = (op & 2u) != 0, gouraud = (op & 16u) != 0;
     uint64_t prim = 1u /* linha */ | (1u << 9) | (1u << 8);
+    AlvoLargo *la = largo_on ? largo_alvo(e) : NULL;
+    uint64_t *p0;
     chave_valida = 0;
     desenhou_desde_flush = 1;       /* V51: textura de 15 bits lida depois precisa de TEXFLUSH */
     estado_comum(e, semi, 0, 0);
     if (gouraud) prim |= 1u << 3;
     if (semi) prim |= 1u << 6;
     reservar(7);
+    p0 = fila_ptr();
     tag_ad(5);
     ad(R_PRIM, prim);
     ad(R_RGBAQ, rgba(p->r, p->g, p->b, 0x7F));
     ad(R_XYZ2, (uint64_t)(coord(p->x) + 8u) | ((uint64_t)(coord(p->y) + 8u) << 16));
     ad(R_RGBAQ, gouraud ? rgba(q->r, q->g, q->b, 0x7F) : rgba(p->r, p->g, p->b, 0x7F));
     ad(R_XYZ2, (uint64_t)(coord(q->x) + 8u) | ((uint64_t)(coord(q->y) + 8u) << 16));
+    if (la) largo_pacote(la, p0, 6u, 0);
 }
 
 void gsr_preencher(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t cor)
@@ -678,7 +1114,9 @@ void gsr_preencher(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t cor)
     ad(R_TEST_2, c_test != ~0ull ? c_test : 0);
     ad(R_FBA_2, (uint64_t)(c_fba > 0));
     if (c_dthe > 0) { reservar(2); tag_ad(1); ad(R_DTHE, 1); }
+    largo_espelhar(x, y, w, h, 1, rgba((int)r, (int)g, (int)b, 0));
     invalidar(x, y, w, h);
+    marcar_gs(x, y, x1, y1);
     chave_valida = 0;
 }
 
@@ -731,7 +1169,9 @@ static void copiar_pedaco(unsigned sx, unsigned sy, unsigned dx, unsigned dy, un
        ((uint64_t)dy << 48) | ((uint64_t)dir << 59));
     ad(R_TRXREG, (uint64_t)w | ((uint64_t)h << 32));
     ad(R_TRXDIR, 2);
+    largo_espelhar(dx, dy, w, h, 0, 0);
     invalidar(dx, dy, w, h);
+    marcar_gs(dx, dy, dx + w - 1u, dy + h - 1u);
 }
 
 void gsr_enviar(const uint16_t *sombra, unsigned x, unsigned y, unsigned w, unsigned h)
@@ -765,7 +1205,9 @@ void gsr_enviar(const uint16_t *sombra, unsigned x, unsigned y, unsigned w, unsi
             upload_imagem(vram_tbp, 16, PSM_CT16, x, y, w, h,
                           &sombra[y * 1024u + x], 2048u, bytes_linha);
     }
+    largo_espelhar(x, y, w, h, 0, 0);
     invalidar(x, y, w, h);
+    desmarcar_gs(x, y, w, h);
 }
 
 /* 0.37.0 (vídeo da abertura do Yu-Gi-Oh engasgando; o envio das faixas ao GS era 9% do tempo no PS2 real):
@@ -807,6 +1249,68 @@ void gsr_enviar_adiado(const uint16_t *sombra, unsigned x, unsigned y, unsigned 
         if (y + h > adi_y1) adi_y1 = y + h;
     }
     invalidar(x, y, w, h);
+    desmarcar_gs(x, y, w, h);
+}
+
+/* ---------------- 0.47.0: leitura de volta (GS -> RAM), vinda do port do Yu-Gi-Oh ---------------- */
+int gsr_gs_mais_novo(unsigned x, unsigned y, unsigned w, unsigned h)
+{
+    unsigned bx, by;
+    unsigned x1, y1;
+    if (!g_gsr_ativo || !w || !h) return 0;
+    x &= 1023u; y &= 511u;
+    x1 = x + w - 1u > 1023u ? 1023u : x + w - 1u;   /* sem dar a volta: até a borda */
+    y1 = y + h - 1u > 511u ? 511u : y + h - 1u;
+    for (by = y >> 5; by <= y1 >> 5; by++)
+        for (bx = x >> 6; bx <= x1 >> 6; bx++)
+            if (gs_novo[by * 16u + bx]) return 1;
+    return 0;
+}
+
+/* O GS manda a imagem pelo VIF1 virado ao contrário (BUSDIR), como no port do Yu-Gi-Oh desde a v0.1 (testado
+ * no PS2 real). Espera tudo o que está na fila (e o envio adiado) ir antes. */
+#define GSR_VIF1_STAT ((volatile uint32_t *)0x10003C00)
+#define GSR_D1_CHCR ((volatile uint32_t *)0x10009000)
+#define GSR_D1_MADR ((volatile uint32_t *)0x10009010)
+#define GSR_D1_QWC ((volatile uint32_t *)0x10009020)
+#define GSR_BUSDIR ((volatile uint64_t *)0x12001040)
+int gsr_ler(uint32_t bytes, unsigned fbw, unsigned x, unsigned y, unsigned w, unsigned h, uint16_t *saida)
+{
+    unsigned qwc = (w * h * 2u + 15u) / 16u, espera = 0;
+    int ok;
+    if (!g_gsr_ativo || !w || !h) return 0;
+    reservar(7);
+    tag_ad(5);
+    ad(R_BITBLTBUF, (uint64_t)(bytes / 256u) | ((uint64_t)fbw << 16) | ((uint64_t)PSM_CT16 << 24));
+    ad(R_TRXPOS, (uint64_t)x | ((uint64_t)y << 16));
+    ad(R_TRXREG, (uint64_t)w | ((uint64_t)h << 32));
+    ad(R_FINISH, 0);
+    ad(R_TRXDIR, 1);
+    gsr_flush();
+    dmaKit_wait(DMA_CHANNEL_GIF, 0);
+    FlushCache(0);
+    *GSR_VIF1_STAT = 1u << 23;            /* FDR: o VIF1 lê do GS */
+    *GSR_BUSDIR = 1;
+    *GSR_D1_QWC = qwc;
+    *GSR_D1_MADR = (uint32_t)(uintptr_t)saida & 0x0FFFFFFFu;
+    *GSR_D1_CHCR = 0x100;                 /* começa, para a memória */
+    while ((*GSR_D1_CHCR & 0x100) && ++espera < 50000000u) {}
+    ok = espera < 50000000u;
+    espera = 0;
+    while (((*GSR_VIF1_STAT >> 24) & 0x1Fu) && ++espera < 50000000u) {}
+    *GSR_VIF1_STAT = 0;
+    *GSR_BUSDIR = 0;
+    FlushCache(0);
+    reservar(3);
+    tag_ad(1);
+    ad(R_TRXDIR, 3);
+    if (!ok) printf("gs_render: leitura do GS %u,%u %ux%u travou\n", x, y, w, h);
+    return ok;
+}
+
+int gsr_ler_vram(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t *saida)
+{
+    return gsr_ler(vram_fbp * 8192u, 16u, x, y, w, h, saida);
 }
 
 /* A sombra também é usada ao montar páginas do cache. */
@@ -819,8 +1323,47 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
     gsr_exibir_em(tela_bytes, tela_fbw, tela_psm, 0u, tela_w, tela_h, x, y, w, h);
 }
 
+/* Faixas de sprites texturizados: a área (x, y, w, h) da textura (tbp, tbw) vai para as linhas [ty0, ty0 + th) da
+ * tela, colunas [tx, tx + tw). Em faixas de 32 linhas da tela (sprites grandes texturizados no GS são mais lentos
+ * e, no teste, a amostragem travava depois de ~100 linhas). 0.33.0: e em colunas de 32 pixels, cada uma com o U
+ * do começo e do fim calculado exato: num sprite da largura toda o GS acumula o erro do passo de U ao longo da
+ * linha, e com a escala 512 -> 640 a amostra do lado direito trocava de texel conforme o buffer do jogo (x=0 ou
+ * x=512): as colunas da direita tremiam a cada quadro. */
+static void exibir_faixas(uint32_t tbp, unsigned tbw, uint64_t clamp, unsigned x, unsigned y, unsigned w, unsigned h,
+                          unsigned tx, unsigned tw, unsigned ty0, unsigned th, uint32_t meio_u, uint32_t meio_v)
+{
+    unsigned faixa, col, n = (th + 31u) / 32u, m = (tw + 31u) / 32u;
+    reservar(4);
+    tag_ad(3);
+    ad(R_CLAMP_2, clamp);
+    ad(R_TEX0_2, (uint64_t)tbp | ((uint64_t)tbw << 14) | ((uint64_t)PSM_CT16 << 20) |
+                 (10ull << 26) | (9ull << 30) | (1ull << 35));      /* DECAL, RGB */
+    ad(R_PRIM, 6u | (1u << 4) | (1u << 8) | (1u << 9));
+    reservar(1u + n * m * 4u);
+    tag_ad(n * m * 4u);
+    for (faixa = 0; faixa < n; faixa++) {
+        unsigned y0 = faixa * 32u, y1 = y0 + 32u > th ? th : y0 + 32u;
+        /* V em 1/16 de texel: y + h * linha / th (+ meio pixel) */
+        uint32_t v0 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y0) / th) + meio_v;
+        uint32_t v1 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y1) / th) + meio_v;
+        for (col = 0; col < m; col++) {
+            unsigned x0 = col * 32u, x1 = x0 + 32u > tw ? tw : x0 + 32u;
+            uint32_t u0 = (x << 4) + (uint32_t)(((uint64_t)(w << 4) * x0) / tw) + meio_u;
+            uint32_t u1 = (x << 4) + (uint32_t)(((uint64_t)(w << 4) * x1) / tw) + meio_u;
+            if (u0 > 16383u) u0 = 16383u;
+            if (u1 > 16383u) u1 = 16383u;
+            ad(R_UV, (uint64_t)u0 | ((uint64_t)v0 << 16));
+            ad(R_XYZ2, (uint64_t)((x0 + tx) << 4) | ((uint64_t)((y0 + ty0) << 4) << 16));
+            ad(R_UV, (uint64_t)u1 | ((uint64_t)v1 << 16));
+            ad(R_XYZ2, (uint64_t)((x1 + tx) << 4) | ((uint64_t)((y1 + ty0) << 4) << 16));
+        }
+    }
+}
+
 /* 0.36.0: o mesmo, com a imagem a partir da coluna tela_x do buffer (16:9 no 480p: imagem 4:3 de 480
- * pontos no meio dos 640, faixas pretas dos lados). */
+ * pontos no meio dos 640, faixas pretas dos lados).
+ * 0.44.0: com o 16:9 largo, a imagem larga da área de desenho que está na área exibida vai por cima, nas
+ * linhas dela, na largura toda do buffer (o Tekken 3 desenha em 0,20-367,467 e mostra 0,0-367,479). */
 void gsr_exibir_em(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_x, unsigned tela_w,
                    unsigned tela_h, unsigned x, unsigned y, unsigned w, unsigned h)
 {
@@ -829,9 +1372,18 @@ void gsr_exibir_em(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, un
      * amostra em cima da borda de um texel pode cair no vizinho, e a última
      * linha/coluna lia a VRAM fora da tela */
     uint64_t clamp = 0;                 /* REPEAT: a área que dá a volta na VRAM continua do outro lado */
-    uint32_t meio_u, meio_v, u_fim, tbp_exibir;
+    uint32_t meio_u, meio_v, tbp_exibir;
+    unsigned tela_toda = tela_w + 2u * tela_x;
+    AlvoLargo *la = NULL;
     if (!w || !h || !tela_w || !tela_h) return;
     x &= 1023u; y &= 511u;
+    if (largo_on) {
+        int t;
+        for (t = 0; t < LARGO_ALVOS && !la; t++) {
+            AlvoLargo *a = &alvos[t];
+            if (a->usado && a->x1 == x && a->x2 - a->x1 + 1u == w && a->y1 >= y && a->y1 < y + h) la = a;
+        }
+    }
     /* 0.33.0: com o começo da área exibida em página inteira (64x64 no
      * CT16), a textura passa a começar nela (TBP0 deslocado) e o U/V sai de
      * 0: os dois buffers do jogo (x=0 e x=512) dão exatamente as mesmas
@@ -846,68 +1398,69 @@ void gsr_exibir_em(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, un
 #define GSR_EXIBIR_PAGINA 0
 #endif
 #endif
-    if (GSR_EXIBIR_PAGINA && !(x & 63u) && !(y & 63u) && x + w <= 1024u && y + h <= 512u) {
-        tbp_exibir = vram_tbp + (((y >> 6) * 16u) + (x >> 6)) * 32u;
-        x = 0; y = 0;
-    } else tbp_exibir = vram_tbp;
-    meio_u = (w * 8u) / tela_w; meio_v = (h * 8u) / tela_h;
-    /* 0.33.0 (lado direito tremendo): 512 -> 640 (0,8 texel por pixel) com a
-     * amostra no centro do pixel cai em 0,4 / 1,2 / 2,0 / 2,8 / 3,6: uma em
-     * cima da borda do texel. Com o buffer do PS1 em x=0 a conta do GS dava um
-     * texel e com o buffer em x=512 dava o vizinho: a cada quadro (troca de
-     * buffer do jogo) as colunas da metade direita pulavam de um lado para o
-     * outro. Fora da escala inteira a amostra começa em 1/8 de texel: as
-     * posições ficam a >= 1/16 de texel das bordas. */
-    if (w * 2u != tela_w && w != tela_w) meio_u = 2u;
-    if (x + w <= 1024u) clamp |= 2u | ((uint64_t)x << 4) | ((uint64_t)(x + w - 1u) << 14);
-    if (y + h <= 512u) clamp |= (2u << 2) | ((uint64_t)y << 24) | ((uint64_t)(y + h - 1u) << 34);
-    /* U tem 14 bits (10.4): x + w = 1024 passaria de 16383 */
-    u_fim = ((x + w) << 4) + meio_u;
-    if (u_fim > 16383u) u_fim = 16383u;
-    reservar(16);
-    tag_ad(11);
-    ad(R_PRMODECONT, 1);            /* V51: PRIM manda nos atributos (o gsKit pode ter mudado) */
-    ad(R_CLAMP_2, clamp);
-    ad(R_TEX1_2, 0);
-    ad(R_FRAME_2, (uint64_t)(tela_bytes / 8192u) | ((uint64_t)tela_fbw << 16) | ((uint64_t)tela_psm << 24));
-    ad(R_XYOFFSET_2, 0);
-    ad(R_SCISSOR_2, (uint64_t)tela_x | (uint64_t)(tela_x + tela_w - 1u) << 16 | (uint64_t)(tela_h - 1u) << 48);
-    ad(R_TEST_2, (1u << 16) | (1u << 17));
-    ad(R_DTHE, 0);
-    ad(R_FBA_2, 0);
-    ad(R_TEXFLUSH, 0);
-    ad(R_TEX0_2, (uint64_t)tbp_exibir | (16ull << 14) | ((uint64_t)PSM_CT16 << 20) |
-                 (10ull << 26) | (9ull << 30) | (1ull << 35));      /* DECAL, RGB */
-    /* em faixas de 32 linhas da tela (sprites grandes texturizados no GS
-     * são mais lentos e, no teste, a amostragem travava depois de ~100 linhas).
-     * 0.33.0: e em colunas de 32 pixels, cada uma com o U do começo e do fim
-     * calculado exato: num sprite da largura toda o GS acumula o erro do passo
-     * de U ao longo da linha, e com a escala 512 -> 640 a amostra do lado
-     * direito trocava de texel conforme o buffer do jogo (x=0 ou x=512): as
-     * colunas da direita tremiam a cada quadro. */
     {
-        unsigned faixa, col, n = (tela_h + 31u) / 32u, m = (tela_w + 31u) / 32u;
-        reservar(2u + n * m * 4u);
-        tag_ad(1u + n * m * 4u);
-        ad(R_PRIM, 6u | (1u << 4) | (1u << 8) | (1u << 9));
-        for (faixa = 0; faixa < n; faixa++) {
-            unsigned y0 = faixa * 32u, y1 = y0 + 32u > tela_h ? tela_h : y0 + 32u;
-            /* V em 1/16 de texel: y + h * linha / tela_h (+ meio pixel) */
-            uint32_t v0 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y0) / tela_h) + meio_v;
-            uint32_t v1 = (y << 4) + (uint32_t)(((uint64_t)(h << 4) * y1) / tela_h) + meio_v;
-            for (col = 0; col < m; col++) {
-                unsigned x0 = col * 32u, x1 = x0 + 32u > tela_w ? tela_w : x0 + 32u;
-                uint32_t u0 = (x << 4) + (uint32_t)(((uint64_t)(w << 4) * x0) / tela_w) + meio_u;
-                uint32_t u1 = (x << 4) + (uint32_t)(((uint64_t)(w << 4) * x1) / tela_w) + meio_u;
-                if (u0 > 16383u) u0 = 16383u;
-                if (u1 > 16383u) u1 = 16383u;
-                ad(R_UV, (uint64_t)u0 | ((uint64_t)v0 << 16));
-                ad(R_XYZ2, (uint64_t)((x0 + tela_x) << 4) | ((uint64_t)(y0 << 4) << 16));
-                ad(R_UV, (uint64_t)u1 | ((uint64_t)v1 << 16));
-                ad(R_XYZ2, (uint64_t)((x1 + tela_x) << 4) | ((uint64_t)(y1 << 4) << 16));
+        unsigned xv = x, yv = y;
+        if (GSR_EXIBIR_PAGINA && !(x & 63u) && !(y & 63u) && x + w <= 1024u && y + h <= 512u) {
+            tbp_exibir = vram_tbp + (((y >> 6) * 16u) + (x >> 6)) * 32u;
+            xv = 0; yv = 0;
+        } else tbp_exibir = vram_tbp;
+        meio_u = (w * 8u) / tela_w; meio_v = (h * 8u) / tela_h;
+        /* 0.33.0 (lado direito tremendo): 512 -> 640 (0,8 texel por pixel) com a
+         * amostra no centro do pixel cai em 0,4 / 1,2 / 2,0 / 2,8 / 3,6: uma em
+         * cima da borda do texel. Com o buffer do PS1 em x=0 a conta do GS dava um
+         * texel e com o buffer em x=512 dava o vizinho: a cada quadro (troca de
+         * buffer do jogo) as colunas da metade direita pulavam de um lado para o
+         * outro. Fora da escala inteira a amostra começa em 1/8 de texel: as
+         * posições ficam a >= 1/16 de texel das bordas. */
+        if (w * 2u != tela_w && w != tela_w) meio_u = 2u;
+        if (xv + w <= 1024u) clamp |= 2u | ((uint64_t)xv << 4) | ((uint64_t)(xv + w - 1u) << 14);
+        if (yv + h <= 512u) clamp |= (2u << 2) | ((uint64_t)yv << 24) | ((uint64_t)(yv + h - 1u) << 34);
+        reservar(10);
+        tag_ad(8);
+        ad(R_PRMODECONT, 1);            /* V51: PRIM manda nos atributos (o gsKit pode ter mudado) */
+        ad(R_TEX1_2, 0);
+        ad(R_FRAME_2, (uint64_t)(tela_bytes / 8192u) | ((uint64_t)tela_fbw << 16) | ((uint64_t)tela_psm << 24));
+        ad(R_XYOFFSET_2, 0);
+        ad(R_SCISSOR_2, (uint64_t)(la ? 0u : tela_x) | (uint64_t)((la ? tela_toda : tela_x + tela_w) - 1u) << 16 |
+                        (uint64_t)(tela_h - 1u) << 48);
+        ad(R_TEST_2, (1u << 16) | (1u << 17));
+        ad(R_DTHE, 0);
+        ad(R_FBA_2, 0);
+        if (la) {
+            /* nada desenhado desde a última vez (vídeo, imagem direto na VRAM): os lados estão velhos */
+            if (!la->desenhos) {
+                unsigned ah = la->y2 - la->y1 + 1u, wa = la->x2 - la->x1 + 1u;
+                largo_ret(la, 0, 0, la->m, ah, rgba(0, 0, 0, 0));
+                largo_ret(la, wa + la->m, 0, la->m, ah, rgba(0, 0, 0, 0));
+                reservar(4);
+                tag_ad(3);
+                ad(R_FRAME_2, (uint64_t)(tela_bytes / 8192u) | ((uint64_t)tela_fbw << 16) | ((uint64_t)tela_psm << 24));
+                ad(R_XYOFFSET_2, 0);
+                ad(R_SCISSOR_2, (uint64_t)(tela_toda - 1u) << 16 | (uint64_t)(tela_h - 1u) << 48);
+                reservar(4);
+                tag_ad(3);
+                ad(R_TEST_2, (1u << 16) | (1u << 17));
+                ad(R_DTHE, 0);
+                ad(R_FBA_2, 0);
             }
+            la->desenhos = 0;
         }
-        (void)u_fim;
+        reservar(2);
+        tag_ad(1);
+        ad(R_TEXFLUSH, 0);
+        exibir_faixas(tbp_exibir, 16u, clamp, xv, yv, w, h, tela_x, tela_w, 0, tela_h, meio_u, meio_v);
+    }
+    if (la) {
+        /* a imagem larga nas linhas da área de desenho, na largura toda */
+        unsigned ah = la->y2 - la->y1 + 1u, wl = w + 2u * la->m, ty0, ty1;
+        uint64_t cl;
+        if (la->y1 + ah > y + h) ah = y + h - la->y1;
+        ty0 = (unsigned)(((uint64_t)(la->y1 - y) * tela_h) / h);
+        ty1 = (unsigned)(((uint64_t)(la->y1 - y + ah) * tela_h) / h);
+        cl = 2u | ((uint64_t)(wl - 1u) << 14) | (2u << 2) | ((uint64_t)(ah - 1u) << 34);
+        if (ty1 > ty0)
+            exibir_faixas(la->fbp * 32u, la->fbw, cl, 0, 0, wl, ah, 0, tela_toda, ty0, ty1 - ty0,
+                          wl * 2u != tela_toda && wl != tela_toda ? 2u : (wl * 8u) / tela_toda, meio_v);
     }
     c_validos = 0;              /* base() restaura FRAME_2 etc. */
     gsr_flush();

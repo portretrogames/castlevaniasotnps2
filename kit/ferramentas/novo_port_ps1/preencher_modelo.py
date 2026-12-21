@@ -4,7 +4,7 @@
 (novo_port_ps1.sh, etapa ps2) Troca os marcadores @...@ do modelo
 kit/modelos/port_ps1_recomp pelos valores do jogo. Acha duas rotinas da Psy-Q
 pelos bytes das do Tekken 3 (instruções com endereço/constante mascarados):
-  v_wait da libetc (80085B20 no Tekken; ajuste V48 do transformar_gerado.py)
+  v_wait da libetc (80085B20 no Tekken; ajuste V48, VWAIT em tools/jogo_transformar.py)
   tratador do VBlank da libpad (80092D34 no Tekken; JOGO_PAD_VBLANK do jogo.h)
 """
 import argparse, os, re, shlex, struct, sys
@@ -65,13 +65,10 @@ for raiz, _, arqs in os.walk(a.pasta):
         if r != s: open(p, "w", encoding="utf-8").write(r)
 
 if a.sem_v56:
-    p = os.path.join(a.pasta, "tools/transformar_gerado.py")
-    s = open(p, encoding="utf-8").read()
-    fim = "_BITS[m.group(1)], m.group(2) or '0'), s)\n"
-    i = s.index("s, _n_pw = re.subn(r'ps2_fast_write_")
-    f = s.index(fim, s.index("s, _n_pr = re.subn(")) + len(fim)
-    s = s[:i] + "# V56 desligado (--sem-v56: pilhas trocadas à mão, $sp usado como dado)\n_n_pw = _n_pr = 0\n" + s[f:]
-    open(p, "w", encoding="utf-8").write(s)
+    # kit 0.41: o motor é do kit (ps1/ferramentas/transformar_gerado.py); o jogo só diz que não quer
+    p = os.path.join(a.pasta, "tools/jogo_transformar.py")
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("\n# --sem-v56: pilhas trocadas à mão, $sp usado como dado\nPILHA_DIRETA = False\n")
     print("   V56 desligado")
 
 sobra = set()

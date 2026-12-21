@@ -31,7 +31,7 @@ Se parar numa etapa: corrigir e `--destino "<pasta>" --etapa <etapa>`.
   as faixas (o script avisa).
 - **"strict falhou"**: normal; refaz sem strict e o que faltar vai para o interpretador do kit.
 - **`v_wait`/`VBlank da libpad` "não achado"**: o jogo usa outra versão da Psy-Q. Achar pelo `rg_psyq`
-  ou no Ghidra e pôr no `jogo.h` (`JOGO_PAD_VBLANK`) e no `transformar_gerado.py` (V48).
+  ou no Ghidra e pôr no `jogo.h` (`JOGO_PAD_VBLANK`) e em `tools/jogo_transformar.py` (VWAIT, V48).
 
 ## 2. Primeiro boot (PCSX2, depois console)
 
@@ -48,10 +48,11 @@ PASSA dos Crash em 18/12 eram a tela Apoie).
 | "função não achada 0x8xxxxxxx" | função chamada por ponteiro, sem semente | endereço em `<pasta>/sementes.txt`, `--etapa preparar` |
 | "MEM: acesso fora do mapa … em xxxxxxxx" no log de diagnóstico | o jogo lê/escreve um endereço que o kit não imita | ver qual é (BIOS ROM `BFC…`, expansão `1F00…`) e imitar em `ps1/memory.c`; ex.: região da BIOS em `BFC7FF52` (Yu-Gi-Oh FM, 0.35.1) |
 | volta ao navegador do PS2 logo no começo | chamada da BIOS sem tratamento (`abort()`) | ELF de diagnóstico: `make EE_BIN=diag.elf DIAG_CF=-DPORT_DIAG DIAG_LD="-Wl,--wrap=abort -Wl,--wrap=exit"` (o log do EE sai no PCSX2 com `-logfile`); implementar em `ps1/bios_hle.c` (K-BIOS1/2) |
+| `BIOS: B0:5B sem tratamento, devolve 0 (ra=…)` no log de diagnóstico | o jogo chamou uma função da BIOS que o kit não imita (kit 0.49.0; aparece uma vez por função) | se algo falha perto dali, ver no no$psx o que ela faz e implementar em `ps1/bios_hle.c` com teste em `revisao_bios_test.c` |
 | menu roda, botões não | controle pela BIOS (B0:12-16, InitPAD/StartPAD) | já no kit desde 0.28–0.30; conferir no log qual caminho o jogo usa (K-BIOS3/4/5) |
 | ponteiros 0x0F0F0F0F, salto para 0 | escrita no r0 no código gerado | V63 já está no modelo; conferir `grep 'cpu->gpr\[0\] = ' ../gerado/` |
 | cai ao trocar de fase, `$sp` estranho | jogo troca de pilha à mão | `--sem-v56 --refazer-modelo --etapa ps2` |
-| "VSync: timeout" | v_wait mais rápido que no PS1 | V48: endereço do v_wait no `transformar_gerado.py` |
+| "VSync: timeout" | v_wait mais rápido que no PS1 | V48: VWAIT em `tools/jogo_transformar.py` |
 | trava em cena carregada do CD | código do overlay no interpretador | ver K14; perfil e região nativa (passo 4) |
 
 No **console** (sempre, o PCSX2 perdoa): `rgforge console <id>.elf --pasta --seg 75`. Memória do GS/SPU2
@@ -81,11 +82,11 @@ Confira pela FOTO (PCSX2 e bancada, ≥ 75 s): o "TELA: PASSA" do rgforge passa 
 1. **Medir antes**: perfil por amostragem no ELF de diagnóstico (Crash 3: `PORT_DIAG`) ou o monitor do kit
    (`kit/monitor.h`, `ferramentas/rgmon.py`). Número de desempenho só vale do **console**.
 2. **Rotinas quentes em C nativo**: endereço `inicio:fim` em `tools/nativas.txt` (uma por linha) →
-   `tools/nativo.py` traduz do EXE (LWL/LWR, GTE). Regiões com saltos internos: linha `R ini:fim,... > entradas`
+   `kit/ps1/ferramentas/nativo.py` traduz do EXE (LWL/LWR, GTE). Regiões com saltos internos: linha `R ini:fim,... > entradas`
    (V67 do Crash 3).
 3. **Overlays** (código que o jogo carrega do CD): `tools/nativas_overlay.txt`, senão ficam no interpretador.
 4. **Tempo preso ao quadro**: se abaixo de 30/60 fps algo "corre na frente" (Crash 3, V65), prender o relógio
-   do jogo ao quadro no `transformar_gerado.py`.
+   do jogo ao quadro em `fim(s)` do `tools/jogo_transformar.py`.
 5. **Tela**: kit 0.33 já tem dois buffers com troca no VBlank real e 480 linhas (sem rasgo nem tremido).
 
 ## 5. Entrega
@@ -93,8 +94,18 @@ Confira pela FOTO (PCSX2 e bancada, ≥ 75 s): o "TELA: PASSA" do rgforge passa 
 `bash tools/gerar_elf.sh` → `ELF OU ISO TESTE/APPS/<ID>/` + `Criar_<Id>_PS2.html` (o jogador monta com o disco
 dele). Nada da Sony no pacote: `gerado/`, `referencia/`, `.bin` e o EXE ficam fora do git.
 
+## Camada Psy-Q do kit (kit 0.42)
+
+Funções da Psy-Q que o kit já tem em C (`kit/ps1/psyq.c`) rodam nativas no lugar do código recompilado.
+Relatório do rg_psyq (`_ESTUDO/estudos/criacoes/rg_psyq`: `rg_psyq.py identificar dados/base_psyq.json <EXE>`)
+e depois, na pasta do port:
+`python3 ../kit/ps1/ferramentas/psyq_lista.py <EXE> <relatório.csv> -o tools/psyq.txt` — o `make test`
+confere cada função contra a original do disco (`psyq_test`).
+
 ## Melhorou um port? Volte com a melhoria para o modelo
 
-O que for genérico (correção no `transformar_gerado.py`, `nativo.py`, `main.c`…) entra também em
+Correção nos motores `ps1/ferramentas/transformar_gerado.py` e `nativo.py` ou nos testes de `ps1/testes/`
+vale para todos os ports de uma vez (desde o kit 0.41; depois rodar o `sincronizar.sh` em cada port).
+O resto que for genérico (`main.c`…) entra também em
 `modelos/port_ps1_recomp/` no mesmo commit do kit, com os nomes do jogo trocados pelos marcadores
 `@EXE@ @UP@ @LO@ @NOME@…` (lista em `preencher_modelo.py`). Assim o próximo port já nasce com ela.

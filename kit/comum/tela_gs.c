@@ -2,6 +2,7 @@
 /* tela_gs.c — ver tela_gs.h. A tela do PS2 dos ports de PS1, a MESMA para todos (kit/comum, 0.40.0).
  * Junta ps1/video_gs.c (Tekken V48–V61, kit 0.33–0.37) e psyz/ps2_tela.c (SOTN); onde as duas faziam
  * diferente, ficou a versão mais nova (anotado no ponto). */
+#include "pcrtc.h"
 #include "tela_gs.h"
 #include "gs_render.h"
 
@@ -69,30 +70,13 @@ unsigned tela_gs_vblanks(void)
  * console): 480p com 1440 pontos por linha a partir de 232 e da linha 35; NTSC com 2560 a partir de 652,
  * o quadro de 240 linhas subindo as 16 que passam de 224 (a TV cortava embaixo); no 480i com o quadro de
  * 240 linhas cada linha vale duas (MAGV 1). + a posição da tela AJUSTES. */
+/* 0.48.0: a conta do DISPLAY é a de comum/pcrtc.h (a mesma do port do Yu-Gi-Oh, que liga o PCRTC direto). */
 static void tg_ajustar_pcrtc(void)
 {
-    uint64_t dx, dy, magh, magv = 0, dh, d;
-    if (tg_gs->Mode == GS_MODE_DTV_480P) {
-        magh = 1440u / TELA_GS_LARGURA;
-        dx = 232u + (1440u - magh * TELA_GS_LARGURA) / 2u;
-        dy = 35u;
-        dh = tg_h;
-    } else {
-        magh = 2560u / TELA_GS_LARGURA;
-        dx = 652u;
-        if (tg_gs->Interlace == GS_INTERLACED) {
-            dy = 50u - (uint64_t)(tg_h - 224u);
-            magv = 1u;
-            dh = 2u * (uint64_t)tg_h;
-        } else {
-            dy = 26u - (uint64_t)(tg_h - 224u) / 2u;
-            dh = tg_h;
-        }
-    }
-    dx = (uint64_t)((int)dx + tg_pos_x * (int)magh);
-    dy = (uint64_t)((int)dy + tg_pos_y);
-    d = dx | (dy << 12) | ((magh - 1u) << 23) | (magv << 27) |
-        ((magh * TELA_GS_LARGURA - 1u) << 32) | ((dh - 1u) << 44);
+    int p480 = tg_gs->Mode == GS_MODE_DTV_480P;
+    unsigned magh = (p480 ? 1440u : 2560u) / TELA_GS_LARGURA;
+    uint64_t d = pcrtc_display(p480, tg_gs->Interlace == GS_INTERLACED, TELA_GS_LARGURA, tg_h, 0,
+                               tg_pos_x * (int)magh, tg_pos_y);
     *(volatile uint64_t *)0x12000080 = d;   /* DISPLAY1 */
     *(volatile uint64_t *)0x120000A0 = d;   /* DISPLAY2 */
 }

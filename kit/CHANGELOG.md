@@ -1,5 +1,143 @@
 # Changelog — ps2-port-kit
 
+## 0.50.0 — 21/12/2026 (textura vai para o GS com uma cópia a menos)
+
+- `comum/gs_render.c`: a página de 4/8 bits que falta no cache vai direto da sombra da VRAM para a fila; antes
+  passava por um buffer no meio. Só a página que passa da borda da VRAM ainda usa o buffer. A imagem é a mesma.
+- Medido no PS2 real, Crash 2, demonstração de 158 a 180 s: as cópias de textura caíram de 2,6 s para 1,2 s em
+  22 s de jogo. Quadros de 160 a 180 s: 392 e 400 antes, 416 depois.
+- O mesmo perfil: a LIBGPU recompilada inteira (DrawOTag, LoadImage, PutDrawEnv...) gasta 0,12% do EE, então não
+  ganha versão nativa. O que sobra é o cache de texturas: 24 páginas diferentes na fase, cerca de 11 reenviadas por
+  quadro, nenhuma por mudança de conteúdo (falta lugar). Ideia ainda não feita: página de 4 bits ocupar meia fatia.
+
+## 0.49.1 — 21/12/2026 (aviso falso das funções de GPU)
+
+- `ps1/bios_hle.c`: A0:48 a A0:4C (GPU) são tratadas e mesmo assim apareciam no aviso da 0.49.0; agora saem antes
+  dele. Achado no primeiro teste do aviso no PS2 real, com o Crash 2.
+
+## 0.49.0 — 21/12/2026 (o log diz qual função da BIOS falta)
+
+- `ps1/bios_hle.c`: função das tabelas A0/B0/C0 que o kit não trata continua devolvendo 0, mas no ELF de
+  diagnóstico (`PORT_DIAG`, ou `-DKIT_BIOS_AVISO` em qualquer port) aparece uma vez no log:
+  `BIOS: B0:5B sem tratamento, devolve 0 (ra=...)`. No ELF normal nada é compilado. Teste em `revisao_bios_test`.
+
+## 0.48.2 — 21/12/2026 (mais 11 funções da LIBGPU conferidas)
+
+- `ps1/ferramentas/psyq_lista.py`: segundo corpo conferido de SetSprt, SetSprt16, SetTile1/8/16, SetLineF2/G2,
+  SetLineF3/G3 e SetLineF4/G4 (SDK 4.0 em diante: Tekken 3 e Crash 2). As nativas do `psyq.c` são as mesmas;
+  `psyq_test` com 400 sorteios cada, sem diferença. Os nomes vieram do banco do RecompOne junto ao rg_psyq
+  (`relatorios/<jogo>_unido.csv`). ClearOTag do Crash 1/2 e GetTPage do Crash 1 têm outro corpo e ficam de fora.
+
+## 0.48.1 (ramo largo-16x9, em teste) — 21/12/2026 (revisão)
+
+- `pcrtc_display`: a posição não leva o começo da imagem para antes de 0 (o valor negativo sujava os outros
+  campos do registrador); nos tamanhos usados nada muda.
+- `gsr_gs_mais_novo` e a marcação: um retângulo que passa da borda da VRAM vai até a borda (antes, o fim dava a
+  volta e o laço não olhava nada).
+
+## 0.48.0 (ramo largo-16x9, em teste) — 21/12/2026 (a conta do PCRTC num lugar só)
+
+- `comum/pcrtc.h` (novo, só cabeçalho, sem gsKit nem libgraph): `pcrtc_display(...)` dá o valor do registrador
+  DISPLAY do PCRTC com os números testados no console (480p a partir de 232/35, NTSC de 652/26 subindo o que
+  passa de 224 linhas, 480i com o quadro de 240 linhas a partir da linha 50 com MAGV 1, 480p com o quadro de 240
+  linhas). `tela_gs.c` usa ela; o port do Yu-Gi-Oh, que liga o PCRTC direto na VRAM do GS, também. Conferido
+  com as contas antigas das duas (0 diferenças em todos os tamanhos e posições usados).
+
+## 0.47.0 (ramo largo-16x9, em teste) — 21/12/2026 (leitura de volta do GS, vinda do port do Yu-Gi-Oh)
+
+- `comum/gs_render.c`: `gsr_ler(bytes, fbw, x, y, w, h, saida)` / `gsr_ler_vram(...)` trazem pixels de 16 bits do
+  GS para a RAM (VIF1 virado ao contrário, a mesma leitura do Yu-Gi-Oh desde a v0.1, testada no PS2 real); o que
+  está na fila e o envio adiado vão antes. `gsr_gs_mais_novo(x, y, w, h)`: o GS desenhou ali (desenho,
+  preenchimento ou cópia) depois da última cópia da CPU (`gsr_enviar`), por bloco de 64 x 32: a sombra da CPU
+  está velha. No PCSX2 a leitura do autoteste do Yu-Gi-Oh saiu igual byte a byte à antiga.
+
+## 0.46.0 (ramo largo-16x9, em teste) — 21/12/2026 (o que o Yu-Gi-Oh precisa para desenhar com o kit)
+
+- `comum/gs_render.c`: `-DGSR_FILA_QW=n` escolhe o tamanho da fila (padrão 32768 qwords = 1 MB nos 2
+  buffers; o Yu-Gi-Oh usa 8192 = 256 KB, tem pouca RAM livre).
+- `gsr_init` pode ser chamado de novo: esquece os bancos e o 16:9 largo e devolve as fatias ao cache (o
+  Yu-Gi-Oh refaz o GS depois da abertura).
+- `gsr_largo_imagem(x, y, w, h, &fbp, &fbw, &margem)`: onde está a imagem larga de uma área de desenho, para o
+  port que liga o PCRTC direto nela (sem `gsr_exibir_em`). Pinta os lados de preto quando nada foi desenhado
+  nela desde a última vez, como o `gsr_exibir_em`.
+
+## 0.45.0 (ramo largo-16x9, em teste) — 21/12/2026 (bancos de textura, vindos do port do Yu-Gi-Oh)
+
+- `comum/gs_render.c`: `gsr_bancos_reservar()` + `gsr_banco(id, pixels, geracao)`. Um banco é uma "VRAM"
+  extra (1024 x 512, 16 bits) na RAM do port, que os desenhos seguintes leem no lugar da VRAM do PS1 (no
+  Yu-Gi-Oh: letras da tradução, modelos do campo, mods). Páginas de 4/8 bits usam o cache de índices (a fatia
+  guarda o banco) e a CLUT do próprio banco; 15 bits sobem a página inteira para uma área reservada. A memória
+  são 3 fatias do fim do cache. Primeiro passo para o Yu-Gi-Oh desenhar com o kit. Sem chamar as funções,
+  nada muda (Tekken 3 compila com 0 avisos).
+
+## 0.44.0 (ramo largo-16x9, em teste) — 21/12/2026 (16:9 largo de verdade, vindo do port do Yu-Gi-Oh)
+
+- `comum/gs_render.c`: `gsr_largo(1)` cria, para cada área de desenho do tamanho de uma tela (256..640 x
+  192..512), uma imagem larga com 1/6 da largura a mais de cada lado. Polígonos e linhas são desenhados de novo
+  nela até as bordas; sprites ficam no corte do 4:3 (menos os de cor sólida da largura toda: fades, limpezas);
+  preenchimentos, cópias e envios da CPU na área são espelhados no centro. A VRAM do PS1 não muda.
+  A memória sai das últimas fatias do cache de texturas (até 16, deixando 8): 2 imagens quando cabem, senão 1.
+- `gsr_exibir_em`: a imagem larga vai por cima, nas linhas da área de desenho, na largura toda do buffer (no
+  lugar das faixas pretas). A área de desenho pode ser menor que a exibida (Tekken 3: desenha 0,20-367,467 e
+  mostra 0,0-367,479).
+- `ps1/video_gs.c`: com `-DKIT_LARGO` no Makefile do port, o 16:9 do AJUSTES (480p) vira o largo. Sem a
+  opção nada muda.
+- PS2 real (Tekken 3, 480p 16:9): o chão vai até as bordas; o cenário do fundo para no 4:3, porque o jogo não
+  desenha além (descarta antes de mandar para a GPU). Sem `KIT_LARGO`, igual ao de antes.
+
+## 0.43.0 — 21/12/2026 (camada Psy-Q: LIBGTE de matrizes e LIBGPU de primitivas)
+
+- `ps1/psyq.c`: +47 funções. LIBGTE: `MulMatrix0/MulMatrix/MulMatrix2`, `ApplyMatrix`, `ApplyRotMatrix`,
+  `RotTrans`, `NormalClip`, `ScaleMatrix`, `TransMatrix`, `TransposeMatrix`, `SetLightMatrix`,
+  `SetColorMatrix`, `SetBackColor`, `SetFarColor`, `ReadLightMatrix` (mesma ordem de acesso à GTE da
+  original). LIBGPU sem hardware: `GetTPage`, `GetClut`, `NextPrim`, `IsEndPrim`, `AddPrim`, `AddPrims`,
+  `CatPrim`, `TermPrim`, `SetSemiTrans`, `SetShadeTex`, `SetPoly*`, `SetSprt*`, `SetTile*`, `SetLine*` e
+  `ClearOTag` (endereços do jogo lidos das instruções da própria função; nível de depuração >= 2 ou n = 0
+  ficam com a recompilada).
+- `transformar_gerado.py`: a chamada põe o endereço da função em `ps2_psyq_ende` antes de chamar a nativa.
+- `psyq_lista.py --descobrir`: liga todos os nomes do kit com o hash do corpo em comentário, para o
+  `psyq_test` conferir uma versão nova da biblioteca antes de o hash entrar em `CORPOS`.
+- `psyq_test.c`: o interpretador ganhou lh/lhu/sh, mult/multu/mfhi/mflo, xor/nor, slti/sltiu, sllv/srlv.
+  Tekken 3: 45 funções; Crash 1: 41; Crash 2: 30; Crash 3: 16; todas iguais às originais (400 sorteios).
+- Ficam de fora de propósito: `ClearOTagR`, `DrawOTag`, `LoadImage`, `DrawSync` e a LIBSPU. Elas só
+  programam o DMA/GPU/SPU, que já são C do kit (dma, gpu.c, spu.c); uma cópia nativa não ganharia
+  quase nada e o `psyq_test` não confere escrita em registrador de hardware.
+
+## 0.42.0 — 21/12/2026 (camada Psy-Q nativa nos ports de recompilação: modelo da Mega Man X Collection)
+
+- `ps1/psyq.c`: funções da Psy-Q em C do kit, por nome, as mesmas para todos os jogos: `SetRotMatrix`,
+  `SetTransMatrix`, `SetGeomOffset`, `RotTransPers` (LIBGTE; Tekken 3 e Crash 1/2/3) e `memset`, `bzero`,
+  `memcpy`, `strlen`, `strcpy`, `strcmp`, `strncmp` (LIBC2; Tekken 3 — nos Crash a LIBC.LIB só chama a BIOS,
+  que já é nativa no `bios_hle.c`). Memória pelo mesmo caminho do código recompilado (com a marcação de
+  código sujo); memset/memcpy em bloco quando a faixa está toda na RAM.
+- `ps1/ferramentas/psyq_lista.py`: escreve o `tools/psyq.txt` do port a partir do relatório do rg_psyq; só liga
+  a função cujo corpo (até o `jr ra`) tem um hash já conferido (outra versão da biblioteca fica de fora).
+- `transformar_gerado.py`: com `tools/psyq.txt`, a função recompilada chama `ps2_psyq_<nome>` na entrada
+  normal (como as rotinas de `nativas.txt`; endereço nas duas listas para o build).
+- `ps1/testes/psyq_test.c` (no `make test` dos ports): roda a função ORIGINAL do disco num interpretador MIPS
+  pequeno e a nativa com as mesmas entradas sorteadas (400 por função: ponteiros nulos, scratchpad, KUSEG,
+  sobreposição, tamanhos <= 0, caracteres com sinal); confere a RAM inteira, o scratchpad, os 64
+  registradores da GTE e os registradores da CPU. Iguais nos 4 jogos.
+
+## 0.41.0 — 21/12/2026 (ferramentas e testes dos ports de recompilação no kit)
+
+- `ps1/ferramentas/transformar_gerado.py`: um motor só para Tekken 3 e Crash 1/2/3 (antes 4 cópias que
+  divergiam). O que é do jogo fica em `tools/jogo_transformar.py` do port: `EXE`, `VWAIT` (V48), `V55`,
+  `PILHA_DIRETA` (V56), `R0_ZERO` (V63) e os ganchos `antes_r0(s)` (V62 do Crash 2) e `fim(s)` (V65 dos
+  Crash 2 e 3). Uso: `transformar_gerado.py <entrada> <saída> <pasta tools do port>`. Conferido: as 125
+  saídas (build/r) dos 4 jogos são iguais byte a byte às do script antigo de cada port.
+- `ps1/ferramentas/nativo.py`: a versão mais nova (V70 do Crash 2/3: overlays de despejo, div/divu,
+  lwl/lwr/swl/swr, regiões). Num `.bin` o executável sai do BOOT do SYSTEM.CNF (antes TEKKEN3\SLUS_004.02
+  fixo). Saída igual à antiga no Crash 2/3 e no Tekken 3; no Tekken 3 e no Crash 1 ganha 2 includes e o
+  `ps2_nat_regiao` vazio (não usado).
+- `ps1/ferramentas/msx_fonte.py` e `ps1/testes/`: os 16 testes de PC iguais nos 4 ports (ram, memory, gpu,
+  gte, mdec, revisão, cd, som com `JOGO_CDDA_NOMES`, cartão...) + `stubs_pc.c`. Nos ports fica só
+  `tests/telas_test.c` (telas de cada jogo).
+- Ports e modelo: Makefile aponta para `$(KIT_PS1)/ferramentas` e `$(KIT_PS1)/testes`; apagadas as cópias
+  e, nos Crash e no modelo, as ferramentas que eram do Tekken 3 (extrair_exe, artes do OPL, rodar_pcsx2,
+  rodar_ps2_rede, gerar_e_compilar_ee) e o atalho `tools/comprimir_elf.sh`. `preencher_modelo.py --sem-v56`
+  escreve `PILHA_DIRETA = False` no `jogo_transformar.py`.
+
 ## 0.40.0 — 21/12/2026 (`kit/comum/tela_gs.c`: a tela do PS2 igual em todos os ports de PS1)
 
 - Novo `comum/tela_gs.c/.h` (MIT): DMA do GS e VBlank, modos (480i, 240p, 480p, 16:9, o 480i com o quadro

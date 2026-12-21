@@ -43,6 +43,23 @@ void gsr_exibir(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsig
 /* 0.36.0: com a imagem a partir da coluna tela_x (16:9 no 480p) */
 void gsr_exibir_em(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, unsigned tela_x, unsigned tela_w,
                    unsigned tela_h, unsigned x, unsigned y, unsigned w, unsigned h);
+/* 0.44.0: 16:9 largo (o 3D até as bordas da tela larga, como no port do Yu-Gi-Oh). Cede fatias do cache de
+ * texturas; 0 se não houver. Escolha de cada port: jogo que descarta o que sai do 4:3 deixa os lados vazios. */
+int  gsr_largo(int ligado);
+int  gsr_largo_ligado(void);
+/* 0.46.0: a imagem larga da área de desenho em (x, y) de largura w (e >= h linhas), para o port que liga o
+ * PCRTC direto nela: fbp em páginas de 8 KB, fbw em 64 px, margem de cada lado. 0 se não houver. */
+int  gsr_largo_imagem(unsigned x, unsigned y, unsigned w, unsigned h, uint32_t *fbp, unsigned *fbw, unsigned *margem);
+/* 0.45.0: bancos de textura do port ("VRAMs" extras na RAM que um desenho pode ler no lugar da VRAM). Reservar
+ * logo depois do gsr_init (antes do gsr_largo); gsr_banco vale para os desenhos seguintes (id 0 = a VRAM). */
+int  gsr_bancos_reservar(void);
+void gsr_banco(int id, const uint16_t *pixels, unsigned geracao);
+/* 0.47.0: leitura de volta. gsr_gs_mais_novo: o GS desenhou ali depois da última cópia da CPU (a sombra está
+ * velha). gsr_ler: w x h pixels de 16 bits (CT16) de (x, y) do buffer em `bytes` com largura fbw (em 64 px) para
+ * `saida` (alinhada em 16 bytes, w * h * 2 múltiplo de 16); 1 se leu. gsr_ler_vram: da VRAM do PS1. */
+int  gsr_gs_mais_novo(unsigned x, unsigned y, unsigned w, unsigned h);
+int  gsr_ler(uint32_t bytes, unsigned fbw, unsigned x, unsigned y, unsigned w, unsigned h, uint16_t *saida);
+int  gsr_ler_vram(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t *saida);
 void gsr_autoteste(void);                /* boot: caminho direto x antigo dos polígonos */
 void gsr_flush(void);            /* manda o que estiver na fila */
 void gsr_estado_perdido(void);   /* outro código (gsKit) mexeu nos registradores */

@@ -836,8 +836,17 @@ void gsr_exibir_em(uint32_t tela_bytes, unsigned tela_fbw, unsigned tela_psm, un
      * CT16), a textura passa a começar nela (TBP0 deslocado) e o U/V sai de
      * 0: os dois buffers do jogo (x=0 e x=512) dão exatamente as mesmas
      * amostras, inclusive a última coluna (antes a do buffer em x=512 batia
-     * no limite de 16383 do U e tremia). */
-    if (!(x & 63u) && !(y & 63u) && x + w <= 1024u && y + h <= 512u) {
+     * no limite de 16383 do U e tremia).
+     * 0.40.0: só na ps1/ (GSR_EXIBIR_PAGINA). No SOTN (psyz/) o PS2 real mostra certo, mas o PCSX2 só
+     * mostrava uma barra na tela do título, e o PCSX2 é o teste de todo build (check.sh). */
+#ifndef GSR_EXIBIR_PAGINA
+#ifdef GSR_COM_GPU_PS1
+#define GSR_EXIBIR_PAGINA 1
+#else
+#define GSR_EXIBIR_PAGINA 0
+#endif
+#endif
+    if (GSR_EXIBIR_PAGINA && !(x & 63u) && !(y & 63u) && x + w <= 1024u && y + h <= 512u) {
         tbp_exibir = vram_tbp + (((y >> 6) * 16u) + (x >> 6)) * 32u;
         x = 0; y = 0;
     } else tbp_exibir = vram_tbp;

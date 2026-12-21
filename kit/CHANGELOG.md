@@ -1,5 +1,25 @@
 # Changelog — ps2-port-kit
 
+## 0.40.0 — 21/12/2026 (`kit/comum/tela_gs.c`: a tela do PS2 igual em todos os ports de PS1)
+
+- Novo `comum/tela_gs.c/.h` (MIT): DMA do GS e VBlank, modos (480i, 240p, 480p, 16:9, o 480i com o quadro
+  do 240p da bancada), posição na TV, a memória do GS para a VRAM do PS1 e o cache do gs_render, a cópia
+  da VRAM para a textura (15 e 24 bits, com a sombra da ps1/ quando houver) e o sprite que estica a imagem.
+  `ps1/video_gs.c` e `psyz/ps2_tela.c` incluem esse arquivo (Makefiles e CMake dos ports não mudam) e só
+  guardam o que é de cada camada: na ps1/ os 2 buffers com a troca no VBlank, o controle e a sombra; na
+  psyz/ a API `Ps2Tela_*` e as threads acordadas no VBlank. O jeito de cada uma vem em `TelaGsJeito`
+  (ps1/: 2 buffers de 16 bits, 480 linhas no 480i; psyz/: 1 buffer de 32 bits, 448 linhas nas telas).
+- Iguais agora nas duas camadas: a amostra fora da escala inteira começa em 1/8 de texel (era só na ps1/);
+  CT24 com linhas múltiplas de 8 e a sombra (era só na ps1/); a textura só com a largura usada (a ps1/
+  mandava sempre 640 de largura); as telas do kit (abertura) em 32 bits quando cabem (eram 15 bits na ps1/);
+  a posição da tela AJUSTES também na psyz/.
+- `comum/gs_render.c`: a exibição com a textura começando na página da área exibida (0.33.0) só na ps1/
+  (`GSR_EXIBIR_PAGINA`). No SOTN o PS2 real mostra certo, mas o PCSX2 mostrava só uma barra na tela do
+  título. O commit do SOTN com o kit 0.39 (c067dd8) tinha esse defeito no PCSX2: o teste dele saiu de
+  objetos velhos do build (sobra de um `git stash`). Para o SOTN, depois de mexer no `kit/`, tocar os
+  arquivos (`find kit -name '*.[ch]' -exec touch {} +`) antes de compilar.
+- Testado no PS2 real e no PCSX2: Tekken 3, Crash 1/2/3 e SOTN.
+
 ## 0.39.0 — 21/12/2026 (`kit/comum/`: o hardware do PS1 igual em todos os ports)
 Pedido do Guilherme: todo jogo de PS1 usa o mesmo hardware, então a camada tem que ser a mesma em todos os
 ports (como a Capcom na Mega Man X Collection: uma camada Psy-Q no ELF, cada jogo um módulo). Estudo:
@@ -18,7 +38,7 @@ ports (como a Capcom na Mega Man X Collection: uma camada Psy-Q no ELF, cada jog
   no PCSX2 e no PS2 real da bancada (luta/fase em 3D aos 200 s, igual aos ports atuais); `psyz/` compilado com
   as flags do SOTN sem avisos. Fotos: `_ESTUDO/estudos/teste-kit-unificado-2026-12-21/`.
 - `comum/gs_render.c`: a parte do autoteste que usa a GPU emulada (`ps2_gpu_gp0_bloco`) só entra com `GSR_COM_GPU_PS1` (ligado pelo `ps1/gs_render.c`). Sem isso o SOTN (psyz/) não linkava.
-- `comum/gs_render.c`: o vértice sem limite (`xyz_vert`, rápido) só na camada ps1/, onde a GPU já corta em 11 bits. No psyz/ os vértices vêm em int da API e um fora da faixa virava uma barra na tela do título do SOTN (PCSX2); lá passa pelo limite de 0..4095, como antes.
+- `comum/gs_render.c`: o vértice sem limite (`xyz_vert`, rápido) só na camada ps1/, onde a GPU já corta em 11 bits; no psyz/ os vértices vêm em int da API e passam pelo limite de 0..4095, como antes. (Corrigido na 0.40.0: não era isso que fazia a barra no título do SOTN; o teste usou objetos velhos do build.)
 
 ## 0.38.0 — 20/12/2026 (código vizinho de variável não cai mais no interpretador)
 - `ps1/codigo.c` (`trecho_original`): num grânulo de 64 bytes sujo, só o pedaço do trecho pedido decide se o

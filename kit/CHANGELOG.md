@@ -1,5 +1,14 @@
 # Changelog — ps2-port-kit
 
+## 0.51.0 — 21/12/2026 (página de 4 bits ocupa meia fatia do cache de texturas)
+
+- `comum/cache_paginas.h` (novo, só a conta) e `comum/gs_render.c`: a página de 4 bits usa 32 KB do cache do GS em
+  vez de 64 KB; a de 8 bits continua com 64 KB. A busca de uma página da VRAM é direta (antes varria o cache). O
+  vetor do cache tem o mesmo tamanho em bytes, para não mudar o lugar dos dados quentes (`quente.h`).
+- Medido no PS2 real, Crash 2 em 480p (17 fatias): de cerca de 11 páginas reenviadas por quadro para menos de 1 a
+  cada 40 quadros, na demonstração de 158 a 180 s.
+- Teste no PC: `ps1/testes/cache_paginas_test.c` (sorteio contra uma memória do GS imitada, seis tamanhos de cache).
+
 ## 0.50.0 — 21/12/2026 (textura vai para o GS com uma cópia a menos)
 
 - `comum/gs_render.c`: a página de 4/8 bits que falta no cache vai direto da sombra da VRAM para a fila; antes

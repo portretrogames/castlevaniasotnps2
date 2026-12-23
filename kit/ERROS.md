@@ -88,6 +88,20 @@ o console.
 
 ## 2. Corrigidos
 
+### 23/12/2026 — C17: revisão geral (0.52.0)
+- **Criador dos três Crash com os dados do Tekken 3.** O `criador/jogo.js` e o `criador/testar_jogo.js` de cada Crash
+  eram cópias do Tekken: tamanhos e CRC das faixas do Tekken e o teste procurando `TEKKEN3\SLUS_004.02`. O criador
+  recusava qualquer disco do Crash e o `make test` dos três parava em `ErroDisco OUTRO_JOGO`. Correção: o teste
+  passou para o kit (`ferramentas/criador/testar_jogo.js`, lê o `criador.json` e o `jogo.js` do port) e o `jogo.js`
+  do Crash aceita qualquer cópia (`T1 = 0`), conferindo pelo SYSTEM.CNF. Lição: arquivo copiado de outro port com
+  dado do jogo dentro tem de ser conferido com o disco do jogo novo.
+- **`sincronizar.sh --conferir` reprovava por texto.** Uma anotação nova no `ERROS.md` da base (sem mudança de
+  código) derrubava o `check.sh` de todos os ports. Agora diferença só em CHANGELOG/ERROS/README da raiz avisa e passa.
+- **Acessos sorteados ao hardware do PS1** (`ps1/testes/fuzz_io.c`, ASan + UBSan): 160 milhões de leituras e
+  escritas em registradores, comandos de GPU e DMA sem erro de memória. Um DMA sorteado de centenas de MB demora
+  minutos (é cópia de verdade, não trava): o teste limita o tamanho do bloco.
+- Avisos do `-Wshadow`/`-Wformat` em `ps1/gpu.c`, `ps1/cdrom.c` e `comum/gs_render.c` corrigidos (sem efeito no ELF).
+
 ### 17/12/2026 — C16: perfil do EE (0.24.0 → 0.24.1), revisão ChatGPT + Gemini
 - `kit_perfil_liga` não conferia o retorno das chamadas ao kernel: com o AddIntcHandler2 recusado, o timer 1 ficava
   ligado sem tratador (o pedido EQUF nunca era limpo). Corrigido na 0.24.1, desfazendo o que já tinha sido criado.
@@ -128,6 +142,19 @@ Detalhes de cada versão: `CHANGELOG.md`. Histórico anterior ao kit: catálogo 
   divididos nos mapas A008A e A034H, imagem do PC igual). Não confirmado no console por nós ainda.
 - **Timer 1 livre para o perfil** (0.24.0): o `kit/perfil.h` usa o timer 1 e a INTC_TIM1. A ps2sdk usa o
   timer 2/3 para os alarmes; port que usar o timer 1 não pode ligar o perfil.
+
+- **O GCC do EE trunca os literais float em vez de arredondar para o mais próximo** (Skies of Arcadia, 23/12, PCSX2;
+  é do compilador, vale no console também): `0.2f` vira 0x3e4ccccc (no PC e nos outros consoles, 0x3e4ccccd) e
+  `1.17549435e-38f` (FLT_MIN) vira 0x007fffff, que o EE trata como zero. Quebra comparação exata com valor vindo de
+  arquivo e sentinela do tipo FLT_MIN. Escreva o literal um pouco acima do valor exato (`1.1754944e-38f`,
+  `0.100000002f`) ou monte pelos bits. Em decomp, procure `== 0.` / `!= 0.` e FLT_MIN logo no começo.
+
+- **Heap até o topo da RAM apaga o PS2LINK e o EE para** (Skies of Arcadia, 23/12, PS2 real; no PCSX2 não acontece):
+  com `_heap_size = -1` (padrão do linkfile da ps2sdk) o malloc vai até a pilha, no fim dos 32 MB, mas o PS2LINK da
+  bancada (`linkfile.loadhigh`) mora de 0x01EE8000 ao fim. Port que enche a RAM trava sempre no mesmo ponto e nem o
+  `ps2client dumpreg` responde. Correção: copiar o linkfile trocando `PROVIDE(_heap_size = -1)` por
+  `_heap_size = 0x01ee8000 - _end` (o `-defsym` não vence o PROVIDE) e conferir com `nm`. A pilha padrão (128 KB no topo)
+  continua em cima da área do PS2LINK e não deu problema no Skies até o quadro 5700. Vale só para teste por `host:`.
 
 - Memória do GS e da SPU2 vêm com lixo no console (o PCSX2 zera): zerar no início.
 - Arredondamento de UV em sprite no GS: amostrar no centro do texel.

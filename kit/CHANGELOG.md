@@ -1,5 +1,22 @@
 # Changelog — ps2-port-kit
 
+## 0.52.0 — 23/12/2026 (revisão geral: teste único do criador, acessos sorteados ao hardware, conferência da cópia)
+
+Pedido do Guilherme: revisão geral do kit e do estudo. Relatório: `_ESTUDO/estudos/revisao-geral-2026-12-23.md`.
+
+- `ferramentas/criador/testar_jogo.js` (novo): o teste da parte do jogo no criador, igual para todo port de PS1. Lê o
+  `criador.json` e o `jogo.js` do port; com os arquivos do disco confere o jogo de verdade. Antes cada port tinha uma
+  cópia do teste do Tekken 3, e a dos três Crash falhava no `make test` (conferia o disco do Tekken). O modelo de port
+  novo já roda esse teste. `T1 = 0` no `jogo.js` quer dizer "qualquer cópia" (vale o SYSTEM.CNF, não o tamanho).
+- `ps1/testes/fuzz_io.c` (novo, no `make test` do modelo): leituras e escritas sorteadas nos registradores do PS1,
+  comandos de GPU e DMA, com ASan e UBSan. 160 milhões de acessos em 8 sementes sem erro de memória nem laço sem fim.
+- `ferramentas/sincronizar.sh --conferir`: quando só os textos da raiz (CHANGELOG, ERROS, README) da base são mais
+  novos, avisa e passa. Antes uma anotação no ERROS.md derrubava o `check.sh` de todos os ports até sincronizar.
+- Compilação com `-Wall -Wextra -Wshadow` em todos os arquivos do kit (gcc do EE, pelos comandos do Tekken 3 e do
+  SOTN): três avisos corrigidos (`ps1/gpu.c`, `ps1/cdrom.c`: variável local com o nome de outra; `comum/gs_render.c`:
+  formato do printf). O código gerado não muda.
+- Medidas no PS2 real (Crash 2, kit 0.51) no relatório: onde o tempo vai e o que foi tentado.
+
 ## 0.51.0 — 21/12/2026 (página de 4 bits ocupa meia fatia do cache de texturas)
 
 - `comum/cache_paginas.h` (novo, só a conta) e `comum/gs_render.c`: a página de 4 bits usa 32 KB do cache do GS em

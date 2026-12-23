@@ -819,7 +819,7 @@ int gsr_largo(int ligado)
         for (i = 0; i < LARGO_ALVOS; i++) alvos[i].usado = 0;
         cp_limpar(meias, n_fatias * 2u, (n_fatias + precisa) * 2u);
         largo_on = 1;
-        printf("gs_render: 16:9 largo ligado (%u fatias do cache, %u páginas)\n", precisa, largo_pool_pag);
+        printf("gs_render: 16:9 largo ligado (%u fatias do cache, %u páginas)\n", precisa, (unsigned)largo_pool_pag);
     } else {
         cp_limpar(meias, n_fatias * 2u, (n_fatias + largo_cedidas) * 2u);
         n_fatias += largo_cedidas;

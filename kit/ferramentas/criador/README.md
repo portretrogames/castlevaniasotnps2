@@ -77,5 +77,7 @@ iso: pacote   # teste: a ISO tem o jogo, nunca no git nem no GitHub
 	    --destino "../../ELF OU ISO TESTE" --jogo-js criador/jogo.js ../../ROM/<arquivos do jogo>
 ```
 
-Testes: `node kit/ferramentas/criador/testar.js` (kit) e um teste do `jogo.js` no port (o do Tekken:
-`ps2/criador/testar_jogo.js`, com o disco de verdade se houver). A ISO roda no PCSX2 com `rgforge pc arquivo.iso`.
+Testes: `node kit/ferramentas/criador/testar.js` (o núcleo) e `node kit/ferramentas/criador/testar_jogo.js
+<pasta criador do port> [arquivos do disco]` (a parte do jogo, igual para todo port: lê o `criador.json` e o
+`jogo.js`; com o disco de verdade confere o jogo). No `jogo.js`, `T1 = 0` quer dizer "qualquer cópia": vale o
+SYSTEM.CNF, não o tamanho (é o caso do Crash). A ISO roda no PCSX2 com `rgforge pc arquivo.iso`.

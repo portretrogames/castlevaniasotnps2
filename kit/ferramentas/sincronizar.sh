@@ -57,19 +57,38 @@ if [ "$CONFERIR" = 1 ]; then
         echo "kit: cópia igual à base ($(head -1 "$DEST/ORIGEM.txt" 2>/dev/null))"
         exit 0
     fi
-    echo "kit: a cópia em $DEST DIFERE da base ps2-port-kit:"
-    diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" | head -20 || true
     # o que a base ganhou desde a cópia (o outro port/agente atualizou a base):
     # os commits novos, para quem roda o check.sh já ficar sabendo
-    DE=$(head -1 "$DEST/ORIGEM.txt" 2>/dev/null | awk '{print $2}' | sed 's/+mudanças$//')
-    if [ -n "$DE" ] && git -C "$BASE" rev-parse -q --verify "$DE^{commit}" > /dev/null 2>&1; then
-        NOVOS=$(git -C "$BASE" log --oneline "$DE..HEAD" 2>/dev/null)
-        if [ -n "$NOVOS" ]; then
-            echo "Novidades na base desde a cópia ($DE):"
-            printf '%s\n' "$NOVOS" | sed 's/^/  /' | head -20
-            echo "Detalhes: $BASE/CHANGELOG.md e ERROS.md; mural: $(dirname "$BASE")/MURAL.md"
+    novidades() {
+        DE=$(head -1 "$DEST/ORIGEM.txt" 2>/dev/null | awk '{print $2}' | sed 's/+mudanças$//')
+        if [ -n "$DE" ] && git -C "$BASE" rev-parse -q --verify "$DE^{commit}" > /dev/null 2>&1; then
+            NOVOS=$(git -C "$BASE" log --oneline "$DE..HEAD" 2>/dev/null)
+            if [ -n "$NOVOS" ]; then
+                echo "Novidades na base desde a cópia ($DE):"
+                printf '%s\n' "$NOVOS" | sed 's/^/  /' | head -20
+                echo "Detalhes: $BASE/CHANGELOG.md e ERROS.md; mural: $(dirname "$BASE")/MURAL.md"
+            fi
         fi
+    }
+    # 0.52.0: se só os três textos da raiz diferem (CHANGELOG.md, ERROS.md, README.md), o código da cópia é o da
+    # base: avisa e passa. Antes uma anotação nova no ERROS.md da base derrubava o check.sh de todos os ports.
+    SO_TEXTO=1
+    while IFS= read -r linha; do
+        case "$linha" in
+            "Files $BASE/CHANGELOG.md and "*" differ"|"Files $BASE/ERROS.md and "*" differ"|"Files $BASE/README.md and "*" differ") ;;
+            # o diff põe aspas simples nos caminhos com espaço
+            "Files '$BASE/CHANGELOG.md' and "*" differ"|"Files '$BASE/ERROS.md' and "*" differ"|"Files '$BASE/README.md' and "*" differ") ;;
+            *) SO_TEXTO=0 ;;
+        esac
+    done < <(LC_ALL=C diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" 2>&1 || true)
+    if [ "$SO_TEXTO" = 1 ]; then
+        echo "kit: código igual ao da base ($(head -1 "$DEST/ORIGEM.txt" 2>/dev/null)); só os textos da base (CHANGELOG/ERROS/README) são mais novos"
+        novidades
+        exit 0
     fi
+    echo "kit: a cópia em $DEST DIFERE da base ps2-port-kit:"
+    diff -rq "${DIFF_X[@]}" "$BASE" "$DEST" | head -20 || true
+    novidades
     echo "Base mais nova: rode $BASE/ferramentas/sincronizar.sh$OPCOES \"$DEST\" e commite a cópia."
     echo "Cópia editada aqui: desfaça, corrija na base e sincronize."
     exit 1

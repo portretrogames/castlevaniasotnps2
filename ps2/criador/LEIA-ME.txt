@@ -33,3 +33,7 @@ TRAPACAS.TXT na pasta do jogo, uma trapaça por linha:
 dos dados do Alucard (status, itens, relíquias, de 80097964 a 80097C97);
 os outros aparecem na lista como inválidos. As ligadas ficam guardadas
 no TRAPACAS.LIG, ao lado (no pendrive; na ISO valem até desligar).
+
+Licenças: este port é AGPL-3.0 (feito sobre o sotn-decomp) e usa a PsyZ
+(MPL-2.0). Código-fonte completo, com as mudanças na PsyZ e os textos das
+licenças: https://github.com/portretrogames/castlevaniasotnps2

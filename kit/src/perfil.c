@@ -15,6 +15,7 @@ static int s_so_zona = -1;
 static uint16_t *s_baldes;
 static uint32_t s_ini, s_tam, s_nbaldes, s_alvo;
 static volatile uint32_t s_total, s_fora, s_ultima_fora;
+static volatile uint32_t s_fora_zona[16];   /* 0.55.0: amostras fora do código por zona (kit_perfil_zona & 15) */
 static int s_sema = -1, s_ligado, s_tratador = -1;
 static uint8_t s_pilha[16 * 1024] __attribute__((aligned(16)));
 
@@ -31,6 +32,7 @@ static int trata(int causa, void *arg, void *onde)
     } else {
         s_fora++;
         s_ultima_fora = epc;
+        s_fora_zona[kit_perfil_zona & 15]++;
     }
     if (++s_total == s_alvo) {
         *T1_MODE = 0;
@@ -48,6 +50,9 @@ static void mostra(void *arg)
     RemoveIntcHandler(INTC_TIM1, s_tratador);
     printf("PERFIL: %u amostras (%u fora do codigo, ultima fora %08x)\n", (unsigned)s_total,
            (unsigned)s_fora, (unsigned)s_ultima_fora);
+    printf("PERFIL: fora por zona:");
+    for (int z = 0; z < 16; z++) if (s_fora_zona[z]) printf(" %d=%u", z, (unsigned)s_fora_zona[z]);
+    printf("\n");
     for (int k = 0; k < KIT_PERFIL_LINHAS; k++) {
         uint32_t mi = 0, mv = 0;
         for (uint32_t i = 0; i < s_nbaldes; i++)
@@ -78,6 +83,7 @@ int kit_perfil_liga(unsigned amostras)
     if (!s_baldes) { printf("PERFIL: sem memoria para %u baldes\n", (unsigned)s_nbaldes); return -1; }
     memset(s_baldes, 0, s_nbaldes * sizeof *s_baldes);
     s_total = s_fora = 0;
+    memset((void *)s_fora_zona, 0, sizeof s_fora_zona);
     s_alvo = amostras;
     /* revisão 17/12: cada chamada ao kernel é conferida e desfeita se a seguinte falhar; nada liga antes */
     ee_sema_t sm = {0};

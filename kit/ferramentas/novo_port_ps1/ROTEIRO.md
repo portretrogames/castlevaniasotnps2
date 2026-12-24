@@ -84,6 +84,25 @@ Confira pela FOTO (PCSX2 e bancada, ≥ 75 s): o "TELA: PASSA" do rgforge passa 
 2. **Rotinas quentes em C nativo**: endereço `inicio:fim` em `tools/nativas.txt` (uma por linha) →
    `kit/ps1/ferramentas/nativo.py` traduz do EXE (LWL/LWR, GTE). Regiões com saltos internos: linha `R ini:fim,... > entradas`
    (V67 do Crash 3).
+   **A região tem de cobrir as rotinas que ela chama o tempo todo** (kit 0.53, Crash 2 e 3): conte as voltas
+   do laço de despacho por endereço num trecho pesado (no Crash: `medir/medir.h`, linhas `MEDIR: desp`). Par de
+   endereços com a mesma contagem alta = chamada e retorno entre a região e uma rotina de fora: estenda a faixa
+   até ela. Duas opções na lista, as duas ligadas nos Crash: `O chamada_direta` (chamada para fora da região
+   não volta ao laço de despacho) e `O saltos_conhecidos` (só se entra na região por endereço conhecido; sem
+   ela o compilador guarda todo registrador na pilha a cada instrução). Com a segunda, confira no log que nada
+   passou a cair no interpretador (salto calculado para o meio de um laço desenrolado: linha `E início:fim`).
+   Faixa de zeros do executável dentro da região fica FORA dela: se o jogo copia código para lá, só o código
+   gerado confere a RAM antes de rodar.
+   No código recompilado, `JALR_DIRETO = True` no `tools/jogo_transformar.py` (kit 0.54) faz o mesmo para as
+   chamadas por ponteiro (`jalr`): o alvo roda ali mesmo em vez de passar pelo laço de despacho.
+   `JR_LOCAL = True` (kit 0.55) faz o `switch` do jogo (tabela de salto, `jr`) pular direto para o bloco da
+   mesma função. Conte as voltas do laço antes e depois (`MEDIR: desp` do `medir.h` do Crash Collection).
+   `O tabela_saltos` (kit 0.55) na lista de rotinas troca o `switch` dos saltos por registrador de dentro da
+   região por uma tabela; no Crash 3 o `switch` era 22% do tempo da região do desenho.
+   **Travadinha a cada pedaço que o jogo busca no disco** (kit 0.55): `ps2_cdrom_sem_espera = 1` e
+   `ps2_spu_sem_espera = 1` no começo do `main.c` (o modelo já liga). Sem elas a leitura fora da sequência e o
+   pacote de som cheio param o jogo até o IOP responder. Para ver: `q=` baixo só nos blocos com `cd=` maior
+   que zero, e `esp=` maior que zero, nas linhas `MEDIR: seg` do `medir.h` do Crash Collection.
 3. **Overlays** (código que o jogo carrega do CD): `tools/nativas_overlay.txt`, senão ficam no interpretador.
 4. **Tempo preso ao quadro**: se abaixo de 30/60 fps algo "corre na frente" (Crash 3, V65), prender o relógio
    do jogo ao quadro em `fim(s)` do `tools/jogo_transformar.py`.

@@ -1,5 +1,116 @@
 # Changelog — ps2-port-kit
 
+## 0.55.0 — 23/12/2026 (o disco e o som não param mais o jogo; saltos do jogo sem o laço de despacho nem switch)
+
+Pedido do Guilherme no Crash Collection: "continua no máximo". Tudo aqui é opção que o port liga; sem ligar, o
+código gerado e o comportamento são os de antes (o `nativo.c` do Crash 3 sem a opção nova sai igual byte a byte).
+Medido no PS2 real, com o `medir.elf` do port.
+
+**Disco sem parar o jogo** (`ps2_cdrom_sem_espera = 1`, `ps1/cdrom.c`). Na leitura fora da sequência (o jogo
+mudou de lugar no disco: pedaço de fase, de fala) o `ler_setor` pedia o bloco de 32 setores e esperava com o
+jogo parado; no USB 1.1 são uns 100 ms por busca. Agora o pedido sai na hora do comando de leitura
+(`comecar_leitura`) e o setor só é entregue quando os dados chegaram (`ler_pronto`): para o jogo é um drive que
+demora um pouco mais para achar o lugar. Quem espera o IOP é uma thread só para ler (`fio_corpo`), um nível de
+prioridade acima da do jogo: ela posiciona e lê (fileXio no console, stdio pelo `host:` do ps2link), dorme
+enquanto o IOP trabalha e o jogo segue. Com a opção ligada toda leitura do disco passa por ela, inclusive a
+antecipação de blocos em sequência. `ps2_cdrom_ler_dados` (carga do executável) continua esperando o resultado.
+Medido na bancada (`host:`), cena de abertura do Crash 3, 18 s com a fala sendo buscada no disco: 2.449 das
+36.000 amostras do perfil com o EE dormindo à espera do IOP (6,8% do tempo, um quadro de 50 ms ou mais a cada
+busca); depois, 15 amostras e todos os quadros entre 30 e 37 ms. Crash 1, 1ª fase andando (52 s): 28 quadros de
+50 ms ou mais antes, 1 depois.
+**A bancada só tem `host:`** (o fileXio não é carregado quando o ELF vem do ps2link): com o pendrive a thread
+chama `fileXioLseek`/`fileXioRead` no lugar de `fseek`/`fread`, o resto é o mesmo código. O primeiro teste
+dessas duas chamadas dentro da thread é no console com pendrive.
+
+**Som sem parar o jogo** (`ps2_spu_sem_espera = 1`, `ps1/spu.c`). Um pacote só vai para o IOP quando o anterior
+voltou; com amostras (até 16 KB por pacote) o IOP leva uns 14 ms para devolver, e o pacote cheio seguinte
+esperava esse tempo com o jogo parado (`kit_spu1_esperar`). Agora o pacote cheio vai para uma fila de até 8 e
+sai sozinho, na mesma ordem (amostras antes do KON), assim que o IOP fica livre (`ps2_spu_bombear`, chamado a
+cada conferência de interrupções). O acompanhamento das vozes (ENDX/ENVX) passou a contar, por pacote, as vozes
+ligadas que ainda não saíram. Fila cheia: espera como antes.
+Medido: abertura do Crash 3 (a fala é carregada aos pedaços), 61 esperas somando 854 ms em 162 s, cada uma um
+quadro de 50 ms ou mais; com a fila, nenhuma. Nas telas de carregamento do Crash 1 eram 170 a 280 ms de espera
+a cada 2 s.
+
+**Salto por registrador dentro da região nativa por tabela** (linha `O tabela_saltos` na lista de rotinas,
+`ps1/ferramentas/nativo.py`). O `jr`/`jalr` de dentro da região, e a volta de toda sub-rotina dela, ia por um
+`switch (alvo)` com centenas de `case` espalhados, que o compilador resolve por busca binária. Agora vai por uma
+tabela de rótulos indexada pelo endereço (`goto *`, extensão do GCC): uma conta, uma leitura e um salto. Os
+destinos são os mesmos. Medido no Crash 3 debaixo d'água: o `switch` era 22% das amostras da região do desenho
+(5,8% do quadro); com a tabela o tempo parado esperando o VBlank foi de 8,7% para 18,9% do quadro.
+
+**Tabela de salto do código recompilado sem o laço de despacho** (`JR_LOCAL = True` no
+`tools/jogo_transformar.py`, `ps1/ferramentas/transformar_gerado.py`). O `jr` por registrador que não é `$ra`
+(o `switch` do jogo) saía sempre para o laço de despacho, que entrava de novo na mesma função pela entrada
+"alias". Agora, se o destino é um bloco da MESMA função e está na tabela de despacho como entrada "alias", vira
+`goto` direto, como o recompilador já faz para `j`; qualquer outro valor sai para o laço como antes. Além da
+volta do laço em si, a função saía com `cpu->pc` diferente do endereço de retorno, então a chamada direta de
+quem a chamou (V33, 0.54) se perdia e o `jr $ra` seguinte também ia pelo laço. Crash 3, fase do avião, 18 s:
+1,21 milhão de voltas do laço com a 0.54, 391 mil com a 0.55 (1,56 milhão antes das duas). Convertidos: 153 `jr`
+no Crash 3, 130 no Crash 2, 115 no Crash 1. Em quadros por segundo o ganho desta não sai do ruído.
+
+**Para medir:**
+
+- `ps2_gpu_trocas` / `ps2_gpu_troca_t` (`ps1/gpu.c`): quantas vezes o jogo trocou o quadro exibido (GP1 05h com
+  outro endereço) e o relógio do PS1 da última troca. Medir a cadência olhando a tela de dentro do laço de
+  despacho engana: com menos voltas do laço a troca só é vista alguns ms depois e aparecem pares de quadro
+  "longo" e "curto" que não existem (foi o que o `medir.h` do Crash mostrou até hoje).
+- `kit_spu1_espera_n` / `kit_spu1_espera_ciclos` (`src/som.c`): vezes e tempo em que o jogo ficou parado em
+  `kit_spu1_esperar`.
+- Perfil (`src/perfil.c`): linha nova `PERFIL: fora por zona: z=n ...`, que reparte as amostras de fora do
+  código pelo valor de `kit_perfil_zona` na hora. Quase todas são o EE dormindo à espera do IOP; a camada `ps1/`
+  marca as zonas 8 a 15 nas suas entradas (`PS2_ZONA` em `ps1/io.h`: escrita e leitura de E/S, BIOS, CD, som,
+  VBlank). Foi assim que apareceu quem parava o jogo: zona do CD 1.625 amostras, escrita em E/S (o comando de
+  leitura) 793, as outras quase nada.
+
+## 0.54.0 — 23/12/2026 (chamada por ponteiro no código recompilado sem o laço de despacho)
+
+- `ps1/ferramentas/transformar_gerado.py`: opção nova por jogo, `JALR_DIRETO = True` no `tools/jogo_transformar.py`.
+  É o V33 para `jalr` com retorno em `$ra`: o alvo roda ali mesmo, na ordem do laço de despacho do port
+  (`ps2_chamar_indireto`: o gancho `ps2_nat_fora` do jogo, se houver; região nativa; função recompilada). Se o alvo
+  voltou para o endereço de retorno e nenhum código foi sobrescrito no meio (`g_cod_ver`), a função segue no bloco
+  seguinte; qualquer outro caso (BIOS, interpretador, alvo que saiu por outro caminho) volta ao laço de despacho
+  com `cpu->pc` como está, igual a antes. Sem a opção o código gerado não muda.
+- Por quê (PS2 real, Crash 3, fase do avião, já com as regiões da 0.53): 1,56 milhão de voltas do laço de despacho
+  em 18 s; 360 mil eram um `jalr` só (8001981C), com o retorno e o salto seguinte. Crash 3 tem 225 `jalr` no
+  código recompilado, Crash 2 tem 157 e Crash 1 tem 108; todos viraram chamada direta.
+
+## 0.53.0 — 23/12/2026 (regiões nativas: chamada direta para fora e entrada só por endereço conhecido)
+
+Pedido do Guilherme no Crash Collection: "continua no máximo" (os três Crash a 30 quadros cravados). As duas
+opções são linhas novas da lista de rotinas (`tools/nativas.txt`); sem elas o código gerado é o mesmo de antes.
+
+- `O chamada_direta` (`ps1/ferramentas/nativo.py`): dentro de uma região (`R ...`), `jal` e `jalr` com retorno
+  para um endereço de FORA da região deixam de sair para o laço de despacho do port. A região grava os
+  registradores, chama o alvo ali mesmo (`ps2_nat_chamar`: o gancho do jogo `ps2_nat_fora`, se o port tiver;
+  outra região; a função recompilada, por `psx_dispatch_game_compiled`) e, se o alvo voltou para o endereço de
+  retorno, relê os registradores e continua. Qualquer outro caso (BIOS, código que só o interpretador roda, alvo
+  que saiu por outro caminho, interrupção entregue no meio) devolve ao laço de despacho com `cpu->pc` como estava,
+  igual a antes. O gravar/reler fica num bloco só por região (`L_CHAMA`).
+  `ps2_nat_fora(cpu, alvo)` é opcional (símbolo fraco): o port define para código que não é do executável e que
+  ele sabe rodar nativo (no Crash 2 e 3, o código em MIPS dos objetos das fases).
+- `O saltos_conhecidos`: só se ENTRA numa região por endereço conhecido: as entradas da lista, o começo de cada
+  faixa, o retorno de cada `jal`/`jalr` e os endereços das faixas que aparecem no executável como ponteiro
+  (`alvos_indiretos`: palavra de dados alinhada, ou par `lui` + `addiu`/`ori`). Antes cada instrução da região era
+  um `case` do `switch` de entrada, e por isso o compilador guardava todo registrador do PS1 na pilha a cada
+  instrução (visto no código do EE: `sw`/`lw` na pilha em volta de cada conta). Salto por registrador para um
+  endereço que não está no conjunto sai para o despacho, e o código gerado ou o interpretador fazem (resultado
+  igual, só mais lento): linhas `E endereço,...` ou `E início:fim` (faixa inteira) acrescentam destinos que a
+  procura não achou. Também entra sozinho no conjunto o endereço logo depois de todo desvio sem condição
+  (`j`, `jr`, `b`): ali só se chega por salto (tabelas de `b alvo` com `jr` calculado, braços de `switch`).
+  O que NÃO se acha sozinho: laço desenrolado em que se entra pelo meio (cópias do Crash 2 e 3): faixa `E`.
+  Crash 3: `nativo.o` de cerca de 340 KB para 102 KB de código, 643 `case` em vez de mais de 9 mil; a compilação
+  do Crash 2 caiu de 4 min 40 s para 1 min 46 s.
+- `ps1/gte_regs.h`, `GTE_LISTA_K`: mais 10 comandos com função própria (DPCS, DPCT, DCPL, AVSZ3, AVSZ4 e cinco
+  MVMVA), os que os três Crash usam e ainda iam pelo `gte_execute` genérico (5% do tempo na fase debaixo d'água
+  do Crash 3, PS2 real). `transformar_gerado.py` passa a ler a lista do `gte_regs.h`, como o `nativo.py` (antes
+  tinha uma cópia à mão que podia ficar para trás).
+- `transformar_gerado.py` e `psyq_lista.py` pulam as linhas `O ...` e `E ...` da lista.
+- Por quê (medido no PS2 real com o `medir.elf` do Crash Collection): Crash 3, 1ª fase: 1,84 milhão de voltas do
+  laço de despacho em 15 s, quase todas entre uma região e rotinas vizinhas que tinham ficado fora dela. Crash 2,
+  fase do rio: 1,43 milhão. A lição vale para todo port: a região tem de cobrir as rotinas que ela chama o tempo
+  todo, e o que sobrar de chamada para fora vai direto.
+
 ## 0.52.0 — 23/12/2026 (revisão geral: teste único do criador, acessos sorteados ao hardware, conferência da cópia)
 
 Pedido do Guilherme: revisão geral do kit e do estudo. Relatório: `_ESTUDO/estudos/revisao-geral-2026-12-23.md`.

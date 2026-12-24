@@ -88,6 +88,21 @@ o console.
 
 ## 2. Corrigidos
 
+### 23/12/2026 — C18: o disco e o som paravam o jogo (0.55.0, PS2 real, Crash Collection)
+- **Leitura fora da sequência esperada na thread do jogo** (`ps1/cdrom.c`). Cada vez que o jogo mudava de lugar no
+  disco, o `ler_setor` pedia 32 setores e esperava: uns 100 ms no USB 1.1, um quadro de 50 ms ou mais na bancada.
+  Em jogo que busca pedaços de fase o tempo todo (os três Crash) é uma travadinha a cada pedaço. Correção:
+  `ps2_cdrom_sem_espera` (thread de leitura; o setor sai quando os dados chegam). Opção do port; desligada, é o
+  comportamento de antes.
+- **Pacote de som cheio esperado na thread do jogo** (`ps1/spu.c`, `kit_spu1_esperar`): 14 ms por pacote com
+  amostras. Correção: `ps2_spu_sem_espera` (fila de até 8 pacotes, mesma ordem).
+- **Medida de cadência feita de dentro do laço de despacho** (era do port, mas a armadilha é geral): a hora da troca
+  de quadro era a hora em que o laço olhava a tela. Com chamadas diretas (menos voltas do laço) apareciam pares
+  de quadro "longo/curto" que não existiam, e eu os contei como quadros atrasados. Correção: `ps2_gpu_troca_t`
+  (a GPU guarda a hora da troca).
+- Lição: **nada que espere o IOP pode ficar na thread do jogo**. Para achar quem espera: perfil do kit, linha
+  `PERFIL: fora por zona` (0.55.0).
+
 ### 23/12/2026 — C17: revisão geral (0.52.0)
 - **Criador dos três Crash com os dados do Tekken 3.** O `criador/jogo.js` e o `criador/testar_jogo.js` de cada Crash
   eram cópias do Tekken: tamanhos e CRC das faixas do Tekken e o teste procurando `TEKKEN3\SLUS_004.02`. O criador
@@ -140,6 +155,11 @@ Detalhes de cada versão: `CHANGELOG.md`. Histórico anterior ao kit: catálogo 
   estudo de 15/12; o PCSX2 desenha certo): dividir o triângulo e recentralizar a UV (voltas inteiras da textura)
   ao montar. Feito no conversor de mapas do Skies (17/12, `mapa_ps2.py`, `divide_uv`: 18 e 16 triângulos
   divididos nos mapas A008A e A034H, imagem do PC igual). Não confirmado no console por nós ainda.
+- **A bancada (ELF pelo `host:` do ps2link) não carrega o fileXio** (23/12, Crash Collection): `kit_arm_preparar`
+  mantém o IOP e o disco é lido por `fread` do stdio, que sempre espera. Tudo o que depende do fileXio (leitura
+  sem esperar, pendrive) NÃO é exercitado lá, e tempo de leitura de disco da bancada não vale para o pendrive.
+  Forçar o USB (`forcar_usb`) reinicia o IOP e derruba o ps2link: sem log, e só serve com um pendrive com o jogo
+  no PS2 da bancada (em 23/12 não havia: tela "JOGO NÃO ENCONTRADO").
 - **Timer 1 livre para o perfil** (0.24.0): o `kit/perfil.h` usa o timer 1 e a INTC_TIM1. A ps2sdk usa o
   timer 2/3 para os alarmes; port que usar o timer 1 não pode ligar o perfil.
 

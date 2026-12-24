@@ -22,6 +22,9 @@
  *    num printf/fio pelo host:, as linhas podem se misturar. É ferramenta de teste: não use em ELF de lançamento.
  *  - o EPC de um tratador de interrupção (VBlank, DMA) cai fora do código do port quando o tratador é
  *    do kernel: aparece na linha "fora do código".
+ *  - 0.55.0: "PERFIL: fora por zona: z=n ..." reparte essas amostras pelo valor de kit_perfil_zona na hora.
+ *    Quase todas são o EE dormindo à espera do IOP (a thread ociosa do kernel). A camada ps1/ marca as zonas
+ *    8 a 15 nas suas entradas (ps1/io.h, PS2_ZONA): mostra quem fez o jogo esperar.
  */
 #ifndef KIT_PERFIL_H
 #define KIT_PERFIL_H

@@ -270,10 +270,15 @@ int kit_spu1_enviar(const uint32_t *p, unsigned palavras)
     return 1;
 }
 
+/* 0.55.0: quantas vezes o jogo ficou parado aqui e por quanto tempo (unidade do kit_relogio), para medir */
+uint32_t kit_spu1_espera_n, kit_spu1_espera_ciclos;
+
 void kit_spu1_esperar(void)
 {
     uint32_t ini = kit_relogio();
     while (em_voo1 && kit_ms_desde(ini) < 1000u) nopdelay();
+    kit_spu1_espera_n++;
+    kit_spu1_espera_ciclos += kit_relogio() - ini;
 }
 
 int kit_spu1_resposta_nova(kit_spu1_resposta *r)

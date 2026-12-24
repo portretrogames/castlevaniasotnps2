@@ -1,5 +1,32 @@
 # Changelog — ps2-port-kit
 
+## 0.56.0 — 24/12/2026 (SNES: corrida lisa a 60 e mistura de cor com MMI)
+
+Pedido do Guilherme depois da varredura de 24/12 (`_ESTUDO/estudos/novidades-snes-2026-12-24.md`). Dois arquivos
+novos em `snes/`, só `.h` (static inline): **quem não inclui não ganha um byte e o jogo não muda**. Escritos do zero
+(zlib). Nenhum port usa ainda: cada agente liga no seu, com teste jogando.
+
+**`snes/suaviza.h`** — imagem intermediária para jogo que só muda a tela a cada 2 a 4 quadros. Guarda os dois
+últimos estados (OAM crua e rolagem das camadas) e devolve um estado no meio do caminho para o DESENHO; o jogo, a
+física e o som não mudam. Período medido sozinho; corta em troca de cena; objeto novo acompanha o chão; carro que
+passa a ser desenhado espelhado anda inteiro (peça por peça ele se fechava no meio). Atraso de período - 1 quadros
+(33 ms no Rock n' Roll Racing).
+Conferido no PC com a ROM do RnRR: a corrida muda a imagem 100 vezes a cada 300 quadros (20 por segundo). Tirando um
+estado do jogo a cada três e pedindo o do meio, a câmera erra 0,33 ponto por eixo (repetindo a imagem erra 8,89) e
+os OBJ 0,75 em média (repetindo, 2,05). Em 2 jogadores, metade de cima: câmera 0,49 contra 6,43. O fundo saiu
+igual, ponto a ponto, ao que o jogo mostrou de verdade em 45 trocas de estado de 1 jogador, inclusive nas bordas.
+O que sobra de erro nos OBJ é batida e tremor (o jogo vai e volta em um passo).
+
+**`snes/mistura.h`** — soma, subtração e metade do SNES em linhas BGR555, 8 pontos por vez no EE. Para as linhas que
+ficam no desenhador do EE. 4,9 milhões de contas contra a conta canal por canal, 0 erros, no PC e no PS2.
+
+PS2 da bancada (24/12, EE a 295 MHz), 224 linhas de 256 pontos: soma 410 µs (ponto a ponto 2.532), soma com metade
+316 (2.338), subtração 438 (2.532), subtração com metade 486 (2.921): 5 a 7 vezes mais rápido. `suaviza.h` com os 128
+OBJ, pior quadro: 59 µs com a imagem repetida, 118 µs com estado novo, 547 µs com a lista de OBJ toda trocada.
+Só o PS2 mostrou um erro na primeira versão da mistura (valores de 128 bits passando pelo C): `ERROS.md`, C16.
+
+Testes: `snes/testes/teste_suaviza.c` (também mede com um traço do jogo), `teste_mistura.c`, `teste_ps2.c`.
+
 ## 0.55.0 — 23/12/2026 (o disco e o som não param mais o jogo; saltos do jogo sem o laço de despacho nem switch)
 
 Pedido do Guilherme no Crash Collection: "continua no máximo". Tudo aqui é opção que o port liga; sem ligar, o

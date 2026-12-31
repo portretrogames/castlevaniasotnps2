@@ -33,7 +33,9 @@ compilar_limpo 1 "$TMPD/log.log" TRADUCAO=0 || exit 1
 [ "$(idioma_de "$AQUI/ps2/teste/sotn_pt.elf")$(idioma_de "$AQUI/ps2/teste/sotn.elf")" = pten ] ||
     { echo "ERRO: idioma trocado em ps2/teste/sotn_pt.elf ou sotn.elf"; exit 1; }
 # a edição em português não pode levar gráfico do jogo (as imagens são montadas no PS2 com o disco do jogador)
-python3 "$AQUI/ferramentas/traducao/prova_elf.py" "$AQUI/ps2/teste/sotn_pt.elf" || { echo "ERRO: gráfico do jogo no ELF em português"; exit 1; }
+# (no ELF que é entregue, sem símbolos: os 8 bytes de um trecho aparecem por acaso nos dados de depuração)
+tirar_simbolos "$AQUI/ps2/teste/sotn_pt.elf" "$TMPD/prova_pt.elf"
+python3 "$AQUI/ferramentas/traducao/prova_elf.py" "$TMPD/prova_pt.elf" || { echo "ERRO: gráfico do jogo no ELF em português"; exit 1; }
 for e in "$AQUI/ps2/teste/sotn_pt.elf" "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
     if elf_de_teste "$e"; then echo "ERRO: $(basename "$e") é de teste"; exit 1; fi
 done

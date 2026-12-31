@@ -955,27 +955,27 @@ Dracula	Drácula
 # ---- Salvar no jogo (src/dra/62DEC.c, 12x16; cada linha é um texto) ----
 Data saved．	Jogo salvo．
 Memory Card	Memory Card
-  not found．	  não achado．
+  not found．	 não achado．
 not detected．	não encontrado．
 is Defective．	com defeito．
 Memory Card is	O Memory Card
 not formatted．	não formatado．
 Cannot	Não dá para
-overwrite file．	gravar por cima．
+overwrite file．	sobrescrever．
 overwrite．	gravar por cima．
 No game	Nenhum jogo
-data found．	salvo encontrado．
+data found．	encontrado．
    ０ memory	   ０ blocos
 blocks available．	blocos livres．
 No block	Nenhum bloco
 available．	livre．
   Memory card	  Memory Card
-  format error．	  erro de formato．
+  format error．	 não formatou．
 Failed	Falhou
 to format．	ao formatar．
-  Select the slot．	  Qual entrada？
- Slot １	 Entrada １
- Slot ２	 Entrada ２
+  Select the slot．	    Qual slot？
+ Slot １	 Slot １
+ Slot ２	 Slot ２
  Wish to format？	 Formatar？
 Format？	Formatar？
  Overwrite data？	 Gravar por cima？
@@ -983,7 +983,7 @@ Overwrite？	Gravar por cima？
    Wish to save？	   Quer salvar？
     Save？	    Salvar？
 Yes 	Sim 
-  No  	  Não 
+  No  	 Não 
  No  	 Não 
 
 # ---- Menu Sistema (src/dra/menu.c, 12x16) ----

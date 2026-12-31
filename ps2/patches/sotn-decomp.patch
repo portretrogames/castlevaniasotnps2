@@ -1436,6 +1436,74 @@ index fc9b8a0..48da96f 100644
          make_all();
          UpdateCapePalette();
          return;
+diff --git a/src/dra/62DEC.c b/src/dra/62DEC.c
+index 909f6a9..293ce87 100644
+--- a/src/dra/62DEC.c
++++ b/src/dra/62DEC.c
+@@ -233,6 +233,19 @@ static s32 HandleSaveMenu(s32 arg0) {
+ #define V144P184 144
+ #define V56P40 56
+ #define V24P36 24
++#endif
++#ifdef PLATFORM_PSYZ
++// port PS2: no PS1 a letra vem da BIOS; a fonte livre do PsyZ (krom_font.h) é
++// ~10% mais larga e o recorte do jogo comia o fim de "Yes" (27 pontos em 24),
++// "Memory Card" (99 em 96) e "blocks available." (123 em 112). Folga, em
++// pontos, só para a direita; a última alarga também a caixa, centrada.
++#define FOLGA_SIM 6
++#define FOLGA_CARTAO 6
++#define FOLGA_BLOCOS 12
++#else
++#define FOLGA_SIM 0
++#define FOLGA_CARTAO 0
++#define FOLGA_BLOCOS 0
+ #endif
+     u8 temp_t0;
+ 
+@@ -371,7 +384,8 @@ static s32 HandleSaveMenu(s32 arg0) {
+                 prim2->p1 += 2;
+             }
+         } else if ((D_80137E4C == 7 || D_80137E4C == 8) && temp_t0 < 33) {
+-            SetTexturedPrimRect(prim2, 80, 96 - temp_t0, 96, temp_t0, 0, 0);
++            SetTexturedPrimRect(
++                prim2, 80, 96 - temp_t0, 96 + FOLGA_CARTAO, temp_t0, 0, 0);
+             prim2->p1 += 2;
+             SetPrimRect(prim1, 72, 96 - temp_t0, 112, temp_t0);
+             func_80103148(prim3, prim1);
+@@ -382,17 +396,20 @@ static s32 HandleSaveMenu(s32 arg0) {
+             func_80103148(prim3, prim1);
+         } else if (D_80137E4C == 10 && temp_t0 < 33) {
+ #if IS_VER_INTL
++            s32 folga = 0;
+             temp_a1 = 0;
+             if (D_80137E54 != 2 && D_80137E54 != 3) {
+-                temp_a1 = -10;
++                folga = FOLGA_BLOCOS;
++                temp_a1 = -10 - folga / 2;
+             }
+             SetTexturedPrimRect(
+-                prim2, temp_a1 + 80, 96 - temp_t0, 112, temp_t0, 0, 0);
++                prim2, temp_a1 + 80, 96 - temp_t0, 112 + folga, temp_t0, 0, 0);
+             prim2->p1 += 2;
+             if (D_80137E54 == 2 || D_80137E54 == 3) {
+                 SetPrimRect(prim1, 72, 96 - temp_t0, 112, temp_t0);
+             } else {
+-                SetPrimRect(prim1, 68, 96 - temp_t0, 120, temp_t0);
++                SetPrimRect(prim1, 68 - folga / 2, 96 - temp_t0, 120 + folga,
++                            temp_t0);
+             }
+ #else
+             temp_a1 = 0;
+@@ -585,7 +602,8 @@ static s32 HandleSaveMenu(s32 arg0) {
+         prim3 = func_80103148(prim3, prim1);
+         prim2 = prim2->next;
+         prim1 = prim1->next;
+-        SetTexturedPrimRect(prim2, 72, 104 - temp_t0, V24P36, temp_t0, 0, 16);
++        SetTexturedPrimRect(
++            prim2, 72, 104 - temp_t0, V24P36 + FOLGA_SIM, temp_t0, 0, 16);
+         SetPrimRect(prim1, 60, 104 - temp_t0, 48, temp_t0);
+         func_801030B4(0, prim1, D_80137E6C);
+         prim3 = func_80103148(prim3, prim1);
 diff --git a/src/dra/66590.c b/src/dra/66590.c
 index 8980992..efc531f 100644
 --- a/src/dra/66590.c

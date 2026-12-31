@@ -30,9 +30,9 @@ CURSE	MALDIÇÃO
 # ---- Menu ----
 Equip	Equipar
 Spells	Magias
-Relics	Relíquia
+Relics	Relíquias
 System	Sistema
-Familiars	Familiar
+Familiars	Familiares
 Familiar List	Familiares
 Special Moves List	Golpes especiais
 Button settings	Botões
@@ -40,9 +40,9 @@ Cloak lining	Forro da capa
 Cloak color	Cor da capa
 Lining	Forro
 Exterior	Fora
-Right hand	Mão direita
-Left hand	Mão esquerda
- Left hand	 Mão esquerda
+Right hand	Mão dir.
+Left hand	Mão esq.
+ Left hand	 Mão esq.
    Head	   Cabeça
    Body	   Corpo
    Cloak	   Capa
@@ -52,23 +52,23 @@ Special	Especial
 Wolf	Lobo
 Mist	Névoa
 Bat	Morcego
-Reverse	Invertido
+Reverse	Inverso
 Sound	Som
-Stereo	Estéreo
+Stereo	Stereo
 Window color	Cor da janela
 Time attack	Recordes
-Ghost	Fantasma
+Ghost	Espírito
 Faerie	Fada
 Demon	Demônio
 Sword	Espada
 S.sword	Espada c.
-Throw 1	Arremesso 1
+Throw 1	Arrem. 1
 Fist	Punho
 Club	Clava
 Two-hand	Duas mãos
 Food	Comida
 Bomb	Bomba
-Throw 2	Arremesso 2
+Throw 2	Arrem. 2
 Shield	Escudo
 Medicine	Remédio
 
@@ -108,7 +108,7 @@ Meeting with Master Librarian	Encontro com o Bibliotecário
 First Maria meeting	1º encontro com a Maria
 
 # ---- Magias (fonte 12x16) ----
-Dark Metamorphosis	Metamorfose Sombria
+Dark Metamorphosis	Metam． Sombria
 Heal HP by shedding blood	Recupera HP derramando sangue
 Summon Spirit	Invocar Espírito
 Summons a fierce spirit	Invoca um espírito feroz
@@ -125,65 +125,66 @@ Powerful attack by Bat	Ataque forte do Morcego
 Sword Brothers	Irmãos Espada
 Summons Sword Brothers	Invoca os Irmãos Espada
 
-# ---- Relíquias (fonte 12x16; o espaço do começo é do jogo) ----
- Soul of Bat	 Alma do Morcego
+# ---- Relíquias (fonte 12x16; nome até 120 pontos: sem o espaço do começo do inglês, que não cabe) ----
+Obtained 	Obteve 
+ Soul of Bat	Alma Morcego
 Transform into Bat	Vira Morcego
-Fire of Bat	Fogo do Morcego
+Fire of Bat	Fogo Morcego
 Shoot fireballs as Bat	Bolas de fogo como Morcego
- Echo of Bat	 Eco do Morcego
+ Echo of Bat	Eco Morcego
 Use radar as Bat	Radar como Morcego
 Force of Echo	Força do Eco
 Attack with radar waves	Ataca com ondas de radar
- Soul of Wolf	 Alma do Lobo
+ Soul of Wolf	Alma do Lobo
 Transform into Wolf	Vira Lobo
 Power of Wolf	Poder do Lobo
 Run swiftly as Wolf	Corre rápido como Lobo
- Skill of Wolf	 Técnica do Lobo
+ Skill of Wolf	Arte do Lobo
 Special move as Wolf	Golpe especial como Lobo
 Form of Mist	Forma de Névoa
 Transform into Mist	Vira Névoa
- Power of Mist	 Poder da Névoa
+ Power of Mist	Poder da Névoa
 Extends Mist transform time	Mais tempo como Névoa
 Gas Cloud	Nuvem de Gás
 Transform into poisonous cloud	Vira nuvem venenosa
- Cube of Zoe	 Cubo de Zoe
+ Cube of Zoe	Cubo de Zoe
 Causes items to materialize	Faz itens aparecerem
-Spirit Orb	Orbe Espiritual
+Spirit Orb	Orbe Espírito
 Shows enemy damage	Mostra o dano nos inimigos
- Gravity Boots	 Botas da Gravidade
+ Gravity Boots	Botas do Pulo
 Wearer can jump high	Permite pular muito alto
 Leap Stone	Pedra do Salto
 Wearer can do double jump	Permite pulo duplo
- Holy Symbol	 Símbolo Sagrado
+ Holy Symbol	Símbolo Santo
 Protection while underwater	Proteção debaixo d’água
-Faerie Scroll	Pergaminho Fada
+Faerie Scroll	Rolo da Fada
 Displays enemy’s name 	Mostra o nome do inimigo
- Jewel of Open	 Joia da Abertura
+ Jewel of Open	Joia Abertura
 Can open locked blue doors	Abre as portas azuis
-Merman Statue	Estátua do Tritão
+Merman Statue	Ídolo do Tritão
 Summons the oarsman	Chama o barqueiro
- Bat Card	 Carta Morcego
+ Bat Card	Carta Morcego
 Summons ””Bat”” familiar	Invoca o familiar ””Morcego””
-Ghost Card	Carta Fantasma
-Summons ””Ghost”” familiar	Invoca o familiar ””Fantasma””
- Faerie Card	 Carta Fada
+Ghost Card	Carta Espírito
+Summons ””Ghost”” familiar	Invoca o familiar ””Espírito””
+ Faerie Card	Carta Fada
 Summons ””Faerie”” familiar	Invoca o familiar ””Fada””
 Demon Card	Carta Demônio
 Summons ””Devil”” familiar	Invoca o familiar ””Demônio””
- Sword Card	 Carta Espada
+ Sword Card	Carta Espada
 Summons ””Sword”” familiar	Invoca o familiar ””Espada””
 Sprite Card	Carta Duende
 Summons ””Pixie”” familiar	Invoca o familiar ””Duende””
- Nosedevil Card	 Carta Diabrete
+ Nosedevil Card	Carta Diabo
 Summons ””Nose−devil”” familiar	Invoca o familiar ””Diabrete””
-Heart of Vlad	Coração de Vlad
+Heart of Vlad	Coração Vlad
 １ of ５ Treasures． Voide Curse．	１ de ５ Tesouros． Sem maldição
 １ of ５ Treasures． Avoid Curse．	１ de ５ Tesouros． Sem maldição
- Tooth of Vlad	 Presa de Vlad
+ Tooth of Vlad	Presa de Vlad
 １ of ５ Treasures． STR ＋１０	１ de ５ Tesouros． FOR ＋１０
-Rib of Vlad	Costela de Vlad
+Rib of Vlad	Costela Vlad
 １ of ５ Treasures． CON ＋１０	１ de ５ Tesouros． CON ＋１０
- Ring of Vlad	 Anel de Vlad
+ Ring of Vlad	Anel de Vlad
 １ of ５ Treasures． INT ＋１０	１ de ５ Tesouros． INT ＋１０
 Eye of Vlad	Olho de Vlad
 １ of ５ Treasures． LCK ＋１０	１ de ５ Tesouros． SOR ＋１０
@@ -330,7 +331,7 @@ Sirloin steak ［use］	Bife de contrafilé ［usar］
 Turkey	Peru
 Roast turkey ［use］	Peru assado ［usar］
 Meal ticket	Vale-refeição
-Mystery food ticket ［use］	Vale de comida surpresa ［usar］
+Mystery food ticket ［use］	Vale comida surpresa ［usar］
 Neutron bomb	Bomba nêutron
 Damages all enemies ［use］	Fere todos os inimigos ［usar］
 Power of Sire	Poder do Pai
@@ -347,7 +348,7 @@ Flaming throwing star ［use］	Estrela em chamas ［usar］
 TNT	TNT
 Creates pillar of flame ［use］	Cria uma coluna de fogo ［usar］
 Bwaka knife	Faca Bwaka
-Bwaka throwing knife ［use］	Faca de arremesso Bwaka ［usar］
+Bwaka throwing knife ［use］	Faca de lançar Bwaka ［usar］
 Boomerang	Bumerangue
 Anti−aerial weapon ［use］	Arma antiaérea ［usar］
 Javelin	Dardo
@@ -373,7 +374,7 @@ Simple mercenary’s sword	Espada simples de mercenário
 Bekatowa	Bekatowa
 Plain， easy−to−use war sword 	Espada de guerra fácil de usar
 Damascus sword	Espada Damasco
-Fine sword honed to razor−edge	Espada fina， afiada ao máximo
+Fine sword honed to razor−edge	Espada fina e muito afiada
 Hunter sword	Espada caçador
 Ivory handled hunting sword	Espada de caça， cabo de marfim
 Estoc	Estoque
@@ -454,7 +455,7 @@ Rod with lunar markings	Cetro com marcas da lua
 Chakram	Chakram
 Sikh steel throwing ring	Aro sikh de aço para arremesso
 Fire boomerang	Bumerang. fogo
-Flaming boomerang ［use］	Bumerangue em chamas ［usar］
+Flaming boomerang ［use］	Bumerangue de fogo ［usar］
 Iron ball	Bola de ferro
 Plate Lord’s iron ball ［use］	Bola do Lorde Placa ［usar］
 Holbein dagger	Adaga Holbein
@@ -504,9 +505,9 @@ Resistance to holy ［use］	Resiste ao sagrado ［usar］
 Resist dark	Contra trevas
 Resistance to darkness ［use］	Resiste às trevas ［usar］
 Potion	Poção
-Restores some HP ［use］	Recupera um pouco de HP ［usar］
+Restores some HP ［use］	Cura um pouco de HP ［usar］
 High potion	Poção forte
-Restores about half HP ［use］	Recupera metade do HP ［usar］
+Restores about half HP ［use］	Cura metade do HP ［usar］
 Elixir	Elixir
 Restores all HP ［use］	Recupera todo o HP ［usar］
 Manna prism	Prisma de mana
@@ -617,7 +618,7 @@ Well−made but shabby looking	Bem feita， mas surrada
 Reverse cloak	Capa reversív.
 Dual colored reversible cape	Capa reversível de duas cores
 Elven cloak	Capa élfica
-Perfect for forest camouflage	Ótima para se esconder na mata
+Perfect for forest camouflage	Boa para se ocultar na mata
 Crystal cloak	Capa cristal
 Enchanted semi−invisible cape 	Capa encantada quase invisível
 Royal cloak	Capa real
@@ -866,17 +867,17 @@ Select	Escolher
 Decide	Confirmar
 Cancel	Cancelar
 Input	Digitar
-Not for-	Não forma-
+Not for-	Não for-
 Yes	Sim
 No	Não
 Confirm	Confirmar
 Error	Erro
-matted	tado
+matted	matado
 Cansel	Cancelar
 Not initialized	Não iniciado
 
 # ---- Loja do Bibliotecário (src/st/lib/e_shop.c, 8x8) ----
-Number	Quantidade
+Number	Qtd.
 Equipped	Equipado
 Not equipped	Não equipado
 Jewel of Open	Joia Abertura
@@ -1010,7 +1011,7 @@ to bigin new game．	para um jogo novo．
 to begin new game．	para um jogo novo．
 Select New Game	Escolha Novo Jogo
 to start from beginning．	para começar do início．
-Input ””RICHTER”” to play	Use ””RICHTER”” para jogar
+Input ””RICHTER”” to play	Use ””RICHTER”” e jogue
 as Richter Belmont．	com Richter Belmont．
 No data found	Nenhum jogo salvo
 on this Memory Card．	neste Memory Card．
@@ -1038,22 +1039,26 @@ in slot １？	da entrada １？
 Formatting completed．	Formatado．
 Formatting error．	Erro ao formatar．
 in slot ２？	da entrada ２？
+Richter	Richter
+Clear	Concluído
+Replay	De novo
 SPECIAL     	ESPECIAL    
 
 # ---- Bibliotecário: menu e bestiário (src/st/lib/e_shop.c, 12x16; @ = nova linha, até ~28 por linha) ----
 Buy item	Comprar
-Tactics	Táticas
+ATT	ATQ
+Tactics	Dicas
 Enemy list	Inimigos
-Sound test	Músicas
+Sound test	Trilha
 Exit	Sair
-Sell gem	Vender joia
+Sell gem	Vender
 Basic map of Dracula’s castle	Mapa básico do castelo
 Contains ””Dark Metamorphosis””	Ensina ””Metamorfose Sombria””
 Contains ””Summon Spirit””	Ensina ””Invocar Espírito””
 Contains ””Hellfire””	Ensina ””Fogo Infernal””
 Contains ””Tetra Spirits””	Ensina ””Tetra Espírito””
 Contains ””Soul Steal””	Ensina ””Roubo de Alma””
-Destroyed by Richter in １７９２．（５ years ago）	Vencido por Richter em １７９２．（５ anos atrás）
+Destroyed by Richter in １７９２．（５ years ago）	Vencido por Richter em １７９２．@（５ anos atrás）
 Revives due to blood soaked@bones．	Revive pelos ossos@encharcados de sangue．
 Vampire bats．@Feared as servants of evil．	Morcegos vampiros．@Temidos servos do mal．
 Indestructible spinning skull．	Caveira giratória imortal．
@@ -1070,7 +1075,7 @@ Bone−hurling skeleton．	Esqueleto que atira ossos．
 Possessed Ouija table．	Mesa Ouija possuída．
 Boomerang wielding skeleton．	Esqueleto com bumerangue．
 Plant with razor−sharp @leaves．	Planta de folhas @afiadíssimas．
-Fire−breathing flying demon．	Demônio voador que solta fogo．
+Fire−breathing flying demon．	Demônio voador que cospe fogo．
 Low level flaming ghosts．	Fantasmas de fogo fracos．
 Demonic puppet from Hell．	Boneco demoníaco do Inferno．
 Demon with enchanted spear．	Demônio de lança encantada．
@@ -1164,14 +1169,14 @@ Giant vampire bat．	Morcego vampiro gigante．
 White dragon ridden by Flea @Man．	Dragão branco montado pelo @Homem−Pulga．
 Half−man， half−bull．	Meio homem， meio touro．
 Wields fearsome beam @weapon．	Usa uma terrível arma @de raio．
-Wyrm controlled by Flea Man．	Serpe guiada pelo Homem−Pulga．
+Wyrm controlled by Flea Man．	Serpe do Homem−Pulga．
 Animated skeleton of huge @dragon．	Esqueleto animado de um @dragão enorme．
 Fireball−spitting wolf．	Lobo que cospe fogo．
 Rock−tossing armored @knight．	Cavaleiro de armadura que @atira pedras．
 Angel archer．@Slew Amalaric of the Goths．	Anjo arqueiro．@Matou Amalarico dos godos．
 Skeleton with leaping attack．	Esqueleto que ataca pulando．
 Skeleton mounted on Warg．	Esqueleto montado num Warg．
-Pre−intelligent bloodsucker @with long tongue for sucking．	Sugador de sangue primitivo @de língua comprida．
+Pre−intelligent bloodsucker @with long tongue for sucking．	Vampiro primitivo@de língua comprida．
 Evil mutated octopus．	Polvo mutante maligno．
 Flame demon．	Demônio de fogo．
 Armor plated war−beast．	Fera de guerra blindada．

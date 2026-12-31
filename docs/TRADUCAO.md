@@ -91,6 +91,19 @@ overlays em assembly (bo0, bo7, rbo1, rbo8, rno4) não têm fala. Visto no PCSX2
 Coliseu (bo2, save 07); rbo2 (save 16) não mostrou a conversa (já vista no save?) e rbo6 precisa vencer o
 Shaft.
 
+**Feito em 31/12 (V200): todo texto é medido contra a caixa dele.** O `conferir.py` faz a mesma conta do jogo com
+a fonte 12x16 do port (~10% mais larga que a da BIOS) e **dá erro no build** se não couber. Limites em pontos:
+relíquia 120 (nome, sem o espaço do começo do inglês), magia 148, descrição no menu 288, tela de arquivos 208,
+descrição na loja 232, ficha do inimigo 216 por linha (duas linhas). 8x8 em letras: `LETRAS`/`LETRAS_SECAO`.
+- Ficha do inimigo (`FichaTexto`, `src/st/lib/e_shop.c`, PT e EN): a "página" é uma cópia da tela de x=16 a 240
+  e o texto começa no 24. O original quebrava aos 210, no meio da palavra (também na V198 em inglês); agora a
+  quebra vai para um espaço. Só "Pre−intelligent bloodsucker" (EN) passa 3 pontos mesmo com espaço curto.
+- Coluna direita das relíquias (`RELIC_U`, `src/dra/menu.c`, PT e EN): lia a textura 8 pontos antes do texto e
+  cortava a ponta ("Merman Statue").
+- Menu da loja e "ATT/DEF" são 8x8 lida direto do ASCII: **sem acento** (`MENU_LOJA`: "Dicas", "Trilha").
+  GOLD, SOLD OUT e STR/LCK da loja são letras soltas (`CH()`): `#ifdef SOTN_TRADUCAO` no `e_shop.c`.
+- Para ver a loja: `estagio.txt` = `lib-loja` + `SAVE nome.MCR` (loja completa e bestiário liberado).
+
 **Feito em 31/12: o ELF em português não leva gráfico do jogo.** O `imagens_pt.h` tinha os pontos prontos das
 imagens refeitas com as letras do disco; agora cada imagem é uma **receita** (copiar da VRAM, cor, pontos
 desenhados por nós ou com fonte livre) e o `ps2_imagens_pt.c` a monta no PS2 com o que o jogo leu do disco do

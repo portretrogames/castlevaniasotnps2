@@ -1741,7 +1741,7 @@ index 41cf5a8..57e3928 100644
      poly->clut = g_ClutIds[0x15F];
      AddPrim(&ot[0x1FF], poly);
 diff --git a/src/dra/menu.c b/src/dra/menu.c
-index 4f6930c..4edcf4b 100644
+index 4f6930c..d7f464e 100644
 --- a/src/dra/menu.c
 +++ b/src/dra/menu.c
 @@ -80,14 +80,24 @@ const char* D_800A2D48[] = {
@@ -1810,6 +1810,197 @@ index 4f6930c..4edcf4b 100644
          if (fade == 2) {
              temp = poly->x0;
              poly->x0 = poly->x2 = poly->x1;
+@@ -709,6 +742,16 @@ void func_800F5E68(MenuContext* ctx, s32 cursorIdx, s32 x, s32 y, s32 w, s32 h,
+     MenuDrawRect(ctx, x, y + (cursorIdx * (h + yGap)), w, h, r, 0, 0);
+ }
+ 
++// O nome da coluna da direita é gravado a partir do ponto 128 da textura
++// (func_800F99B8, y & 0x200), mas o jogo lê desde o 120: sobravam 8 pontos
++// vazios e a caixa cortava a ponta. Com a letra da BIOS cabia; a do port é mais
++// larga ("Merman Statue" perdia o fim).
++#ifdef PLATFORM_PSYZ
++#define RELIC_U 0x80
++#else
++#define RELIC_U 0x78
++#endif
++
+ void DrawRelicsMenu(MenuContext* ctx) {
+     s32 ctx_h;
+     s32 switchFadeLevel;
+@@ -748,11 +791,11 @@ void DrawRelicsMenu(MenuContext* ctx) {
+             }
+             if ((i & 2) == 0) {
+                 MenuDrawSprite(
+-                    ctx, spriteX + 0x38, spriteY, 0x78, 0x10, (i & 1) * 0x78,
++                    ctx, spriteX + 0x38, spriteY, 0x78, 0x10, (i & 1) * RELIC_U,
+                     func_800F548C(i / 4 + 0x80), 0x1A1, 6, 1, 0, 0);
+             } else {
+                 MenuDrawSprite(
+-                    ctx, spriteX + 0x38, spriteY, 0x78, 0x10, (i & 1) * 0x78,
++                    ctx, spriteX + 0x38, spriteY, 0x78, 0x10, (i & 1) * RELIC_U,
+                     func_800F548C(i / 4 + 3), 0x1A1, 7, 1, 0, 0);
+             }
+         }
+@@ -1283,6 +1326,23 @@ void MenuStatChangesDraw(void) {
+     }
+ }
+ 
++// Tradução (docs/TRADUCAO.md): "CORAÇÃO" tem 7 letras e encostava no número de 4
++// algarismos: em português HP/MP/CORAÇÃO começam 12 pontos antes e os números 4 depois. Na tela dos
++// familiares, o nome (até 8 letras) encostava em "NÍVEL".
++#ifdef SOTN_TRADUCAO
++#define STATS_X 84
++#define STATS_NUM_X 4
++#define FAM_NOME_X (-4)
++#define FAM_ROTULO_X 67
++#define FAM_VALOR_X 118
++#else
++#define STATS_X 96
++#define STATS_NUM_X 0
++#define FAM_NOME_X 0
++#define FAM_ROTULO_X 56
++#define FAM_VALOR_X 112
++#endif
++
+ void MenuDrawStats(s32 menuDialogue) {
+     MenuContext* ctx;
+     s32 buttonCFG;
+@@ -1299,18 +1359,18 @@ void MenuDrawStats(s32 menuDialogue) {
+         } else {
+             MenuDrawStr(g_MenuStr[0], 128, 40, ctx);
+         }
+-        MenuDrawStr(g_MenuStr[12], 96, 56, ctx);
+-        MenuDrawInt(g_Status.hp, 168, 56, ctx);
+-        MenuDrawChar(CH('/'), 176, 56, ctx);
+-        MenuDrawInt(g_Status.hpMax, 208, 56, ctx);
+-        MenuDrawStr(g_MenuStr[13], 96, 68, ctx);
+-        MenuDrawInt(g_Status.mp, 168, 68, ctx);
+-        MenuDrawChar(CH('/'), 176, 68, ctx);
+-        MenuDrawInt(g_Status.mpMax, 208, 68, ctx);
+-        MenuDrawStr(g_MenuStr[14], 96, 80, ctx);
+-        MenuDrawInt(g_Status.hearts, 168, 80, ctx);
+-        MenuDrawChar(CH('/'), 176, 80, ctx);
+-        MenuDrawInt(g_Status.heartsMax, 208, 80, ctx);
++        MenuDrawStr(g_MenuStr[12], STATS_X, 56, ctx);
++        MenuDrawInt(g_Status.hp, 168 + STATS_NUM_X, 56, ctx);
++        MenuDrawChar(CH('/'), 176 + STATS_NUM_X, 56, ctx);
++        MenuDrawInt(g_Status.hpMax, 208 + STATS_NUM_X, 56, ctx);
++        MenuDrawStr(g_MenuStr[13], STATS_X, 68, ctx);
++        MenuDrawInt(g_Status.mp, 168 + STATS_NUM_X, 68, ctx);
++        MenuDrawChar(CH('/'), 176 + STATS_NUM_X, 68, ctx);
++        MenuDrawInt(g_Status.mpMax, 208 + STATS_NUM_X, 68, ctx);
++        MenuDrawStr(g_MenuStr[14], STATS_X, 80, ctx);
++        MenuDrawInt(g_Status.hearts, 168 + STATS_NUM_X, 80, ctx);
++        MenuDrawChar(CH('/'), 176 + STATS_NUM_X, 80, ctx);
++        MenuDrawInt(g_Status.heartsMax, 208 + STATS_NUM_X, 80, ctx);
+         MenuDrawStr(g_MenuStr[5], 32, 176, ctx);
+         MenuDrawInt(g_Status.exp, 144, 176, ctx);
+         MenuDrawStr(g_MenuStr[6], 32, 188, ctx);
+@@ -1556,21 +1616,22 @@ void MenuFamiliarsDraw(MenuContext* ctx) {
+             x += 172;
+         }
+         strId = i + 46;
+-        MenuDrawStr(g_MenuStr[strId], x, y, ctx);
++        MenuDrawStr(g_MenuStr[strId], x + FAM_NOME_X, y, ctx);
+         if (i < FAM_STATS_YOUSEI) {
+             strId = 8;
+         } else {
+             strId = 43;
+         }
+-        MenuDrawStr(g_MenuStr[strId], x + 56, y, ctx);
+-        MenuDrawInt(g_Status.statsFamiliars[i].level, x + 112, y, ctx);
++        MenuDrawStr(g_MenuStr[strId], x + FAM_ROTULO_X, y, ctx);
++        MenuDrawInt(g_Status.statsFamiliars[i].level, x + FAM_VALOR_X, y, ctx);
+         if (i < FAM_STATS_YOUSEI) {
+             strId = 5;
+         } else {
+             strId = 44;
+         }
+-        MenuDrawStr(g_MenuStr[strId], x + 56, y + 16, ctx);
+-        MenuDrawInt(g_Status.statsFamiliars[i].exp % 100, x + 112, y + 16, ctx);
++        MenuDrawStr(g_MenuStr[strId], x + FAM_ROTULO_X, y + 16, ctx);
++        MenuDrawInt(g_Status.statsFamiliars[i].exp % 100, x + FAM_VALOR_X, y + 16,
++                    ctx);
+         switch (i) {
+         case FAM_STATS_BAT:
+             MenuDrawImg(ctx, 16, 64, 24, 30, 104, 129, 0x1D2, 0x1E, 1, 0);
+@@ -1728,23 +1789,39 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+     MenuDrawStr(g_MenuStr[96], x + 2, y + 68, ctx);
+ }
+ #elif REGION != REGION_JP
++// Tradução (docs/TRADUCAO.md): a caixa do menu é mais larga (g_MenuInit) e cada
++// opção fica centralizada pelo tamanho do texto em português
++#ifdef SOTN_TRADUCAO
++#define MENU_MAIN_W 87 // entre o último algarismo do EXP e "SALAS"
++static s32 CentroMenu(const char* s) {
++    s32 n = 0;
++    while ((u8)s[n] != 0xFF) { // fim do texto 8x8
++        n++;
++    }
++    return (MENU_MAIN_W - n * 8) / 2;
++}
++#define MENU_MAIN_X(i, x) CentroMenu(g_MenuStr[i])
++#else
++#define MENU_MAIN_X(i, x) (x)
++#endif
++
+ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+     if (D_801375DC == 0) {
+         D_8013784C = 1;
+     }
+ 
+-    MenuDrawStr(g_MenuStr[93], x + 14, y + 20, ctx);
++    MenuDrawStr(g_MenuStr[93], x + MENU_MAIN_X(93, 14), y + 20, ctx);
+     if (D_801375E0[NUM_FAMILIARS] == 0) {
+         D_8013784C = 1;
+     } else {
+         D_8013784C = 0;
+     }
+ 
+-    MenuDrawStr(g_MenuStr[96], x + 2, y + 68, ctx);
++    MenuDrawStr(g_MenuStr[96], x + MENU_MAIN_X(96, 2), y + 68, ctx);
+     D_8013784C = 0;
+-    MenuDrawStr(g_MenuStr[92], x + 18, y + 4, ctx);
+-    MenuDrawStr(g_MenuStr[94], x + 14, y + 36, ctx);
+-    MenuDrawStr(g_MenuStr[95], x + 14, y + 52, ctx);
++    MenuDrawStr(g_MenuStr[92], x + MENU_MAIN_X(92, 18), y + 4, ctx);
++    MenuDrawStr(g_MenuStr[94], x + MENU_MAIN_X(94, 14), y + 36, ctx);
++    MenuDrawStr(g_MenuStr[95], x + MENU_MAIN_X(95, 14), y + 52, ctx);
+ }
+ #elif TARGET == TARGET_PSP
+ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+@@ -3107,7 +3184,11 @@ s32 D_800A2DEC[] = {
+ 
+ MenuContextInit g_MenuInit[NUM_MENU] = {
+ #if REGION != REGION_JP
++#ifdef SOTN_TRADUCAO
++    {153, 100, MENU_MAIN_W, 80, 0x40}, // MENU_DG_MAIN
++#else
+     {158, 100, 76, 80, 0x40},  // MENU_DG_MAIN
++#endif
+     {0, 24, 360, 200, 0x10},   // MENU_DG_BG
+     {0, 24, 360, 97, 0x20},    // MENU_DG_EQUIP_OVERVIEW
+     {0, 120, 360, 74, 0x20},   // MENU_DG_EQUIP_SELECTOR
+diff --git a/src/dra/sound.c b/src/dra/sound.c
+index 77aa821..9aa6ca0 100644
+--- a/src/dra/sound.c
++++ b/src/dra/sound.c
+@@ -755,6 +755,15 @@ void PlaySeq(s16 arg0) {
+         StopSeq();
+     }
+     index = (u8)(arg0 & 0xFF);
++#ifdef PLATFORM_PSYZ
++    // No PS1 g_SeqPointers é o fim da mesma tabela que func_80131EBC preenche;
++    // aqui são variáveis separadas e o ponteiro fica nulo (Bibliotecário e
++    // confessionário): SsSeqOpen lia o endereço 0. O tocador de SEQ ainda não
++    // existe no port (_SsSeqPlay), então não se perde som.
++    if (index >= LEN(g_SeqPointers) || !g_SeqPointers[index]) {
++        return;
++    }
++#endif
+     g_SeqAccessNum =
+         SsSeqOpen(g_SeqPointers[index], g_SeqInfo[index].unk2 >> 4);
+     g_ReverbDepth = g_SeqInfo[index].reverb_depth;
 diff --git a/src/pc/bosses/boss_bo5.c b/src/pc/bosses/boss_bo5.c
 index 0d91b0a..e4b3dbf 100644
 --- a/src/pc/bosses/boss_bo5.c
@@ -2430,10 +2621,10 @@ index 354bbe2..526c2a7 100644
      api.func_80131F68 = func_80131F68;
      api.func_800EDB08 = func_800EDB08;
 diff --git a/src/pc/spawn_point.c b/src/pc/spawn_point.c
-index 582b132..1b56596 100644
+index 582b132..271938c 100644
 --- a/src/pc/spawn_point.c
 +++ b/src/pc/spawn_point.c
-@@ -20,6 +20,22 @@ static const struct SpawnPoint s_SpawnPoints[] = {
+@@ -20,6 +20,26 @@ static const struct SpawnPoint s_SpawnPoints[] = {
      {STAGE_NO4, 5, 176, 396, "caverns-soul"},
      {STAGE_RNO0, 0, 64, 132, "reverse-marble-soul"},
      {STAGE_RNO4, 5, 208, 132, "reverse-caverns-soul"},
@@ -2453,10 +2644,14 @@ index 582b132..1b56596 100644
 +    {STAGE_RBO1, 0, 48, 128, "rbo1-arena"},
 +    {STAGE_RBO2, 0, 48, 128, "rbo2-arena"},
 +    {STAGE_RBO8, 0, 48, 384, "rbo8-arena"},
++    // sala do Bibliotecário (teste dos textos da loja), na porta: a loja só arma
++    // para quem passa por ela (func_us_801B5F84); andar para a esquerda
++    // até a mesa abre a loja, com o bestiário e as táticas liberados
++    {STAGE_LIB, 4, 236, 136, "lib-loja"},
  };
  
  enum SpawnPointStep {
-@@ -33,6 +49,106 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
+@@ -33,6 +53,114 @@ static enum SpawnPointStep s_Step = SpawnPoint_Off;
  static const struct SpawnPoint* s_Spawn = NULL;
  static void (*s_InitRoomEntities)(s32 layoutId) = NULL;
  
@@ -2490,6 +2685,14 @@ index 582b132..1b56596 100644
 +        if (g_GameState == Game_Play && g_GameEngineStep == Engine_Normal) {
 +            g_Ps2ManterStatus = 0;
 +            s_SaveTeste = SaveTeste_Pronto;
++            if (g_GameParams.spawnPoint &&
++                !strcmp(g_GameParams.spawnPoint, "lib-loja")) {
++                // só agora: o carregamento da fase refaz as marcas do castelo
++                g_GameClearFlag = 1; // loja completa
++                for (n = 0; n < 0x20; n++) {
++                    g_CastleFlags[ENEMY_LIST_190 + n] = 0xFF;
++                }
++            }
 +        }
 +        return;
 +    }
@@ -2563,7 +2766,7 @@ index 582b132..1b56596 100644
  static const struct SpawnPoint* FindSpawnPoint(const char* name) {
      s32 i;
  
-@@ -63,6 +179,18 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
+@@ -63,6 +191,18 @@ void SpawnPoint_Init(const struct InitGameParams* params) {
  void SpawnPoint_OnFrame(void) {
      const RoomHeader* room;
  
@@ -3764,6 +3967,167 @@ index 8eb8769..7a75d9e 100644
                  continue;
              default:
                  if (g_SkipCutscene) {
+diff --git a/src/st/lib/e_shop.c b/src/st/lib/e_shop.c
+index 74b555d..2bd7cd8 100644
+--- a/src/st/lib/e_shop.c
++++ b/src/st/lib/e_shop.c
+@@ -1,5 +1,8 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #include "lib.h"
++#ifdef PLATFORM_PSYZ
++#include <string.h>
++#endif
+ 
+ // An inventory item consists of a category, which affects
+ // how the other fields are interpretted, an "unlock level",
+@@ -853,6 +856,10 @@ extern u8* cutscene_data_offset_four;
+ extern u8 D_us_80183F64;
+ #endif
+ 
++#ifdef PLATFORM_PSYZ
++static u8 s_EspacoCurto; // FichaTexto: 2 pontos por espaço em vez de 6
++#endif
++
+ void* func_us_801B0C40(u8* pix, const char* str, s32 x, s32 y, s32 size) {
+     const u16 DOUBLE_SPACE = 0x8140;
+     const u16 RIGHT_DOUBLE_QUOTATION_MARK = 0x8168;
+@@ -964,6 +971,11 @@ void* func_us_801B0C40(u8* pix, const char* str, s32 x, s32 y, s32 size) {
+                 *ptr++ = *chPix++;
+                 *ptr++ = *chPix++;
+             }
++#ifdef PLATFORM_PSYZ
++            if (s_EspacoCurto && s_8) {
++                s_8 = 0;
++            }
++#endif
+             pos += letterWidth + s_8;
+             if (pos >= size - 5) {
+                 break;
+@@ -983,6 +995,71 @@ void* func_us_801B0C40(u8* pix, const char* str, s32 x, s32 y, s32 size) {
+     return &pix[(size << 4) << 1];
+ }
+ 
++#ifdef PLATFORM_PSYZ
++// Descrição do inimigo na ficha. A fonte 12x16 do port é ~10% mais larga que a
++// da BIOS e a ficha é uma cópia da tela de x=16 a 240: do texto (x=24) aparecem
++// 216 pontos. O original quebrava a linha aos 210, no meio da palavra. Aqui, se
++// passar, troca a quebra de lugar (sempre num espaço, duas linhas) e, se nem
++// assim couber, encurta os espaços.
++#define FICHA_SIZE 0x7E
++#define FICHA_CABE (216 / 2) // em pares de pontos (bytes do desenho)
++
++// desenha e diz se as duas linhas couberam
++static bool FichaDesenha(u8* pix, const char* str) {
++    s32 i, j;
++
++    func_us_801B0C40(pix, str, 0, 0x1C0, FICHA_SIZE);
++    for (i = 0; i < 16 * 2; i++) {
++        for (j = FICHA_CABE; j < FICHA_SIZE; j++) {
++            if (pix[i * FICHA_SIZE + j]) {
++                return false;
++            }
++        }
++    }
++    return true;
++}
++
++static void FichaTexto(u8* pix, const char* str) {
++    char junto[128], linha[128];
++    s32 i, n, quebra;
++
++    if (FichaDesenha(pix, str)) {
++        return;
++    }
++    // uma linha só, com um espaço no lugar de cada @ ("palavra @" já tem um)
++    for (i = n = 0; str[i] && n < LEN(junto) - 2;) {
++        if ((u8)str[i] >= 0x80 && str[i + 1]) { // letra Shift-JIS: 2 bytes
++            junto[n++] = str[i++];
++            junto[n++] = str[i++];
++        } else if (str[i] == '@' || str[i] == ' ') {
++            if (n && junto[n - 1] != ' ') {
++                junto[n++] = ' ';
++            }
++            i++;
++        } else {
++            junto[n++] = str[i++];
++        }
++    }
++    junto[n] = 0;
++    if (!str[i]) {
++        // da última quebra para a primeira: a de cima fica o mais cheia possível
++        for (quebra = n - 1; quebra > 0; quebra--) {
++            if (junto[quebra] != ' ') {
++                continue;
++            }
++            strcpy(linha, junto);
++            linha[quebra] = '@';
++            if (FichaDesenha(pix, linha)) {
++                return;
++            }
++        }
++    }
++    s_EspacoCurto = true;
++    FichaDesenha(pix, str);
++    s_EspacoCurto = false;
++}
++#endif
++
+ void func_us_801B0FBC(const char* str, u16 x, u16 y) {
+     RECT rect;
+     char ch;
+@@ -2568,13 +2645,25 @@ extern char* D_us_80181668;
+ extern char** D_us_80181674;
+ #else
+ static char D_us_80181660[] = {
+-    CIRCLE, SQUARE, CIRCLE, SQUARE, CH('G'), CH('O'), CH('L'), CH('D')};
++    CIRCLE, SQUARE, CIRCLE, SQUARE,
++#ifdef SOTN_TRADUCAO // docs/TRADUCAO.md: letras soltas, fora do textos.tsv
++    CH('O'), CH('U'), CH('R'), CH('O')};
++#else
++    CH('G'), CH('O'), CH('L'), CH('D')};
++#endif
+ static char D_us_80181668[] = {
+     // clang-format off
++#ifdef SOTN_TRADUCAO
++    CH('F'), CH('O'), CH('R'),
++    CH('C'), CH('O'), CH('N'),
++    CH('I'), CH('N'), CH('T'),
++    CH('S'), CH('O'), CH('R')
++#else
+     CH('S'), CH('T'), CH('R'),
+     CH('C'), CH('O'), CH('N'),
+     CH('I'), CH('N'), CH('T'),
+     CH('L'), CH('C'), CH('K')
++#endif
+     // clang-format on
+ };
+ static char* D_us_80181674[] = {
+@@ -3394,8 +3483,13 @@ extern char* D_us_801816A4;
+ extern const char** D_us_801816AC;
+ extern const char** D_us_801816B0;
+ #else
++#ifdef SOTN_TRADUCAO
++static char D_us_801816A4[] = {CH('E'), CH('S'), CH('G'), CH('O'),
++                               CH('T'), CH('A'), CH('D'), CH('O')};
++#else
+ static char D_us_801816A4[] = {
+     CH('S'), CH('O'), CH('L'), CH('D'), CH(' '), CH('O'), CH('U'), CH('T')};
++#endif
+ static const char* D_us_801816AC[] = {_S("Jewel of Open")};
+ static const char* D_us_801816B0[] = {
+     _S("Castle map"),     _S("Magic scroll 1"), _S("Magic scroll 2"),
+@@ -4940,7 +5034,11 @@ void func_us_801B8234(Entity* self) {
+             func_us_801B0C40(pix, s3, 0, 0x1D0, 0x6E);
+ #else
+             s3 = D_us_80180FB4[self->params];
++#ifdef PLATFORM_PSYZ
++            FichaTexto(pix, s3);
++#else
+             func_us_801B0C40(pix, s3, 0, 0x1C0, 0x6E);
++#endif
+ #endif
+             self->step_s++;
+             break;
 diff --git a/src/st/no3/cutscene.c b/src/st/no3/cutscene.c
 index 5504a54..cba09d9 100644
 --- a/src/st/no3/cutscene.c
@@ -4775,10 +5139,10 @@ index 81dc085..6329a68 100644
 +#endif
  };
 diff --git a/src/st/sel/select.c b/src/st/sel/select.c
-index 46a06ce..3bb0e0c 100644
+index 46a06ce..99e6195 100644
 --- a/src/st/sel/select.c
 +++ b/src/st/sel/select.c
-@@ -155,6 +155,21 @@ static StageName stage_names[80] = {
+@@ -155,6 +155,24 @@ static StageName stage_names[80] = {
  };
  #endif
  
@@ -4793,14 +5157,38 @@ index 46a06ce..3bb0e0c 100644
 +    return centro - n * 8;
 +}
 +#define X16(s, x, n) Centro16(s, (x) + (n) * 8)
++// dicas da tela do nome: "Confirmar" ia até a borda da tela
++#define DICA_X 0x110
 +#else
 +#define X16(s, x, n) (x)
++#define DICA_X 0x120
 +#endif
 +
  void SetupFileChoose(void) {
      g_MainMenuCursor = 1;
      g_InputCursorPos = 0;
-@@ -759,9 +774,9 @@ void func_801AD490(void) {
+@@ -695,16 +713,16 @@ void DrawNavigationTips(NavigationTips mode) {
+         break;
+ 
+     case Tips_Input:
+-        SetPrimRect(prim, 0x120, 0x20, 0x10, 0x10);
++        SetPrimRect(prim, DICA_X, 0x20, 0x10, 0x10);
+         prim->drawMode = DRAW_DEFAULT;
+         prim = prim->next;
+-        SetPrimRect(prim, 0x120, 0x30, 0x10, 0x10);
++        SetPrimRect(prim, DICA_X, 0x30, 0x10, 0x10);
+         prim->drawMode = DRAW_DEFAULT;
+         prim = prim->next;
+-        SetPrimRect(prim, 0x120, 0x40, 0x10, 0x10);
++        SetPrimRect(prim, DICA_X, 0x40, 0x10, 0x10);
+         prim->drawMode = DRAW_DEFAULT;
+         prim = prim->next;
+-        SetPrimRect(prim, 0x120, 0x50, 0x10, 0x10);
++        SetPrimRect(prim, DICA_X, 0x50, 0x10, 0x10);
+         prim->drawMode = DRAW_DEFAULT;
+         break;
+ 
+@@ -759,9 +777,9 @@ void func_801AD490(void) {
      DrawString8x8(STR_SELECT, 0x34, 0xBC, 1);
      DrawString8x8(STR_DECIDE, 0x34, 0xCC, 1);
  #endif
@@ -4813,7 +5201,22 @@ index 46a06ce..3bb0e0c 100644
  
      for (i = 0; i < NUM_MENU_OPTIONS; i++) {
          prim = &g_PrimBuf[D_801BAF18[i + 1][0]];
-@@ -1003,7 +1018,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
+@@ -858,10 +876,10 @@ void func_801AD78C(void) {
+     DrawString12x16(STR_CANCEL, 0x130, 0x40, 1);
+     DrawString12x16(STR_DECIDE, 0x130, 0x50, 1);
+ #else
+-    DrawString8x8(STR_SELECT, 0x134, 0x24, 1);
+-    DrawString8x8(STR_INPUT, 0x134, 0x34, 1);
+-    DrawString8x8(STR_CANCEL, 0x134, 0x44, 1);
+-    DrawString8x8(STR_DECIDE, 0x134, 0x54, 1);
++    DrawString8x8(STR_SELECT, DICA_X + 0x14, 0x24, 1);
++    DrawString8x8(STR_INPUT, DICA_X + 0x14, 0x34, 1);
++    DrawString8x8(STR_CANCEL, DICA_X + 0x14, 0x44, 1);
++    DrawString8x8(STR_DECIDE, DICA_X + 0x14, 0x54, 1);
+ #endif
+     DrawString16x16("a b c d e f g h", 0x48, 0x70, 1);
+     DrawString16x16("i j k l m n o p", 0x48, 0x88, 1);
+@@ -1003,7 +1021,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
          if (g_SaveSummary[port].padding == -3 || saveDescriptorString == 3) {
              func_801ACBE4(GFX_UNK_12, 8);
              func_801ACBE4(GFX_UNK_16, 8);
@@ -4822,7 +5225,7 @@ index 46a06ce..3bb0e0c 100644
          } else {
              icon = g_SaveSummary[port].icon[slot];
              if (icon >= 0) {
-@@ -1038,11 +1053,11 @@ void func_801ADF94(s32 flags, s32 yOffset) {
+@@ -1038,11 +1056,11 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                  func_801ACBE4(GFX_UNK_12, 8);
                  func_801ACBE4(GFX_UNK_16, 8);
                  if (icon == -2) {
@@ -4837,7 +5240,7 @@ index 46a06ce..3bb0e0c 100644
                  }
              }
          }
-@@ -1063,8 +1078,8 @@ void func_801ADF94(s32 flags, s32 yOffset) {
+@@ -1063,8 +1081,8 @@ void func_801ADF94(s32 flags, s32 yOffset) {
      for (port = 0; port < PORT_COUNT; port++) {
          switch (g_SaveSummary[port].padding) {
          case -1:

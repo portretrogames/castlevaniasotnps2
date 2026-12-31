@@ -91,6 +91,14 @@ overlays em assembly (bo0, bo7, rbo1, rbo8, rno4) não têm fala. Visto no PCSX2
 Coliseu (bo2, save 07); rbo2 (save 16) não mostrou a conversa (já vista no save?) e rbo6 precisa vencer o
 Shaft.
 
+**Feito em 31/12: o ELF em português não leva gráfico do jogo.** O `imagens_pt.h` tinha os pontos prontos das
+imagens refeitas com as letras do disco; agora cada imagem é uma **receita** (copiar da VRAM, cor, pontos
+desenhados por nós ou com fonte livre) e o `ps2_imagens_pt.c` a monta no PS2 com o que o jogo leu do disco do
+jogador: quando uma **fonte** (retângulo de onde se copia) chega inteira, pela soma, as imagens que a usam são
+montadas uma vez (32 KB de RAM) e trocadas como antes. No `imagens.py`, todo ponto lido do disco é um `Ponto`
+(lembra de onde veio): nunca passar para `int`/`str`, senão ele vai como número para o ELF. O resto desta seção
+(onde fica cada imagem, `PRESERVA`, `mostra`) continua valendo.
+
 **Feito em 07/12 (4ª parte, commits 09e6a0c, e63c024, a2a2a95): imagens com texto.**
 `ferramentas/traducao/imagens.py` monta a VRAM do PS1 a partir dos `F_*.BIN` do disco (blocos de 32x128 nas
 posições do `src/dra/cd.c`), refaz só o retângulo do texto e grava `imagens_pt.h` na pasta do build (soma

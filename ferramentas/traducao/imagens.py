@@ -3,9 +3,14 @@
 # jogo (F_*.BIN do disco) não mudam: no build, este script monta as partes da
 # VRAM do PS1 que elas ocupam, refaz só o retângulo do texto (com letras tiradas
 # das próprias imagens do jogo, rearranjadas) e grava imagens_pt.h: para cada
-# retângulo, a soma (FNV-1a) do original e os pontos novos. No PS2, depois de
-# cada LoadImage, ps2/psyz_ps2/ps2_imagens_pt.c confere a soma e troca.
-# O .h sai do disco do usuário: fica no build, fora do git.
+# retângulo, a soma (FNV-1a) do original e a RECEITA dos pontos novos. No PS2,
+# depois de cada LoadImage, ps2/psyz_ps2/ps2_imagens_pt.c confere a soma,
+# monta a imagem com o que o jogo leu do disco do jogador e troca.
+#
+# Nenhum ponto do disco pode ir para o .h (o ELF em português é público): cada
+# ponto lido da VRAM é um Ponto, que lembra de onde veio, e sai na receita como
+# "copie daqui"; só vai como número o que foi desenhado neste arquivo ou com
+# fonte livre. Ao mexer: nunca passar um valor lido do disco para int/str.
 #
 #   python3 imagens.py gera <pasta>         # imagens_pt.h
 #   python3 imagens.py mostra <pasta>       # PNGs antes/depois (para conferir)
@@ -21,6 +26,15 @@ COLUNAS = [0x200, 0x220, 0x200, 0x220, 0x240, 0x260, 0x240, 0x260, 0x280, 0x2A0,
            0x280, 0x2A0, 0x2C0, 0x2E0, 0x2C0, 0x2E0, 0x300, 0x320, 0x300, 0x320,
            0x340, 0x360, 0x340, 0x360, 0x380, 0x3A0, 0x380, 0x3A0, 0x3C0, 0x3E0,
            0x3C0, 0x3E0]
+
+
+class Ponto(int):
+    """Ponto de 4 bits lido do disco, com o lugar dele na VRAM (de = x, y)."""
+
+    def __new__(cls, valor, x, y):
+        p = super().__new__(cls, valor)
+        p.de = (x, y)
+        return p
 
 
 class Vram:
@@ -63,7 +77,7 @@ class Vram:
 
     # 4 bits por ponto: x em pontos de 4 bits (= 4 * x da VRAM)
     def le4(self, x, y, w, h):
-        return [[(self.v[y + j][(x + i) // 4] >> (4 * ((x + i) % 4))) & 15
+        return [[Ponto((self.v[y + j][(x + i) // 4] >> (4 * ((x + i) % 4))) & 15, x + i, y + j)
                  for i in range(w)] for j in range(h)]
 
     def grava4(self, x, y, img):
@@ -92,8 +106,9 @@ def vazia(w, h):
 def cola(dst, src, x, y):
     for j, lin in enumerate(src):
         for i, c in enumerate(lin):
-            if c and 0 <= y + j < len(dst) and 0 <= x + i < len(dst[0]):
-                dst[y + j][x + i] = c
+            if 0 <= y + j < len(dst) and 0 <= x + i < len(dst[0]) and (
+                    c or not dst[y + j][x + i]):  # o vazio do disco também: a
+                dst[y + j][x + i] = c             # receita copia a letra inteira
 
 
 def colunas_vazias(img):
@@ -182,8 +197,8 @@ def trocas_sel():
     for base in (0x200, 0x300):
         for (u, v), t in SEL_TITULOS.items():
             out.append(("sel: " + t.replace("|", " "), base * 4 + u, v,
-                        sel_titulo(vr, 0x200, t)))
-        out.append(("sel: ã (no lugar do ?)", base * 4 + 0xF0, 0xE0, sel_a_til(vr, 0x200)))
+                        sel_titulo(vr, base, t)))
+        out.append(("sel: ã (no lugar do ?)", base * 4 + 0xF0, 0xE0, sel_a_til(vr, base)))
     return vr, out
 
 
@@ -313,7 +328,9 @@ LUTA_ORIG = [(0x4A, "CRITICAL!! GUARD MISS!!"), (0x53, "CURSE STONE POISON -DOWN
 
 
 def luta_letras(vr):
-    """Desenho 3x5 (ou 1x5) de cada letra das palavras do original."""
+    """Desenho 3x5 (ou 1x5) de cada letra das palavras do original: em cada
+    casa, o Ponto do disco (letra: o tom da linha, 4 em cima e 5 embaixo;
+    fora dela: contorno, 2)."""
     letras = {}
     for v, texto in LUTA_ORIG:
         img = vr.le4(LUTA_X, LUTA_Y + v, 128, 8)
@@ -333,16 +350,30 @@ def luta_letras(vr):
             if len(grupos) != len(pal):
                 raise SystemExit(f"imagens: luta: {pal} com {len(grupos)} letras")
             for ch, g in zip(pal, grupos):
-                letras.setdefault(ch, ["".join("#" if img[r][c] >= 4 else "." for c in g)
-                                       for r in range(2, 7)])
-    letras.update(LUTA_NOVAS)
+                novo = [[img[r][c] for c in g] for r in range(2, 7)]
+                velho = letras.setdefault(ch, novo)
+                # algum ponto fora do tom da linha: pega o de outra letra igual
+                if len(velho[0]) == len(novo[0]):
+                    for r in range(5):
+                        for c, (p, q) in enumerate(zip(velho[r], novo[r])):
+                            if p >= 4 and p != luta_tom(r) and q == luta_tom(r):
+                                velho[r][c] = q
+    letras.update({c: luta_desenho(d) for c, d in LUTA_NOVAS.items()})
     return letras
+
+
+def luta_tom(r):
+    return 4 if r < 2 else 5
+
+
+def luta_desenho(linhas):
+    return [[luta_tom(r) if c == "#" else 2 for c in lin] for r, lin in enumerate(linhas)]
 
 
 def luta_palavra(letras, texto, estreita=False):
     """Imagem de 8 linhas: palavras com contorno; espaço = 2 colunas vazias."""
     if estreita:
-        letras = dict(letras, **LUTA_ESTREITAS)
+        letras = dict(letras, **{c: luta_desenho(d) for c, d in LUTA_ESTREITAS.items()})
     partes = []
     for pal in texto.split(" "):
         gl = []
@@ -358,8 +389,8 @@ def luta_palavra(letras, texto, estreita=False):
             lg = len(g[0])
             for r, lin in enumerate(g):
                 for i, c in enumerate(lin):
-                    if c == "#":
-                        img[2 + r][x + i] = 4 if r < 2 else 5
+                    if c >= 2:
+                        img[2 + r][x + i] = c
             if ac:
                 img[1 if ac < 0 else 7][x + lg // 2] = 4 if ac < 0 else 5
             x += lg + 1
@@ -542,11 +573,93 @@ def preservado(x, y):
     return any(px <= x < px + pw and py <= y < py + ph for px, py, pw, ph in PRESERVA)
 
 
+# Receita de uma imagem: palavras de 16 bits, na ordem dos pontos (4 bits, linha
+# a linha). Os 2 bits de cima são a ordem e os outros 14, quantos pontos:
+OP_ZERO, OP_COR, OP_COPIA, OP_PONTOS = 0x0000, 0x4000, 0x8000, 0xC000
+# ZERO: transparentes; COR: + a cor; COPIA: + a fonte + a posição nela (y *
+# largura + x); PONTOS: + os pontos, 4 por palavra.
+# Fontes: retângulos (x, y, w, h em pontos de 4 bits) de onde a receita copia. A
+# própria imagem original também serve de fonte (o que não muda nela).
+FONTES = [(b * 4 + 0x80, 0xB0, 128, 64) for b in (0x200, 0x300)]  # letras góticas
+
+
+def fonte_de(p, fontes):
+    x, y = p.de
+    for k, (fx, fy, fw, fh) in enumerate(fontes):
+        if fx <= x < fx + fw and fy <= y < fy + fh:
+            return k, (y - fy) * fw + x - fx
+    raise SystemExit(f"imagens: ponto {x},{y} fora das fontes")
+
+
+def receita(img, fontes):
+    """(palavras, máscara das fontes que usa)"""
+    pts = [p for lin in img for p in lin]
+    out, usa, i, n = [], 0, 0, len(pts)
+    solto = []
+
+    def despeja():
+        if solto:
+            out.append(OP_PONTOS | len(solto))
+            for k in range(0, len(solto), 4):
+                out.append(sum(int(c) << (4 * m) for m, c in enumerate(solto[k:k + 4])))
+            solto.clear()
+
+    while i < n:
+        p = pts[i]
+        fim = i + 1
+        if isinstance(p, Ponto):
+            k, pos = fonte_de(p, fontes)
+            while fim < n and isinstance(pts[fim], Ponto) and \
+                    fonte_de(pts[fim], fontes) == (k, pos + fim - i):
+                fim += 1
+            despeja()
+            out += [OP_COPIA | (fim - i), k, pos]
+            usa |= 1 << k
+        else:
+            while fim < n and not isinstance(pts[fim], Ponto) and pts[fim] == p:
+                fim += 1
+            if fim - i >= 8 or (p == 0 and fim - i >= 4):
+                despeja()
+                out += [OP_ZERO | (fim - i)] if p == 0 else [OP_COR | (fim - i), int(p)]
+            else:
+                solto.extend(pts[i:fim])
+        i = fim
+    despeja()
+    if n >= 0x4000:
+        raise SystemExit("imagens: imagem grande demais")
+    return out, usa
+
+
+def desfaz(rec, fontes, vr):
+    """Os pontos da receita, como o PS2 monta (conferência)."""
+    out, i = [], 0
+    while i < len(rec):
+        op, n = rec[i] & 0xC000, rec[i] & 0x3FFF
+        i += 1
+        if op == OP_ZERO:
+            out += [0] * n
+        elif op == OP_COR:
+            out += [rec[i]] * n
+            i += 1
+        elif op == OP_COPIA:
+            fx, fy, fw, _ = fontes[rec[i]]
+            for p in range(rec[i + 1], rec[i + 1] + n):
+                x, y = fx + p % fw, fy + p // fw
+                out.append(vr.v[y][x // 4] >> (4 * (x % 4)) & 15)
+            i += 2
+        else:
+            out += [rec[i + k // 4] >> (4 * (k % 4)) & 15 for k in range(n)]
+            i += (n + 3) // 4
+    return out
+
+
 def gera(saida):
     saida = Path(saida)
     saida.mkdir(parents=True, exist_ok=True)
-    corpo, itens = [], []
-    for n, (vr, nome, x, y, img) in enumerate(todas()):
+    todos = list(todas())
+    fontes = FONTES + [(x, y, len(img[0]), len(img)) for _, _, x, y, img in todos]
+    imgs, usadas = [], 0
+    for vr, nome, x, y, img in todos:
         w4 = len(img[0])
         if x % 4 or w4 % 4:
             raise SystemExit(f"imagens: {nome}: fora do alinhamento de 4 pontos")
@@ -554,32 +667,56 @@ def gera(saida):
         orig = vr.bloco(hx, y, hw, h)
         if not any(orig):  # soma de zeros casaria com qualquer área limpa
             raise SystemExit(f"imagens: {nome}: o original está vazio no disco")
-        novo = []
-        for j, lin in enumerate(img):
-            for i in range(hw):
-                if preservado(hx + i, y + j):
-                    novo.append(orig[j * hw + i])
-                else:
-                    novo.append(sum(lin[4 * i + k] << (4 * k) for k in range(4)))
+        eu = vr.le4(x, y, w4, h)
+        img = [[eu[j][i] if preservado((x + i) // 4, y + j) else p
+                for i, p in enumerate(lin)] for j, lin in enumerate(img)]
+        novo = [sum(int(lin[4 * i + k]) << (4 * k) for k in range(4))
+                for lin in img for i in range(hw)]
         if novo == orig:
             continue
+        imgs.append((nome, (hx, y, hw, h), fnv(orig), fnv(novo), img, vr))
+        for lin in img:
+            for p in lin:
+                if isinstance(p, Ponto):
+                    usadas |= 1 << fonte_de(p, fontes)[0]
+    vivas = [f for k, f in enumerate(fontes) if usadas >> k & 1]
+    if len(vivas) > 32:
+        raise SystemExit("imagens: mais de 32 fontes")
+    # a soma de cada fonte sai da VRAM da imagem que a usa
+    somas = {}
+    corpo, itens, pos = [], [], 0
+    for n, (nome, (hx, y, hw, h), so, sn, img, vr) in enumerate(imgs):
+        rec, usa = receita(img, vivas)
+        if desfaz(rec, vivas, vr) != [int(p) for lin in img for p in lin]:
+            raise SystemExit(f"imagens: {nome}: a receita não refaz a imagem")
+        for k, (fx, fy, fw, fh) in enumerate(vivas):
+            if usa >> k & 1:
+                s = fnv(vr.bloco(fx // 4, fy, fw // 4, fh))
+                if somas.setdefault(k, s) != s:
+                    raise SystemExit(f"imagens: {nome}: fonte {k} com dois conteúdos")
         corpo.append(f"static const uint16_t img_pt_{n}[] = {{ // {nome}")
-        for k in range(0, len(novo), 16):
-            corpo.append(",".join(f"0x{p:04x}" for p in novo[k:k + 16]) + ",")
+        for k in range(0, len(rec), 16):
+            corpo.append(",".join(f"0x{p:04x}" for p in rec[k:k + 16]) + ",")
         corpo.append("};")
-        itens.append(f"    {{{hx}, {y}, {hw}, {h}, 0x{fnv(orig):08x}u, 0x{fnv(novo):08x}u, "
-                     f"img_pt_{n}}}, // {nome}")
-    txt = ["// Gerado por ferramentas/traducao/imagens.py (do disco: não vai ao git).",
+        itens.append(f"    {{{hx}, {y}, {hw}, {h}, 0x{so:08x}u, 0x{sn:08x}u, "
+                     f"img_pt_{n}, {len(rec)}, {pos}, 0x{usa:x}u}}, // {nome}")
+        pos += hw * h
+    txt = ["// Gerado por ferramentas/traducao/imagens.py (receitas: sem pontos do disco).",
            *corpo,
            "static const Ps2ImagemPt g_imagensPt[] = {", *itens, "};",
-           f"#define IMAGENS_PT_N {len(itens)}"]
+           f"#define IMAGENS_PT_N {len(itens)}",
+           "static const Ps2FonteImg g_fontesPt[] = {",
+           *(f"    {{{x // 4}, {y}, {w // 4}, {h}, 0x{somas[k]:08x}u}},"
+             for k, (x, y, w, h) in enumerate(vivas)), "};",
+           f"#define FONTES_PT_N {len(vivas)}",
+           f"#define IMAGENS_PT_PONTOS {pos} // de 16 bits"]
     (saida / "imagens_pt.h").write_text("\n".join(txt) + "\n", encoding="utf-8")
     # retângulos novos das palavras da luta (7879C.c, patch: D_800ACFEC)
     (saida / "guarda_pt.h").write_text(
         "// Gerado por ferramentas/traducao/imagens.py: D_800ACFEC com as palavras em\n"
         "// português (left, top, right, bottom, clut, mode).\n"
         + "\n".join(trocas_luta()[2]) + "\n", encoding="utf-8")
-    print(f"imagens: {len(itens)} retângulo(s)")
+    print(f"imagens: {len(itens)} receita(s), {len(vivas)} fonte(s)")
 
 
 def mostra(saida):

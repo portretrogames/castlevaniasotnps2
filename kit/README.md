@@ -79,6 +79,8 @@ Toda mudança no kit vai com o registro, no mesmo commit da base:
   a PsyZ troca a Psy-Q, e esta camada desenha no GS (`gs_render`), toca na SPU2 e no audsrv,
   lê os arquivos de dentro do `.bin`, cuida dos overlays e do controle; o jogo fornece o
   `jogo_psyz.h`. MIT (ver `psyz/README.md`). Veio do SOTN, que a usa.
+- `ps1/ferramentas/nativo_teste.py`, `ps1/ferramentas/achar_base.py`, `ferramentas/novo_port_ps1/conferir_boot.py` (0.57.0) —
+  conferir rotina nativa contra a original, achar onde um overlay é carregado e saber se o port chegou no jogo.
 - `ferramentas/novo_port_ps1/` + `modelos/port_ps1_recomp/` (0.35.0) — **port novo de PS1 num comando**:
   `novo_port_ps1.sh --id X --nome "..." --imagem disco.cue` faz do disco ao ELF (psxrecomp + `ps1/` +
   telas do kit) e o `ROTEIRO.md` leva do primeiro boot aos 60 quadros. `modelos/` não vai para os ports.

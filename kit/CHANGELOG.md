@@ -1,5 +1,242 @@
 # Changelog — ps2-port-kit
 
+## 0.66.2 — 30/12/2026 (psyq_ia.py fala com o Mistral 5 Nano)
+
+Pedido do Guilherme: Mistral local na equipe, como nova tentativa nas funções difíceis.
+
+- **`ps1/ferramentas/psyq_ia.py`**: `--modelo mistral` (antes: `mistral liga`), 2 tentativas, sempre com raciocínio curto. Nenhuma função
+  nova em `ps1/psyq.c`: não muda nada no ELF dos ports.
+- **Medido**: 13 das 24 funções que o qwen4 errou; com o `--rascunho` do qwen4, 18 das 24. Tabela: `ps1/ferramentas/PSYQ_IA.md`.
+
+## 0.66.1 — 29/12/2026 (psyq_ia.py: segunda passada com o m2c)
+
+Pedido do Guilherme: ferramenta que ajude a IA local nos ports.
+
+- **`ps1/ferramentas/psyq_ia.py`**: `--rascunho` põe no pedido a função traduzida para C pelo m2c (por regras, sem IA). Para a lista do
+  que o qwen4 já errou. Nenhuma função nova em `ps1/psyq.c`: não muda nada no ELF dos ports.
+- **Medido**: 10 de 24 funções, contra 3 de 24 repetindo sem o rascunho. Na primeira passada não ajuda (22 contra 23 de 44) e no Coder
+  atrapalha nas fáceis (35 contra 39 de 40): por isso é opção, não padrão. Tabela: `ps1/ferramentas/PSYQ_IA.md`.
+- Instalação no PC: `uv tool install 'm2c @ git+https://github.com/matt-kempster/m2c.git@c632946'`.
+
+## 0.66.0 — 28/12/2026 (PS1: lista de desenho e RTPT mais rápidos)
+
+Pedido do Guilherme: passar para o kit a otimização de desenho medida no Tekken 3.
+
+- **`comum/gs_render.c`**, `gsr_poligono_pk`: X e Y juntos em MMI, cada qword da fila gravado com um `sq`, RGBAQ uma vez só na cor
+  chapada, chave sem `memcmp`. Só na camada `ps1/` (`GSR_COM_GPU_PS1`); quem desenha por `psyz/` segue com a versão antiga, e só
+  ganha a cor chapada do `gsr_poligono`.
+- **`ps1/gpu.c`**: cópia de VRAM de uma área para ela mesma, sem máscara, não faz nada; o estado vai para o `gs_render.c` sem cópia
+  (union conferida por `_Static_assert`).
+- **`ps1/gte.c`**: RTPT (`gte_k_280030`) em MMI, 848 bytes em vez de 3.268; os casos raros voltam para o C (`gte_c_280030`). O
+  autoteste do boot confere os dois e, com qualquer diferença, desliga o MMI.
+- **`ps1/io.c`**: `pref` do próximo nó da lista de desenho (ganho sozinho não medido).
+
+**Medido no PS2, no estudo** (cópia de teste, mesma luta alternando o código): trabalho por quadro de 16,25 para 13,27 ms e de 15,25
+para 12,71 ms; quadros perdidos de 129 para 2 em 3.600. Números: `_ESTUDO/estudos/tekken3-desenho-2026-12-28`.
+
+**Conferido ao entrar no kit**: replay do Tekken 3 igual à referência em 4 gravações no PCSX2 e 2 no PS2; ps1-tests igual ao kit
+anterior; RTPT igual ao C em 200.000 estados no PCSX2. Os três Crash 16:9, numa cópia, compilam e chegam às
+telas de abertura do jogo no PCSX2 com estes arquivos, mas não foram jogados nem testados no PS2. Só o Tekken 3 (V64) recebeu esta versão.
+
+## 0.65.1 — 28/12/2026 (psyq_ia.py fala com o Neutrino-2)
+
+Pedido do Guilherme: integrar o Neutrino-2 local ao time, para usar com o Ghidra aberto.
+
+- **`ps1/ferramentas/psyq_ia.py`**: `--modelo neutrino` (comando `neutrino`, porta 8350), com as mesmas tentativas do qwen4. Nenhuma função
+  nova em `ps1/psyq.c`: não muda nada no ELF dos ports.
+- **Medido** nas 44 funções que o Coder errou, modo compacto, 2 tentativas sem raciocínio: 14 certas, contra 20 do qwen4. Quando usar
+  cada um: `ps1/ferramentas/PSYQ_IA.md` e `~/PROJETOS/_EQUIPE/LEIA-ME.md`.
+- Prova do comando com EXE e exemplos do Tekken 3: 5 de 5 funções iguais às originais.
+
+## 0.65.0 — 27/12/2026 (PS1: mais 50 funções Psy-Q em C)
+
+Pedido do Guilherme: listar as funções Psy-Q que faltam em cada jogo e rodar o lote com a IA local.
+
+- **`ps1/psyq.c`**, 50 nomes novos:
+  - matrizes: `RotMatrix`, `RotMatrixYXZ`, `RotMatrixZYX`, `RotMatrixZXY`, `RotMatrixY`, `RotMatrix_gte`, `RotMatrixZYX_gte`,
+    `RotMatrixYXZ_gte`, `CompMatrix`, `ApplyMatrixLV`, `ApplyRotMatrixLV`, `gte_apply_matrixl`, `gte_apply_matrixll`, `gte_read_lc`;
+  - vértices e cor: `RotTransPers4`, `RotAverageNclip3`, `RotAverageNclip4`, `RotAverageNclipColorCol3`, `NormalClipS`, `ColorMatCol`,
+    `gteMIMefunc`, `SetIR0`, `SetData32`, `SetDQA`, `SetDQB`;
+  - contas: `SquareRoot0`, `SquareRoot12`, `InvSquareRoot`, `sin_1`, `rcos`, `csincos`, `catan`;
+  - primitivas: `SetDrawLoad`, `SetDrawMode`, `get_mode`, `get_ce`;
+  - som: `_spu_2pitch`, `_spu_note2pitch`, `_spu_pitch2note`, `_SsUtResolveADSR`, `_SsUtBuildADSR`;
+  - CD e memória: `CdPosToInt`, `CdIntToPos`, `DsPosToInt`, `DsIntToPos`, `parcpy`, `rescpy`, `mem2mem`, `toupper`, `tolower`.
+- `MargePrim`, `get_ofs` e `get_cs` passam a servir também às outras versões da biblioteca (SOTN, Crash 1 e 3, Tekken 3, Yu-Gi-Oh).
+- **`ps1/testes`**: mais instruções no interpretador (`add`, `sub`, `srav`), entradas novas e câmera de jogo no sorteio (`ERROS.md` C28).
+- **Autoria**: lote de 48 funções: o `qwen2.5-coder:7b` acertou 5 (26 min) e o `qwen4`, nas 43 que sobraram, 18 (44 min; 11 delas só na
+  tentativa com raciocínio). O Claude escreveu a versão do kit das 48 a partir do MIPS, inclusive das que a IA local acertou.
+
+**Conferido só no PC** (ASan e UBSan), iguais às originais: Tekken 3 88 funções, Crash 1 52, Crash 2 56, Crash 3 33, SOTN 114,
+Yu-Gi-Oh 96. Erros plantados por amostra: os que passaram foram lidos e não mudam o resultado, fora casos de borda que o sorteio
+raramente alcança. Compila para o EE sem aviso, com 43 KB a mais (127 KB no total). Nada rodou no PCSX2 nem no PS2, a velocidade no
+jogo não foi medida e nenhum port recebeu esta versão.
+
+**Velocidade (28/12)**: no Tekken 3 esta versão não poupa tempo; as 9 funções novas usadas na luta somam 6 a 10 us a mais por passo
+(PCSX2, `ERROS.md` C29). SOTN e Yu-Gi-Oh não usam a camada `ps1/`: os números deles acima são só do teste.
+
+**Ainda fora**: funções que chamam outras (a maioria), as que falam com o hardware (CD, SPU, contadores, controle), as de eventos e as
+da LIBGS que montam listas de desenho (`GsSortOt`, `GsSortFastSprite`...).
+
+## 0.64.0 — 27/12/2026 (PS1: mais 14 funções Psy-Q em C; psyq_ia.py fala com o qwen4)
+
+Pedido do Guilherme: integrar o Qwen4 35B-A3B local ao time e conferir as 14 funções de `_TESTES/ia-local/novas` que faltavam.
+
+- **`ps1/psyq.c`**: entraram `memchr`, `memmove`, `strncpy`, `MargePrim`, `SetDrawMove`, `GetDrawEnv`, `get_cs`, `get_ofs`, `get_tw`,
+  `gte_scale_matrix`, `ScaleMatrixL`, `RotMatrixX`, `RotMatrixZ` e `RotTransPersN`. Os rascunhos estavam certos; foram reescritos mais
+  curtos. A `gte_read_lc` segue fora (`ERROS.md` C25).
+- **Endereço do jogo**: `GetDrawEnv`, `get_cs`, `get_ofs`, `RotMatrixX` e `RotMatrixZ` vinham com o endereço de um jogo só. Agora ele sai das
+  instruções da original (`fixo()`), como no `ClearOTag`.
+- **`ps1/ferramentas/psyq_ia.py`**: `--modelo qwen4` (porta 8340, formato OpenAI): 2 tentativas sem raciocínio e 1 com (`--pensa`).
+  Espera a placa esfriar a partir de 84 °C. **`PSYQ_IA.md`**: o segundo modelo agora é o qwen4.
+- **`ps1/testes/psyq_test.c`**: sorteios nos limites da tela, escala 4096 e fim do sorteio que saía do scratchpad (`ERROS.md` C27).
+
+**Conferido só no PC** (ASan e UBSan): Tekken 3 66 funções, Crash 1 47, Crash 2 49, Crash 3 24, SOTN 87, Yu-Gi-Oh 63, todas iguais às
+originais. De 594 erros plantados nas 14, 547 foram pegos; dos 47 que passaram, 4 eram casos de limite, que o sorteio novo cobre (um
+deles, no limite de x da `get_cs`, só de vez em quando); os outros não mudam o resultado. Compila para o EE sem aviso, com 12 KB a mais. Nada rodou no PCSX2
+nem no PS2, e nenhum port recebeu esta versão.
+
+## 0.63.0 — 27/12/2026 (PS1: bcopy e MulRotMatrix em C; ordem dos modelos locais)
+
+Pedido do Guilherme: conferir as 11 funções de `_TESTES/ia-local/novas` e anotar qual modelo usar primeiro.
+
+- **`ps1/psyq.c`**: entraram `bcopy` (Yu-Gi-Oh; nos Crash ela é chamada da BIOS) e `MulRotMatrix` (SOTN), do `qwen3.5:9b`. O `bcopy`
+  usa o `copiar()` do `memcpy` no lugar do laço byte a byte do modelo, com o mesmo resultado.
+- **As outras 9** são as da 0.62.0, testadas de novo: 6 já entraram lá, `RotAverage3` e `SetDefDispEnv` já estavam na 0.61.0 e a
+  `gte_read_lc` continua reprovada.
+- **`ps1/testes/psyq_test.c`**: as cópias (`bcopy`, `memmove`) agora recebem ponteiro nulo, sobreposição e scratchpad (`ERROS.md` C26).
+- **`ps1/ferramentas/psyq_ia.py`**: pede a resposta sem raciocínio (`think: False`). **`PSYQ_IA.md`**: ordem dos modelos.
+
+**Conferido só no PC** (ASan e UBSan): Tekken 3 61 funções, Crash 1 45, Crash 2 45, Crash 3 21, SOTN 79, Yu-Gi-Oh 55, todas iguais às
+originais. De 146 erros plantados nas 2 novas, 138 são pegos; os outros 8 dão o mesmo resultado. Compila para o EE sem aviso. Nada
+rodou no PCSX2 nem no PS2, e nenhum port recebeu esta versão.
+
+## 0.62.0 — 27/12/2026 (PS1: mais 6 funções Psy-Q em C; psyq_test varia as variáveis fixas)
+
+Pedido do Guilherme: conferir 9 funções escritas por outros modelos locais (`ornith-1.5:9b` e `mimo-v2.6:9b`) e juntar só as certas.
+
+- **`ps1/psyq.c`**: entraram `SetDrawTPage`, `ReadGeomOffset`, `NormalColorDpq3`, `RotColorDpq`, `ApplyMatrixSV` e `SetMulRotMatrix`.
+  Na `RotColorDpq`, uma leitura da pilha voltou para antes da gravação, como na original.
+- **Fora**: `gte_read_lc` (errada, `ERROS.md` C25); `RotAverage3` e `SetDefDispEnv` (certas, mas já estavam no kit desde a 0.61.0).
+- **`ps1/testes/psyq_test.c`**: o que a original lê de endereço fixo ganha valores sorteados em metade dos sorteios.
+- O `SetDrawTPage` do Crash 1 é outro corpo (chama outra função): o `psyq_lista.py` deixa de fora.
+
+**Conferido só no PC** (ASan e UBSan): Tekken 3 61 funções, Crash 1 45, Crash 2 45, Crash 3 21, SOTN 78, Yu-Gi-Oh 54, todas iguais às
+originais. De 457 erros plantados nas 6, 456 são pegos; o outro dá o mesmo resultado (registrador 15 da GTE). Compila para o EE
+sem aviso. Nada rodou no PCSX2 nem no PS2, e nenhum port recebeu esta versão.
+
+## 0.61.0 — 27/12/2026 (PS1: 40 funções Psy-Q a mais em C, com a IA local; psyq_test mais exigente)
+
+Pedido do Guilherme: usar o Qwen 2.5 do Ollama onde o resultado possa ser conferido. Números e limites: `ps1/ferramentas/PSYQ_IA.md`.
+
+- **`ps1/psyq.c`**: 40 funções da LIBGTE e da LIBGPU que faltavam. Rascunho do modelo local, lido e
+  conferido contra o original. **Nos jogos de hoje aparecem 5**: `SetDefDispEnv`, `SetPriority`, `SetDrawStp`, `SetBlockFill` e
+  `ReadSZfifo3`. As outras (`RotTransPers3`, `RotAverage4`, `NormalColorDpq`...) servem aos próximos ports de PS1.
+- **`ps1/ferramentas/psyq_ia.py`** (novo): pede a função ao modelo, compila, testa (dentro do `bwrap`: disco só leitura, sem rede) e só guarda o que for igual à original.
+- **`ps1/testes/psyq_test.c`**: avisa instrução da original que nunca rodou; entradas por função (`psyq_entradas.h`); metade dos sorteios com
+  números pequenos (com 32 bits a GTE satura e esconde operando trocado); saída em cima da entrada; endereço desalinhado
+  para o teste. De 600 erros plantados nas funções novas, 596 são pegos; os 4 restantes dão o mesmo resultado (registradores 14 e 15 da GTE).
+
+**Conferido só no PC** (ASan e UBSan): Tekken 3 59 funções, Crash 1 45, Crash 2 44, Crash 3 20, SOTN 77, Yu-Gi-Oh 52, todas iguais às originais. O
+`psyq.c` compila para o EE sem aviso. Nada rodou no PCSX2 nem no PS2. Nenhum jogo muda até o port copiar este kit e refazer o
+`tools/psyq.txt`; ganho de velocidade não medido, e não se espera que apareça. Custa uns 35 KB no ELF.
+
+## 0.60.0 — 25/12/2026 (PS1: quadros redesenhados fora do jogo; textura do 3D no lugar certo)
+
+Vem do estudo do Starlet (link do Guilherme): só a ideia do "replay", nenhum código. **Muda a imagem de todos os ports de PS1
+e dos que usam o `comum/gs_render.c` (SOTN, Yu-Gi-Oh)**. Causas e números: `ERROS.md`, C22.
+
+- **`ps1/testes/replay/`** (novo): grava os comandos da GPU de um port, redesenha com qualquer versão do kit (PCSX2 ou PS2
+  real), compara ponto a ponto com uma referência e mede o tempo por quadro. `replay_gpu.sh ps1` compara o desenho do GS
+  com a foto da VRAM de um PS1 de verdade; antes só o desenho em software era comparado.
+- **`comum/gs_render.c`**: meio texel no U/V de todo polígono com textura, como o PS1; a conta por quadrilátero saiu.
+  Textura de 15 bits a partir da página: não quebra mais na borda direita da VRAM e respeita a janela (E2). Sprite
+  espelhado (bits 12 e 13 do E1), que era ignorado.
+- **`ps1/gpu.c`** (software): cobertura medida no canto do ponto, meio texel e U ímpar no espelhado, como o PS1.
+
+**Conferido no PS2 real**: luta do Tekken 3 redesenhada com o kit antigo e com este (C22). Tempo de CPU por quadro: 3,92 ms antes,
+3,98 ms agora (média de 8 quadros de luta, 8 posições da pilha).
+
+- **`gsr_ler`**: travava no PS2 real com tamanho que não é múltiplo de 128 bytes e logo depois de um desenho grande (C23). O port do Yu-Gi-Oh usa essa rotina.
+
+## 0.59.0 — 24/12/2026 (PS1: testes do nugget no interpretador, BIOS, CD-ROM)
+
+Pedido do Guilherme ("estudar e fazer de tudo pra deixar os ports perfeitos"). Os testes do **nugget** (pcsx-redux/nugget,
+MIT, commit 2d2cab6), feitos para conferir emulador contra o console, rodam agora no PC dentro do interpretador, da BIOS e
+do hardware do kit. Corrigido só o que um jogo pode sentir. Causas e casos: `ERROS.md`, C21. Testado no PC,
+no PCSX2 e no PS2 real com Crash 1, 2 e 3 e Tekken 3: iguais ao kit que cada port usava (fim desta seção).
+
+- **`ps1/bios_libc.h`** (novo, usado pelo `bios_hle.c`): heap da BIOS (malloc, free, calloc, realloc, InitHeap), textos, memória,
+  números, `qsort`/`bsearch`/`lsearch`. Contagem negativa ou ponteiro nulo já não trava nem lê fora. Aceita ponteiro do scratchpad.
+- **`ps1/bios_hle.c`**: threads (OpenThread, CloseThread, ChangeThread), timers da BIOS (B0:02 a 06), heap do kernel, SetConf/GetConf;
+  EnableEvent descarta a entrega antiga; função do evento só no modo 1000h; SysDeqIntRP devolve o elemento retirado. O `printf`
+  da BIOS (A0:3F) sai no log só com `PORT_DIAG` ou `KIT_BIOS_AVISO`.
+- **`ps1/cdrom.c`**: a resposta continua legível depois do ack; comando dado durante uma busca responde antes do fim dela; leitura
+  no meio da busca cancela o aviso dela; repetir o mesmo Setloc + ReadN não adia o setor; o motor volta depois do Stop; BFRD ligado
+  antes da leitura; **disco com mais de 268.934 setores (603 MB) lido até o fim**.
+- **`ps1/interp.c`**: LWL/LWR também têm atraso de carga. **`ps1/io.c`**: o timer 2 parado não conta mais.
+  **`ps1/stubs.c`**: EnterCriticalSection desliga também o IM2; syscall 0 não faz nada em vez de parar o jogo.
+- **`ps1/testes/nugget/`**: `nugget_test.c`, `roda_nugget.py`, `faz_disco.py` e `nugget_falhas.txt` (as falhas aceitas, com o
+  motivo de cada uma). No modelo, `make nugget`; o `make test` roda junto se o nugget estiver compilado em `$(NUGGET)`.
+- **`ps1/testes/bios_libc_test.c`** e **`cd_resposta_test.c`**: os mesmos pontos sem precisar do nugget; entram no `make test`. O do CD inclui Pause, Stop, SeekL e ReadN novo com a leitura andando, com e sem INT1 à espera de ack.
+
+**Números**: 385 casos julgados, 210 passam, 175 ficam na lista aceita (87 deles são de `cdrom/commands`: argumento errado,
+faixas que o disco de teste não tem, tempo mecânico do drive). A velocidade do kit não mudou.
+
+**O que muda nos jogos**: nenhum defeito conhecido foi ligado a isto. Dos nossos discos, o Crash 3 usa o heap da BIOS. Os discos
+atuais têm até 268.934 setores, então a mudança de tamanho não os alcança.
+
+**Nos jogos (PS2 real, 24 e 25/12, antes e depois)**: Crash 3 28,6 e 28,6 quadros/s (abertura) e 26,9 e 26,9 (demonstrações); Crash 1
+25,4 e 25,4; Crash 2 28,0 e 28,0; luta do Tekken 3 46,1 e 46,3 passos/s. Nenhum aviso novo no log. Pause no meio da leitura
+aconteceu nos quatro; Stop e busca nova com a leitura andando, só no teste do PC. Falta ouvir música e fala, e gravar no memory
+card. Fotos: `_ESTUDO/estudos/kit059-nugget-jogos-2026-12-25`.
+
+## 0.58.0 — 24/12/2026 (PS1: atraso de carga)
+
+Vem do estudo da AntStation (24/12): os testes de instruções dela acharam dois lugares em que o kit não fazia o atraso de
+carga do PS1 (a instrução logo depois de um `lw`/`mfc2` ainda lê o valor velho). Detalhes: `ERROS.md`, C20.
+
+- **`ps1/interp.c`**: a cada 256 instruções o interpretador entregava a carga pendente uma instrução antes da hora. Agora
+  espera a próxima instrução sem carga pendente.
+- **`ps1/ferramentas/nativo.py`**: faz o atraso de carga nas rotinas nativas. O caso que não traduz sai com aviso.
+- **`ps1/ferramentas/transformar_gerado.py`**: `ATRASO` no `tools/jogo_transformar.py` do port, para o C do psxrecomp.
+- **`ps1/testes/nativo_test.c`**: o interpretador do teste também faz o atraso; com o `nativo.py` antigo o teste falha.
+
+**O que muda nos jogos**: Tekken 3, dois testes (ver C20). Crash 1, 2 e 3: o C das rotinas nativas sai igual byte a byte.
+No Crash 2 o `nativo.py` avisa de 4 pontos (`jr ra` logo depois de `lw ra`) e o `nativo_teste.py` acusa a região 0 por causa
+deles: ver C20, em aberto. Não testado no PS2 real.
+
+## 0.57.0 — 24/12/2026 (PS1: conferir rotina nativa, achar base de overlay e teste de boot de verdade)
+
+Pedido do Guilherme depois dos estudos de 24/12 (psx-recomp-skills, PCSX-Redux/OpenBIOS): "pode usar tudo que for
+necessario para nosso kit". Entrou o que cobre uma falta real do kit. Só ideias; nenhum código copiado.
+**Os jogos não mudam**: o código nativo gerado do Tekken 3 e do Crash 1 sai igual byte a byte; o do Crash 2 e do 3 só
+ganha as saídas de fim de faixa do C19 (3 e 2 linhas). Nada aqui foi rodado no PS2 real.
+
+**`ps1/ferramentas/nativo_teste.py`** (+ `ps1/testes/nativo_test.*`) — roda cada rotina de `nativas.txt` e
+`nativas_overlay.txt` contra a original do disco, com milhares de estados sorteados, e compara registradores, memória,
+GTE e chamadas. Diz a porcentagem de instruções exercitadas: o que não foi exercitado não foi conferido. Entra no
+`make test` do modelo.
+Tekken 3: 12 rotinas iguais (99 a 100% das instruções). Crash 2: 1 região, Crash 3: 3 regiões, iguais (99 a 100%). Com
+100 erros postos de propósito (`--prova 100`), achou 93; os 7 que passaram parecem trocas sem efeito, não conferidas
+uma a uma. Achou um erro do tradutor (`ERROS.md`, C19).
+
+**`ps1/ferramentas/achar_base.py`** — lê o `.bin` do disco, acha os arquivos com código e calcula o endereço de carga pelos
+destinos das chamadas. Diz "certa" ou "duvidosa". Conferido no SOTN (estágios, DRA, RIC e servos) e no overlay do Tekken 3.
+Arquivo com vários códigos juntos (WEAPON do SOTN) sai "duvidosa".
+
+**`tools/teste_boot.sh`** (modelo) + **`ferramentas/novo_port_ps1/conferir_boot.py`** — compila o ELF de diagnóstico, roda
+no PCSX2 e julga pelo log do jogo, não pela foto: `PASSA` (chegou ao estado pedido), `VIVO` (roda, sem estado para
+conferir) ou `FALHA` com o motivo. Num port gerado do zero com o disco do Yu-Gi-Oh FM, a foto dava "TELA: PASSA" com o
+jogo sem começar; este deu FALHA. Com um valor que o próprio jogo grava ao começar, deu PASSA; pedindo outro valor, não. O estado é uma palavra da RAM do jogo (`JOGO_DIAG_ESTADO` no `runtime/jogo.h`).
+
+**Corrigido** (`ERROS.md`, C19): região nativa com mais de uma faixa, endereço de carga fixo no `nativo.py`, endereço do
+Crash no diagnóstico do modelo, `--id` com número no gerador de port. **Registrado** (K15): entrega de setor XA diferente
+do psx-spx, sem defeito conhecido.
+
+**Ficou de fora**: funções de BIOS da OpenBIOS (nenhum jogo atual pede) e o analisador de WAV (a bancada não grava som).
+
+Testes: `make test` do port gerado do zero e `ferramentas/novo_port_ps1/testar_ferramentas.py`.
+
 ## 0.56.0 — 24/12/2026 (SNES: corrida lisa a 60 e mistura de cor com MMI)
 
 Pedido do Guilherme depois da varredura de 24/12 (`_ESTUDO/estudos/novidades-snes-2026-12-24.md`). Dois arquivos

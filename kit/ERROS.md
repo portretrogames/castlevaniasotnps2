@@ -17,15 +17,17 @@ o console.
 | K13 | `ferramentas/criador` (`criar.js`, `montar_criador.py`, `modelo.html`) | O criador leva **um ELF só**. O SOTN entrega o `sotn.elf` comprimido (3,3 MB, boot rápido do pendrive) e, ao lado, o `sotn_dados.elf` sem compressão (16,5 MB), de onde relê o `.data` dos overlays. O `nucleo.js` já aceita `extras`, mas o `criar.js` e a página não têm como passar um arquivo do port. | Proposta do SOTN (04/12): `--extra ARQ` no `criar.js` e no `montar_criador.py` (embutido como o ELF), indo para a pasta APPS e a raiz da ISO. Até lá o SOTN usa o ELF sem compressão sozinho (`ferramentas/ps2_criador.sh`): funciona, a página fica com 21 MB e o boot do pendrive é mais lento. |
 | K12 | `src/controle.c` (módulos X) | BIOS com `rom0:XSIO2MAN` e sem `rom0:XPADMAN`: o controle para em "XPADMAN falhou" (não dá para cair no `rom0:PADMAN` com o XSIO2MAN carregado). O RnRR antes usava um padman embutido como reserva. | Aberto, sem BIOS conhecida assim (03/12). Se aparecer: embutir o padman do PS2SDK como reserva só com `kit_controle_modulos_x`. |
 | K11 | `src/monitor.c` + `iop/rgmon` | Travamento intermitente (1 em ~10 no PS2 real, 03/12) logo depois de o `rgmon.irx` carregar: o EE não chega ao "monitor: ativo" e a tela fica no PS2LINK. | Aberto, intermitente: o laço de diagnóstico com marcas `printf` por passo rodou 10/10 sem travar (03/12) — não reproduziu. Se voltar, rodar com as marcas para ver o passo. |
-| K1 | `ps1/gs_render.c`, `ps1/gpu.c` | Pendências da extração (PLANO_KIT, etapa 2): leitura VRAM→CPU só pela sombra em RAM; render-to-texture em páginas de 4/8 bits; sprites espelhados (bits 12/13 do E1 ignorados no caminho do GS; o caminho em software trata); custo por polígono (RGBAQ repetido em cada vértice de polígono de cor única). | Aberto. O Tekken 3 não depende disso; outro jogo pode depender. |
+| K1 | `ps1/gs_render.c`, `ps1/gpu.c` | Pendências da extração (PLANO_KIT, etapa 2): leitura VRAM→CPU só pela sombra em RAM; render-to-texture em páginas de 4/8 bits; custo por polígono (RGBAQ repetido em cada vértice de polígono de cor única). | Aberto. O Tekken 3 não depende disso; outro jogo pode depender. |
 | K2 | `ps1/io.c` | O contador dos timers usa a diferença de ciclos em 32 bits (33,8688 MHz): dá a volta a cada 126,8 s. Um timer livre, com IRQ em modo repetir, que fique mais que isso sem ser reescrito pode receber uma rajada de até 64 IRQs e saltar de fase. | Aberto. O Tekken rearma o timer 2 todo quadro (não sente). Revisão da equipe, 01/12. |
 | K3 | `ps1/io.c` | Pulo de quadro do orçamento da GPU: decide pelo 1º comando do nó da OT e descarta o nó inteiro; um comando de estado (E1–E6) que venha depois de um desenho no mesmo nó se perde. | Aberto. Só age com o EE acima do orçamento. Revisão 01/12. |
 | K4 | `ps1/io.c` | Pulo do redesenho igual (dedup): uma lista curta (< 200 nós) entre duas listas grandes iguais não invalida a referência; a geração da VRAM é guardada depois da lista (transferência dentro da própria lista). | Aberto, sem efeito visto no Tekken. Revisão 01/12. |
-| K5 | `ps1/bios_hle.c` | `WaitEvent` de timer/VBlank sem tratador registrado (`SysEnqIntRP`/saída própria) nunca termina; ponteiros do jogo no scratchpad (0x1F800000) passados à BIOS (cartão, `GPU_cwp`) caem na RAM baixa pela máscara. | Aberto. O Tekken não chega lá. Revisão 01/12. |
+| K5 | `ps1/bios_hle.c` | `WaitEvent` de timer/VBlank sem tratador registrado (`SysEnqIntRP`/saída própria) nunca termina. | Aberto. O Tekken não chega lá. Revisão 01/12. A outra metade (ponteiro do scratchpad passado à BIOS caía na RAM baixa) foi corrigida na 0.59.0 (C21). |
+| K16 | `ps1/` (BIOS, timers, DMA, CD) | Diferenças do console achadas pelo nugget e deixadas como estão: tabelas do kernel, dispositivos e errno; fonte Kanji (Krom2RawAdd); syscall/instrução reservada para o port; timer 0 em dotclock fixo e sem hblank; bit 10 do modo dos timers; DPCR não segura o canal; restos de MADR/BCR/DICR; CD: INT5 para argumento errado, GetLocL depois da busca, busca além do disco, leitura em faixa de áudio, tempo mecânico encurtado, faixas de disco grande (só uma). | Aberto, sem jogo conhecido que dependa (24/12, host). Lista caso a caso com motivo: `ps1/testes/nugget/nugget_falhas.txt`. |
 | K6 | `ps1/mdec.c` | DMA1 cancelado deixa a saída pendente no MDEC; pedido maior que `SAIDA_MAX` perde macroblocos. | Aberto. Revisão 01/12. |
 | K7 | `ps1/cdrom.c` | Espera bloqueante (`fileXioWaitAsync(FXIO_WAIT)`) sem prazo: se o IOP parar de responder, o laço fica preso. | Aberto. Revisão 01/12. |
 | K8 | `iop/audsrv` | Desde o 0.3.4 até um bloco pode ficar retido na fila (toca silêncio até chegar o bloco inteiro): `audsrv_wait_audio` com tamanho perto da fila inteira pode não voltar. | Aberto. Tekken e SOTN não chamam `audsrv_wait_audio` (usam `audsrv_available`). Revisão 01/12. |
-| K14 | Crash 3 (código carregado do disco, interpretador) | Depois do "Novo jogo" a cena do quintal (Coco e o notebook) vai direto ao plano final e para: a fala toca até o fim, o CD fica ocioso, o laço principal roda, mas a cena não passa para a próxima (no mednafen dura ~42 s e segue). Já descartados: dados do CD, som/SPU2, tempo de busca, V48, load delay (0.31), IRQ da SPU, r0, GTE. | Contorno no port (V64, 0.32.0): som e CD parados por 8 s sem o jogador apertar nada → o port aperta triângulo/quadrado/bola/X (um por tentativa); o jogo pula a cena e chega à sala dos portais (testado no PS2, 19/12). Causa real em aberto. |
+| K14 | Crash 3 (código carregado do disco, interpretador) | Depois do "Novo jogo" a cena do quintal (Coco e o notebook) vai direto ao plano final e para: a fala toca até o fim, o CD fica ocioso, o laço principal roda, mas a cena não passa para a próxima (no mednafen dura ~42 s e segue). Já descartados: dados do CD, som/SPU2, tempo de busca, V48, load delay (0.31), IRQ da SPU, r0, GTE. | Contorno no port (V64, 0.32.0): som e CD parados por 8 s sem o jogador apertar nada → o port aperta triângulo/quadrado/bola/X (um por tentativa); o jogo pula a cena e chega à sala dos portais (testado no PS2, 19/12). **Causa (24/12): a cena só fecha a 30 quadros por segundo.** A câmera anda por quadro e o relógio dos objetos (root counter 2) em tempo real; com quadro lento a cena para, também no jogo original (repetido no PCSX-Redux: 12% a mais de relógio por quadro já basta). Correção: manter os 30 quadros. A V65 (relógio limitado por quadro) sozinha não basta: a 20 quadros a cena para mais adiante, no Aku Aku; o mais provável é a fala, que segue em tempo real (não provado). Manter o V64 como reserva. Nota: `_ESTUDO/estudos/k14-crash3-causa-2026-12-24.md`. |
+| K15 | `ps1/cdrom.c` (`ps2_cdrom_update`) | Entrega de setor XA diferente do PS1 (psx-spx): com o XA ligado, setor com o bit de áudio mas **sem** o de tempo real devia ir ao jogo como dado e não vai; com o XA desligado e o filtro ligado, setor de áudio em tempo real devia ser descartado e vai como dado. | Aberto, sem defeito conhecido (24/12, leitura do código). Mexer quando um jogo com XA mostrar o problema: muda o caminho da música e pede teste no console. |
 | K9 | `src/cartao.c` + cartão dos jogos | Cartão trocado no meio de uma gravação em etapas: o kit continua na mesma porta e pode gravar no cartão novo. | Aberto, raro. Vale para o Tekken e o SOTN. Revisão 01/12. |
 
 ### K-MEM1 (0.35.1, corrigido) — leitura da ROM da BIOS do PS1 (região) parava o jogo
@@ -87,6 +89,131 @@ o console.
 - **Armadilha:** para achar chamada da BIOS que falta, ELF de diagnóstico que imprime cada (tabela, número) a primeira vez.
 
 ## 2. Corrigidos
+
+### 28/12/2026 — C29: funções de matriz da camada Psy-Q mais lentas que o código recompilado (aberto; desde a 0.43.0)
+- **O quê**: `SetRotMatrix`, `SetLightMatrix`, `SetTransMatrix`, `MulMatrix`, `MulMatrix2`, `ApplyMatrix`, `ApplyRotMatrix`,
+  `ApplyRotMatrixLV`, `SquareRoot0`, `get_ce` e `RotTransPersN` gastam mais ciclos em C do que o original recompilado. O resultado é igual.
+- **Causa provável**: `gte_write_ctrl`/`gte_write_data` chamadas como função a cada registrador. A corrigir no kit ou tirar da lista.
+- **Tamanho**: 0,06 a 0,08 ms por passo da luta do Tekken 3. Medido no PCSX2, não no PS2.
+- Medida: `_ESTUDO/estudos/kit065-psyq-tekken3-2026-12-28/`.
+
+### 27/12/2026 — C28: o psyq_test reprovava função certa e não via triângulo de frente (0.65.0)
+- **O quê**: `mem2mem`, `ColorMatCol`, `gte_apply_matrixl` e `gte_apply_matrixll` nunca passavam, com qualquer código. As
+  `RotAverageNclip*` passariam sem que a parte de frente rodasse uma única vez.
+- **Causa**: entradas erradas em `psyq_entradas.h` (contagem negativa vira laço de 4 bilhões; números no lugar de ponteiros) e câmera
+  sorteada sem sentido, que joga todo vértice no canto da tela.
+- **Correção**: entradas refeitas; metade dos sorteios de números pequenos usa câmera de jogo; a pilha livre recebe lixo; ângulos perto
+  das trocas de quadrante, raízes de números de toda grandeza, matrizes com linhas da identidade. Testado em: host.
+- **Lição**: função que toda IA erra pode ser erro do teste. Conferir a entrada antes de culpar o modelo.
+
+### 27/12/2026 — C27: o psyq_test parava sozinho e não testava limites (0.64.0)
+- **O quê**: com as funções novas na lista, o teste do Tekken 3 abortava sem mensagem no `memset` original (escrita em 0x1F800400).
+- **Causa**: ponteiro no scratchpad com até 0x3FF bytes passava do fim dele (o comentário prometia 0x300). O erro já existia; dependia
+  da ordem dos sorteios.
+- **Correção**: tamanho limitado a 0x2FF. Junto: um em cada quatro números pequenos cai em volta de 0, 512 e 1024, retângulo com lado
+  256 e fator de escala 4096 (a `gte_scale_matrix` pula a coluna nesse caso, e isso nunca era testado). Testado em: host.
+
+### 27/12/2026 — C26: o psyq_test não experimentava os casos de borda do bcopy (0.63.0)
+- **O quê**: tirar a checagem de origem nula do `bcopy` passava nos 400 sorteios.
+- **Causa**: origem e destino vinham sempre de áreas separadas da RAM, nunca nulos nem sobrepostos; e, como o desvio da original pula
+  só código que roda nos outros sorteios, o aviso de instrução nunca executada não acusava.
+- **Correção**: funções `"qqn"` do `psyq_entradas.h` recebem nulo, sobreposição dos dois lados e scratchpad. O erro plantado agora é
+  pego. O `bcopy` do kit já estava certo. Testado em: host.
+
+### 27/12/2026 — C25: o psyq_test aprovava leitura de variável fixa errada (0.62.0)
+- **O quê**: a `gte_read_lc` de um modelo local passava nos 400 sorteios, mas devolvia em v0 a palavra 7 da matriz; a original
+  devolve a palavra 6. O endereço do Tekken 3, fixo no C, passava até no Yu-Gi-Oh, onde a variável é outra.
+- **Causa**: a variável vale zero no executável; ler a palavra ou o endereço errado dava zero do mesmo jeito.
+- **Correção**: o teste anota os endereços fixos que a original lê e sorteia o conteúdo deles, um sorteio sim, outro não (só nas funções
+  com linha em `psyq_entradas.h`). A função agora é reprovada nos dois jogos e não entrou no kit. Testado em: host.
+
+### 27/12/2026 — C24: o psyq_test aprovava função com erro (0.61.0)
+- **Endereço desalinhado passava:** o `fast_memory.h` arredonda o endereço, e um `lw` com deslocamento 14 no lugar de 12 dava o mesmo
+  resultado. Agora, no PC, o `psyq.c` para o teste quando isso acontece.
+- **Operando trocado passava:** com registradores de 32 bits sorteados a GTE satura quase sempre. Metade dos sorteios das funções com
+  linha em `psyq_entradas.h` usa números pequenos.
+- **Desvio nunca tomado não aparecia:** o teste avisa quantas instruções da original não rodaram (hoje: 7 do `ClearOTag`, o caminho do printf de depuração e de n = 0).
+- As 57 funções antigas seguem iguais às originais. Testado em: host.
+
+### 25/12/2026 — C23: a leitura do GS travava no PS2 real, por dois motivos (0.60.0)
+- **O quê**: `gsr_ler`/`gsr_ler_vram` com 8, 16, 56, 72, 120 ou 200 pontos de 16 bits numa linha: "leitura do GS travou".
+- **Causa**: o DMA do VIF1 ao contrário só entrega blocos de 8 qwords (128 bytes); o resto fica na FIFO. O PCSX2 não mostra.
+- **Correção**: o DMA leva os blocos inteiros e a CPU tira o resto da FIFO. No PS2 real, os 8 tamanhos do `repete_gpu.c` passam.
+- **Segundo motivo**: ler logo depois de um desenho grande travava com qualquer tamanho, e a leitura seguinte prendia o DMA para
+  sempre. `dmaKit_wait` volta com até 16 qwords ainda na FIFO do GIF; virar o BUSDIR nessa hora prende ali o pedido de leitura
+  (GIF_STAT mostrava 13 na fila). Agora espera o FINISH do CSR e a FIFO vazia. Achado no `texture-flip`, nos dois kits.
+- **Lição do tempo**: a primeira medida deu 1 ms a mais por quadro na 0.60.0. Era o cache de dados, não o desenho: o teste não
+  prendia a pilha nem os dados quentes como o port (`quente.h`). Arrumado, 3,92 ms contra 3,98 ms.
+
+### 25/12/2026 — C22: textura fora do lugar no GS (0.60.0, PCSX2 e PS2 real)
+- **Causa 1**: o kit supunha que o PS1 corta a fração do U/V. Ele soma meio texel antes: na foto da VRAM do console
+  (ps1-tests, `uv-interpolation`), quadrilátero de 8 pontos com U de 0 a 1 troca no ponto 4. Sem isso a textura de todo
+  polígono escalado ou girado saía até 1 texel fora. Contra o desenho em software com a regra do console, 8 quadros de
+  luta do Tekken 3: pior quadro com 36.660 pontos mais de 1 degrau diferentes (21% da tela) antes, 860 (0,5%) depois.
+- **Causa 2**: textura de 15 bits com U + largura >= 1024 passava dos 14 bits do registrador UV: o sprite virava faixas.
+- **Causa 3**: os bits de espelhar do E1 eram ignorados no GS (estava no K1). `texture-flip`: 197.632 pontos diferentes do PS1
+  antes, 0 depois.
+- **PS2 real** (8 quadros de luta do Tekken 3, contra o software com a regra do PS1): pior quadro com 37.173 pontos mais de
+  1 degrau diferentes (21% da tela) no kit antigo, 476 (0,3%) no novo. Contra as fotos do PS1
+  (`replay_gpu.sh ps1 --console`), antes e depois: `texture-flip` 197.632 e 0; `texture-overflow` 32.395 e 16.310;
+  `uv-interpolation` 25.086 e 9.489; os outros 8 testes iguais (`quad` já era 0).
+- **Por que ninguém viu**: os testes contra o console só rodavam no desenho em software, e a imagem errada parece certa.
+- **Prevenir**: mexeu em `gs_render.c` ou `gpu.c`, rodar `ps1/testes/replay/replay_gpu.sh ps1` e `confere`.
+- **Ainda diferente do PS1**: página de 15 bits lida além da coluna 1023 (lê 64 linhas abaixo); cópia VRAM->VRAM com
+  sobreposição (`vram-to-vram-overlap`); traçado das linhas (`lines`); cache da CLUT (`clut-cache`).
+
+### 24/12/2026 — C21: o que os testes do nugget acharam na camada PS1 (0.59.0; casos no host, jogos no PCSX2 e no PS2 real)
+- **CD, resposta perdida** (`ps1/cdrom.c`): reconhecer a interrupção apagava a resposta. Jogo que reconhece primeiro e lê depois
+  recebia zeros. No console ela fica até a próxima.
+- **CD, comando durante a busca**: o INT2 da busca saía antes do INT3 do comando novo, e o jogo recebia a resposta trocada.
+  Leitura no meio da busca (o caso do Destruction Derby Raw, segundo o teste) recebia um INT2 que no console não vem.
+- **CD, leitura repetida**: o mesmo Setloc + ReadN repetido antes do primeiro setor recomeçava a espera, sem fim.
+- **CD, disco maior que o do Tekken 3**: depois do setor 268.934 tudo era lido como zeros, sem erro. Pega jogo com disco de
+  mais de 603 MB. Agora vale o tamanho do arquivo, com uma faixa só na tabela.
+- **CD, outro comando durante a busca** (Pause, Stop, Init, Play, outra busca): o INT2 da busca não sai mais no lugar do
+  INT2 do comando novo. Este ponto veio da revisão, não de um teste gravado no console.
+- **CD, motor e BFRD**: depois do Stop o estado ficava com o motor parado mesmo lendo; BFRD ligado antes da leitura não entregava o setor.
+- **BIOS** (`ps1/bios_hle.c`, `ps1/bios_libc.h`): faltavam heap, `qsort`, `bsearch`, `strtok`, threads e timers; contagem negativa em
+  `memcpy`/`memset`/`bzero` prendia o jogo; ponteiro do scratchpad caía na RAM baixa (metade do K5).
+- **Interpretador** (`ps1/interp.c`): LWL/LWR gravavam sem o atraso de carga. Nos executáveis do Tekken 3 e de três Crash não há
+  código que leia o registrador logo depois (só dados parecidos com isso). `nativo.py` e o C do psxrecomp seguem sem esse atraso.
+- **Timer 2 parado** (`ps1/io.c`) continuava contando na leitura. **Seção crítica** (`ps1/stubs.c`) não mexia no IM2.
+- **Como repetir:** `ps1/testes/README.md`, parte do nugget. **Falta:** PCSX2 e PS2 com Tekken 3, Crash 1 a 3 e Yu-Gi-Oh.
+
+### 24/12/2026 — C20: atraso de carga do PS1 (0.58.0, PC e PCSX-Redux)
+- **Interpretador** (`ps1/interp.c`): o ponto de atender interrupção, a cada 256 instruções, chamava `ld_aplicar` e a instrução
+  seguinte já lia o valor novo. Nos 1.324 casos do teste da AntStation, 16 falhas a menos (68 para 52); as 52 que sobram são
+  LWL/LWR, já conhecidas. Nenhum defeito visível foi ligado a isto.
+- **Rotina nativa e código recompilado do Tekken 3** (80037500 e 8003772C, ordem dos polígonos de dupla face): o jogo testa t0
+  logo depois do `mfc2` que o carrega. O PS1 vê o valor velho, sempre 01000000 (conferido no disco original, no PCSX-Redux), e
+  soma o ajuste de profundidade; o port via o MAC0 e subtraía nos polígonos de costas.
+- Efeito na tela, medido no disco original com o mesmo quadro desenhado dos dois jeitos: 200 quadros de luta com polígonos nesse caso:
+  no máximo 123 pontos trocados de 176.640 (0,07%), quase sempre 11 ou menos ou nenhum, nas bordas de roupa e cabelo; 1 quadro
+  fora da conta (12.471 pontos, o chão todo: o quadro saiu em outro campo do vídeo, é tempo e não ordem).
+- **Crash 2, conferido em 24/12: não mexer.** 8003E8D4, 8003F980, 800415F8 e 80045894 são `jr ra` logo depois de `lw ra,100(v1)`
+  no slot de um `b`. No PS1 o ra velho é a volta do último `jal` do mesmo bloco: o salto repete esse trecho, que só tem cargas,
+  e na segunda passagem o ra já é o certo. O port volta direto; registradores e memória terminam iguais (leitura do código).
+  No jogo original (PCSX-Redux, 5 demonstrações, começo de Turtle Woods e sala dos portais) nenhum dos 4 rodou. O
+  `nativo_teste.py` segue acusando a região 0 do Crash 2 por esses pontos: é esperado.
+- **Medir velocidade pela bancada (host:) engana em jogo com música do disco**: o fread do `ps1/cdrom.c` para o jogo ~35 ms por bloco
+  de 75 KB; o Tekken 3 ficou a 85% e a 99,7% com `ps2_cdrom_sem_espera = 1`. Ligar essa opção no ELF de medida. No pendrive (fileXio)
+  a leitura em sequência já não espera.
+
+### 24/12/2026 — C19: tradutor de rotinas nativas (0.57.0, host)
+- **Região com mais de uma faixa caía na faixa seguinte** (`ps1/ferramentas/nativo.py`, `traduzir_regiao`): passar da última
+  instrução de uma faixa seguia para a primeira da próxima, em vez de sair para o despacho. Achado pelo teste novo no
+  Crash 3 (entrada em 8003A83C, slot de um desvio, que a linha `E` aceita como destino). Não há sinal de que o jogo passe
+  por ali: as faixas dos Crash acabam em desvio. Correção: saída explícita no fim de cada faixa.
+- **Endereço de carga fixo em 0x80010000** (`nativo.py`, `Rotina`): num jogo que carrega em outro lugar a tradução sairia de
+  outras instruções, sem aviso. Agora vale o do cabeçalho do EXE, e endereço fora do executável para com erro. Os quatro
+  jogos atuais carregam em 0x80010000: nada muda neles.
+- **Endereço do Crash no diagnóstico do modelo** (`modelos/port_ps1_recomp/runtime/main.c`): a linha `DIAG: fps` lia o contador
+  de VBlank em 800549F0, que é do Crash, em qualquer jogo. Saiu; entrou a palavra `JOGO_DIAG_ESTADO`.
+- **`--id` com número nas 4 primeiras letras** (`novo_port_ps1.sh`, `preencher_modelo.py`): um port novo "re2" ou "ff7" parava na
+  etapa do pacote ("iso_id no formato ABCD_000.01"). Agora o código da ISO usa só as letras do `--id`.
+- Achado que **não** é erro do kit, para o Tekken 3: em 80037500 e 8003772C o jogo testa o registrador logo depois do
+  `mfc2` que o carrega. No PS1 o teste ainda vê o valor velho (atraso de carga); o código recompilado e a rotina nativa
+  veem o novo. Pode mudar a ordem de alguns polígonos. Não conferido em imagem.
 
 ### 23/12/2026 — C18: o disco e o som paravam o jogo (0.55.0, PS2 real, Crash Collection)
 - **Leitura fora da sequência esperada na thread do jogo** (`ps1/cdrom.c`). Cada vez que o jogo mudava de lugar no
@@ -176,6 +303,15 @@ Detalhes de cada versão: `CHANGELOG.md`. Histórico anterior ao kit: catálogo 
   `ps2client dumpreg` responde. Correção: copiar o linkfile trocando `PROVIDE(_heap_size = -1)` por
   `_heap_size = 0x01ee8000 - _end` (o `-defsym` não vence o PROVIDE) e conferir com `nm`. A pilha padrão (128 KB no topo)
   continua em cima da área do PS2LINK e não deu problema no Skies até o quadro 5700. Vale só para teste por `host:`.
+
+- **Divisão inteira por zero para o jogo no EE** (Skies of Arcadia, 29/12, PCSX2; é do compilador, vale no console): o GCC põe um
+  `teq` depois de cada `div`, que vira exceção quando o divisor é zero. No PowerPC (GameCube) e em outras CPUs o jogo original
+  passa por isso sem parar e ninguém percebeu. Compile o código do jogo com `-mno-check-zero-division`; o resto (plataforma, kit) pode
+  ficar com o teste.
+
+- **Reserva de memória em pedaços grandes gasta mais com buraco do que com dado** (Skies of Arcadia, 29/12, PS2 real): cache de
+  texturas em pedaços de 8 KB com texturas de 17 KB; faltava trecho seguido com 0,5 MB livre e sete texturas eram refeitas a cada
+  passo (14 ms). Pedaço de 2 KB e juntar os buracos resolveu.
 
 - Memória do GS e da SPU2 vêm com lixo no console (o PCSX2 zera): zerar no início.
 - Arredondamento de UV em sprite no GS: amostrar no centro do texel.

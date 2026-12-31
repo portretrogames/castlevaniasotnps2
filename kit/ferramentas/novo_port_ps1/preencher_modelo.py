@@ -47,7 +47,8 @@ v = {
     "@CDDA@": (f'#define JOGO_CDDA_NOMES  JOGO_CDDA_REDUMP, "../" JOGO_CDDA_REDUMP, "{up}_2.BIN"'
                if cdda else "/* (sem faixa de áudio CD-DA neste disco) */"),
     "@NOME@": a.nome, "@TELA@": a.tela, "@UP@": up, "@LO@": lo, "@CAM@": up[0] + lo[1:],
-    "@ISO_ID@": (up[:4] + "XXXX")[:4] + "_001.01",
+    # 0.57.0: só letras (o criador recusa número aqui: um --id "re2" ou "ff7" parava no pacote)
+    "@ISO_ID@": (re.sub("[^A-Z]", "", up) + "XXXX")[:4] + "_001.01",
     "@PADVB@": ("0x%su   /* libpad: tratador do VBlank (achado pelos bytes do 80092D34 do Tekken 3) */" % padvb
                 if padvb else "0x00000000u   /* não achado: o io.c só não adianta as esperas */"),
     "@VWAIT@": vwait or "__nao_achado__",

@@ -43,6 +43,12 @@ veredito "TELA: PASSA" só diz que a tela não está preta. Ele também passa co
 (tela "Memory Card"): isso quer dizer que o ELF saiu (19/12: o teste do Yu-Gi-Oh FM deu PASSA assim, e os
 PASSA dos Crash em 18/12 eram a tela Apoie).
 
+**Chegou mesmo no jogo?** (kit 0.57) `bash tools/teste_boot.sh` compila o ELF de diagnóstico, roda no PCSX2 e julga pelo
+log: `BOOT: VIVO` = o jogo roda e troca de quadro; `BOOT: FALHA` diz o motivo. Para ter `BOOT: PASSA`, defina
+`JOGO_DIAG_ESTADO` no `runtime/jogo.h` (a palavra da RAM que muda entre abertura, título e menu; procure no jogo
+original, no DuckStation, comparando a RAM nesses momentos) e rode com os valores: `bash tools/teste_boot.sh --estado 1,3`.
+No console, o mesmo veredito sai do log do `rgforge console`: `conferir_boot.py <log> --estado 1,3`. A foto continua necessária.
+
 | sintoma no log/tela | causa provável | o que fazer |
 |---|---|---|
 | "função não achada 0x8xxxxxxx" | função chamada por ponteiro, sem semente | endereço em `<pasta>/sementes.txt`, `--etapa preparar` |
@@ -53,7 +59,7 @@ PASSA dos Crash em 18/12 eram a tela Apoie).
 | ponteiros 0x0F0F0F0F, salto para 0 | escrita no r0 no código gerado | V63 já está no modelo; conferir `grep 'cpu->gpr\[0\] = ' ../gerado/` |
 | cai ao trocar de fase, `$sp` estranho | jogo troca de pilha à mão | `--sem-v56 --refazer-modelo --etapa ps2` |
 | "VSync: timeout" | v_wait mais rápido que no PS1 | V48: VWAIT em `tools/jogo_transformar.py` |
-| trava em cena carregada do CD | código do overlay no interpretador | ver K14; perfil e região nativa (passo 4) |
+| cena com fala para no meio, com o jogo ainda rodando | jogo abaixo da velocidade original (código do overlay no interpretador, por exemplo): câmera por quadro e relógio em tempo real se separam | ver K14; medir os quadros da cena, perfil e região nativa (passo 4) até voltar à velocidade original |
 
 No **console** (sempre, o PCSX2 perdoa): `rgforge console <id>.elf --pasta --seg 75`. Memória do GS/SPU2
 vem com lixo, IRX desalinhado só falha lá (`ERROS.md` §3).
@@ -103,7 +109,11 @@ Confira pela FOTO (PCSX2 e bancada, ≥ 75 s): o "TELA: PASSA" do rgforge passa 
    `ps2_spu_sem_espera = 1` no começo do `main.c` (o modelo já liga). Sem elas a leitura fora da sequência e o
    pacote de som cheio param o jogo até o IOP responder. Para ver: `q=` baixo só nos blocos com `cd=` maior
    que zero, e `esp=` maior que zero, nas linhas `MEDIR: seg` do `medir.h` do Crash Collection.
-3. **Overlays** (código que o jogo carrega do CD): `tools/nativas_overlay.txt`, senão ficam no interpretador.
+   **Confira a tradução antes do console** (kit 0.57): o `make test` roda cada rotina das listas contra a original, com
+   milhares de estados sorteados. Leia a porcentagem: instrução não exercitada não foi conferida.
+3. **Overlays** (código que o jogo carrega do CD): `tools/nativas_overlay.txt`, senão ficam no interpretador. O endereço de
+   carga (kit 0.57): `python3 ../kit/ps1/ferramentas/achar_base.py <disco.bin>` lista os arquivos com código e a base de
+   cada um; pedaço sem nome de arquivo: `--lba <setor>`.
 4. **Tempo preso ao quadro**: se abaixo de 30/60 fps algo "corre na frente" (Crash 3, V65), prender o relógio
    do jogo ao quadro em `fim(s)` do `tools/jogo_transformar.py`.
 5. **Tela**: kit 0.33 já tem dois buffers com troca no VBlank real e 480 linhas (sem rasgo nem tremido).
@@ -120,6 +130,7 @@ Relatório do rg_psyq (`_ESTUDO/estudos/criacoes/rg_psyq`: `rg_psyq.py identific
 e depois, na pasta do port:
 `python3 ../kit/ps1/ferramentas/psyq_lista.py <EXE> <relatório.csv> -o tools/psyq.txt` — o `make test`
 confere cada função contra a original do disco (`psyq_test`).
+Função que o kit não tem e pesa no perfil: `psyq_ia.py` rascunha com a IA local (`kit/ps1/ferramentas/PSYQ_IA.md`).
 
 ## Melhorou um port? Volte com a melhoria para o modelo
 

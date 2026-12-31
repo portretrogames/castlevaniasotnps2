@@ -2290,6 +2290,25 @@ index 0000000..88c1ac3
 +    }
 +}
 +#endif // PS2_TRAPACAS
+diff --git a/src/pc/replay.c b/src/pc/replay.c
+index 2bbc607..06713bc 100644
+--- a/src/pc/replay.c
++++ b/src/pc/replay.c
+@@ -571,6 +571,14 @@ void Replay_Init(const struct InitGameParams* params) {
+             Psyz_VideoSetVsyncMode(PSYZ_VSYNC_LIMITLESS);
+         }
+     } else {
++#ifdef __ps2sdk__
++        // port PS2: só quando pedido. A gravação faz fflush a cada quadro: no
++        // pendrive o jogo ficava na fila atrás de qualquer outra leitura (a
++        // próxima sala, a música) e caía para 20 a 50 quadros/s.
++        if (!params->recordPath) {
++            return;
++        }
++#endif
+         // always record, useful for catching bugs
+         StartRecording(params);
+     }
 diff --git a/src/pc/sim_pc.c b/src/pc/sim_pc.c
 index dd93e75..f1212eb 100644
 --- a/src/pc/sim_pc.c

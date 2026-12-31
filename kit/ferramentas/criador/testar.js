@@ -168,6 +168,32 @@ if (typeof module !== 'undefined') module.exports = JogoCriador;`);
   const html = fs.readFileSync(path.join(TMP, 'Criar.html'), 'utf8');
   assert.ok(!html.includes('@@') && html.includes('const CriadorNucleo') && html.includes('JogoCriador'));
   console.log('montar_criador.py: ok');
+  assert.ok(!html.includes('id="elf-'), 'sem edições: um ELF só');
+
+  /* 7. edições (0.66.3): cfg de cada uma, criar.js --edicao e a página com os dois ELFs */
+  const CE = { ...CFG, edicoes: [{ id: 'en', nome: 'Inglês' }, { id: 'pt', nome: 'Português', iso_nome: 'Jogo PT', title_cfg: 'Jogo PT-BR' }] };
+  assert.strictEqual(N.cfgDaEdicao(CFG), CFG);
+  assert.strictEqual(N.cfgDaEdicao(CE).iso_nome, 'Jogo Teste');
+  assert.strictEqual(N.cfgDaEdicao(CE, 'pt').iso_nome, 'Jogo PT');
+  assert.strictEqual(N.cfgDaEdicao(CE, 'pt').pasta, CFG.pasta);
+  assert.throws(() => N.cfgDaEdicao(CE, 'xx'), /edição desconhecida/);
+  assert.throws(() => N.cfgDaEdicao(CFG, 'pt'), /edição desconhecida/);
+  const elf2 = elf.slice(); elf2[500] ^= 255;
+  fs.writeFileSync(path.join(dir, 'pt.elf'), elf2);
+  fs.writeFileSync(path.join(dir, 'ed.json'), JSON.stringify(CE));
+  execFileSync('node', [path.join(__dirname, 'criar.js'), '--config', path.join(dir, 'ed.json'), '--elf', path.join(dir, 'pt.elf'),
+    '--edicao', 'pt', '--destino', path.join(TMP, 'e1')]);
+  assert.match(fs.readFileSync(path.join(TMP, 'e1/APPS/JOGOTESTE/title.cfg'), 'utf8'), /Jogo PT-BR/);
+  const monta = (...mais) => execFileSync('python3', [path.join(__dirname, 'montar_criador.py'), '--config', path.join(dir, 'ed.json'),
+    '--jogo-js', path.join(dir, 'jogo.js'), '--elf', path.join(dir, 'jogo.elf'), '--versao', 'V1',
+    '--saida', path.join(TMP, 'CriarEd.html'), ...mais], { stdio: 'pipe' });
+  assert.throws(() => monta(), 'falta o ELF da edição');
+  assert.throws(() => monta('--edicao', 'xx=' + path.join(dir, 'pt.elf')), 'edição que não existe');
+  monta('--edicao', 'pt=' + path.join(dir, 'pt.elf'));
+  const h2 = fs.readFileSync(path.join(TMP, 'CriarEd.html'), 'utf8');
+  const dentro = (id) => Buffer.from(h2.match(new RegExp('<script id="' + id + '"[^>]*>([^<]*)<'))[1], 'base64');
+  assert.ok(!h2.includes('@@') && dentro('elf').equals(Buffer.from(elf)) && dentro('elf-pt').equals(Buffer.from(elf2)));
+  console.log('edições: ok');
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log('criador: testes OK');
 })().catch((e) => { console.error(e); process.exit(1); });

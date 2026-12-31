@@ -256,6 +256,20 @@ const CriadorNucleo = (() => {
     return new Blob([...partes, ...central, fim], { type: 'application/zip' });
   }
 
+  /* 0.66.3: edições do mesmo port (ex.: inglês e português), um ELF para cada. criador.json:
+     "edicoes": [{"id": "en", "nome": "Inglês"}, {"id": "pt", "nome": "...", "iso_nome": "...", "title_cfg": "..."}].
+     A primeira é a padrão (o --elf). cfgDaEdicao troca só os nomes que o jogador vê; pasta e iso_id são os mesmos. */
+  const DA_EDICAO = ['title_cfg', 'iso_nome', 'nome_arquivo'];
+  function cfgDaEdicao(cfg, id) {
+    const lista = cfg.edicoes || [];
+    if (!lista.length && !id) return cfg;
+    const e = id ? lista.find((x) => x.id === id) : lista[0];
+    if (!e) throw new Error('edição desconhecida: ' + id);
+    const r = { ...cfg };
+    for (const k of DA_EDICAO) if (e[k]) r[k] = e[k];
+    return conferirCfg(r);
+  }
+
   /* ------------------------------------------------------ o que gravar
      modo: 'app' (pasta APPS), 'iso' (ISO para o OPL) ou 'dois'.
      jogo: o resultado de JogoCriador.conferir: {arquivos: [{nome, pedaco | dados, crc?, naIso?}]}
@@ -324,7 +338,7 @@ const CriadorNucleo = (() => {
   const totalDaLista = (lista) => lista.reduce((s, a) => s + (a.blob ? a.blob.size : tamanhoDe(a)), 0);
 
   return { crc32, hex8, pedaco, blobDe, ler, crcPedaco, agora, conferirCfg, nomeSimples, titleCfg, systemCnf, pastaApp,
-           caminhoIso, CD_MAX, gerarIsoBlob, gerarZipBlob, arquivosParaGravar, zipDaLista, blobDoItem,
+           caminhoIso, CD_MAX, gerarIsoBlob, gerarZipBlob, arquivosParaGravar, cfgDaEdicao, zipDaLista, blobDoItem,
            totalDaLista };
 })();
 

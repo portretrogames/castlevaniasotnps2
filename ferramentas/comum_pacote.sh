@@ -56,4 +56,16 @@ versao_de() {
         sed 's/^SOTN-PS2 //' | sort -u | head -1
 }
 
+# "pt" ou "en": idioma do jogo no ELF sem compressão (o título "Familiares"/"Familiars" do menu, na
+# codificação 8x8 do jogo: ASCII - 0x20, fim 0xFF)
+idioma_de() {
+    python3 - "$1" <<'FIM'
+import sys
+e = open(sys.argv[1], "rb").read()
+c = lambda t: bytes(ord(x) - 0x20 for x in t) + b"\xff"
+pt, en = c("Familiares") in e, c("Familiars") in e
+print("pt" if pt and not en else "en" if en and not pt else "?")
+FIM
+}
+
 tirar_simbolos() { "$STRIP" -o "$2" "$1"; }

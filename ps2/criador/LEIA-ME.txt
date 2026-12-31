@@ -15,6 +15,11 @@ Pasta no pendrive (OPL, aba Aplicativos, ou wLaunchELF):
     disk1_2.bin     faixa 2 (áudio)
 
 ISO para o OPL (aba de jogos de CD): CD/SOTN_000.01.Castlevania SOTN (port nativo).iso
+(em português: CD/SOTN_000.01.Castlevania SOTN PT-BR (port nativo).iso)
+
+Edição em inglês ou em português do Brasil (beta): escolha no Criador. Para trocar,
+grave de novo com a outra edição na mesma pasta. O save é o mesmo nas duas.
+
 O jogo salva no memory card (mc0), como no PS1.
 
 Controles: os do PS1. Erros e sugestões: veja o site do port.

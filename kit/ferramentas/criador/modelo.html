@@ -29,6 +29,7 @@
   .modos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px}
   .modos label{display:block;border:1px solid var(--line);background:var(--panel2);padding:12px 14px;cursor:pointer}
   .modos label:has(input:checked){border-color:var(--gold);background:rgba(232,184,74,.08)}
+  .modos[hidden]{display:none}
   .modos b{display:block} .modos small{color:var(--mut)}
   .modos input{margin-right:8px;accent-color:var(--gold)}
   .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
@@ -73,7 +74,8 @@
 </section>
 
 <section class="passo inativo" id="p2">
-  <h2><b>2</b>Escolha o formato e grave</h2>
+  <h2><b>2</b>Escolha <span id="tituloEdicao" hidden>a edição e </span>o formato e grave</h2>
+  <div class="modos" id="edicoes" hidden></div>
   <div class="modos">
     <label><input type="radio" name="modo" value="app" checked><b>Aplicativo (pasta APPS)</b>
       <small>OPL, aba Aplicativos, ou o wLaunchELF. O jeito testado em todos os ports.</small></label>
@@ -101,14 +103,14 @@
 </section>
 
 <footer>
-  <p>Port @@VERSAO@@ · ELF <span title="SHA-256">@@ELF_SHA_CURTO@@</span><span id="site"></span></p>
+  <p>Port @@VERSAO@@ · ELF <span title="SHA-256" id="sha">@@ELF_SHA_CURTO@@</span><span id="site"></span></p>
   <p id="legal"></p>
 </footer>
 </div>
 
 <script id="elf" type="application/octet-stream">
 @@ELF_B64@@
-</script>
+</script><!--@@ELFS_EDICOES@@-->
 <script>
 /*@@NUCLEO@@*/
 </script>
@@ -119,12 +121,13 @@
 (() => {
   'use strict';
   const N = CriadorNucleo, J = JogoCriador;
-  const CFG = @@CFG_JSON@@;
+  const BASE = @@CFG_JSON@@;
+  let CFG = N.cfgDaEdicao(BASE), edicao = null;   /* 0.66.3: CFG = o da edição escolhida (null = a primeira) */
   const LEIA_ME = @@LEIAME_JSON@@;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
-  let conferido = null, elf = null, ocupado = false, url = null;
+  let conferido = null, elfs = {}, ocupado = false, url = null;
 
   /* textos do port (criador.json + jogo.js) */
   $('jogoTexto').innerHTML = J.textoEscolha || '';
@@ -138,15 +141,31 @@
     $('arquivos').disabled = sim;
     $('gravar').disabled = sim || !conferido;
     $('baixar').disabled = sim || !conferido;
-    document.querySelectorAll('input[name=modo]').forEach((r) => { r.disabled = sim; });
+    document.querySelectorAll('input[name=modo], input[name=edicao]').forEach((r) => { r.disabled = sim; });
     $('solta').style.opacity = sim ? '.5' : '';
   }
   function elfBytes() {
-    if (elf) return elf;
-    const b = atob($('elf').textContent.replace(/\s+/g, ''));
-    elf = new Uint8Array(b.length);
+    const id = edicao ? 'elf-' + edicao : 'elf';
+    if (elfs[id]) return elfs[id];
+    const b = atob($(id).textContent.replace(/\s+/g, ''));
+    const elf = new Uint8Array(b.length);
     for (let i = 0; i < b.length; i++) elf[i] = b.charCodeAt(i);
+    elfs = { [id]: elf };   /* só a escolhida fica na memória */
     return elf;
+  }
+  /* 0.66.3: edições do criador.json (a primeira é o ELF principal da página) */
+  const EDICOES = BASE.edicoes || [], SHA = $('sha').textContent;
+  function trocaEdicao(id) {
+    edicao = id === EDICOES[0].id ? null : id;
+    CFG = N.cfgDaEdicao(BASE, id);
+    $('sha').textContent = edicao ? $('elf-' + edicao).dataset.sha : SHA;
+    caixa('msg2', ''); mostraEspaco(); ativa('p3', false);
+  }
+  if (EDICOES.length > 1) {
+    $('edicoes').innerHTML = EDICOES.map((e, i) => `<label><input type="radio" name="edicao" value="${esc(e.id)}"${i ? '' : ' checked'}><b>${esc(e.nome)}</b>` +
+      (e.descricao ? `<small>${esc(e.descricao)}</small>` : '') + '</label>').join('');
+    $('edicoes').hidden = false; $('tituloEdicao').hidden = false;
+    document.querySelectorAll('input[name=edicao]').forEach((r) => r.addEventListener('change', () => trocaEdicao(r.value)));
   }
   function barra(id, f) { const b = $(id); b.style.display = f === null ? 'none' : 'block'; if (f !== null) b.firstElementChild.style.width = (f * 100).toFixed(1) + '%'; }
   function caixa(id, html, erro) { $(id).innerHTML = html ? `<div class="caixa${erro ? ' err' : ''}">${html}</div>` : ''; }
@@ -273,12 +292,13 @@
   ['dragleave', 'drop'].forEach((t) => solta.addEventListener(t, (e) => { e.preventDefault(); solta.classList.remove('sobre'); }));
   solta.addEventListener('drop', (e) => escolher(e.dataTransfer.files));
   document.querySelectorAll('input[name=modo]').forEach((r) => r.addEventListener('change', () => { mostraEspaco(); ativa('p3', false); }));
+  { const r = document.querySelector('input[name=edicao]:checked'); if (r) trocaEdicao(r.value); }   /* o navegador pode lembrar a escolha */
   setOcupado(false);
   if ('showDirectoryPicker' in window) { $('gravar').hidden = false; $('dicaGravar').hidden = false; }
   else $('semGravar').hidden = false;
   $('gravar').addEventListener('click', gravar);
   $('baixar').addEventListener('click', baixar);
-  window.__criador = { escolher, lista: () => lista(conferido), estado: () => conferido, cfg: CFG };
+  window.__criador = { escolher, lista: () => lista(conferido), estado: () => conferido, get cfg() { return CFG; } };
 })();
 </script>
 </body>

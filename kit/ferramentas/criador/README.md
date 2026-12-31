@@ -43,6 +43,11 @@ ID que o OPL mostra; um por port, nunca o ID do jogo original), `iso_nome`. Opci
 `nome_arquivo`, `iso_volume`, `iso_vmode` (`NTSC`), `iso_ordem` (0.24.0: lista de nomes cujos dados vão primeiro no
 disco, nessa ordem, ex. `["TEKN_003.01", "TEKKEN3.BIN"]`; a pasta da ISO continua em ordem de nome), `leia_me`, `site`, `issues`, `aviso_legal`.
 
+**Edições (0.66.3, opcional):** o mesmo port com mais de um ELF (ex.: inglês e português). No `criador.json`:
+`"edicoes": [{"id": "en", "nome": "Inglês", "descricao": "..."}, {"id": "pt", "nome": "Português", "iso_nome": "...", "title_cfg": "..."}]`.
+A primeira é a do `--elf`; as outras vão em `montar_criador.py --edicao pt=jogo_pt.elf` e a página mostra a escolha no passo 2.
+No PC: `criar.js --edicao pt --elf jogo_pt.elf`. Pasta, `iso_id` e save são os mesmos. Cada ELF soma ao tamanho do HTML.
+
 **`jogo.js`** — define `JogoCriador` (e `module.exports` para o Node) com:
 
 - `conferir(arquivos, progresso)` → `{arquivos: [{nome, pedaco | dados, crc, naIso?}], itens: [{classe: 'ok'|'warn', html}]}`.

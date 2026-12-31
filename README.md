@@ -22,7 +22,11 @@ OPL (pasta `APPS` ou ISO) e pelo wLaunchELF.
 
 Tela AJUSTES no começo (kit): 240p ou 480p, 4:3 ou 16:9 (faixas pretas, no 480p), idioma das
 telas e trapaças; modo novo pergunta "a imagem apareceu?" e tudo fica em `AJUSTES.TXT` (na ISO, no
-Memory Card). Ainda falta a tradução para o português do Brasil.
+Memory Card).
+
+Em português do Brasil (beta): menus, itens, descrições, inimigos, loja e falas. Escolha a edição no
+Criador ou baixe o pacote `PT-BR` nas Releases; o save é o mesmo do inglês. Como funciona:
+[docs/TRADUCAO.md](docs/TRADUCAO.md).
 
 ## Como compilar
 

@@ -33,11 +33,35 @@ def json_no_script(valor):
     return json.dumps(valor, ensure_ascii=False).replace("</", "<\\/").replace("@", "\\u0040")
 
 
+def ler_elf(caminho):
+    elf = Path(caminho).read_bytes()
+    if elf[:4] != b"\x7fELF":
+        raise SystemExit(f"{caminho} não é um ELF")
+    b64 = base64.b64encode(elf).decode()
+    return hashlib.sha256(elf).hexdigest(), "\n".join(b64[i:i + 120] for i in range(0, len(b64), 120))
+
+
+def conferir_edicoes(config, edicoes, dadas):
+    """Uma edição do criador.json para cada --edicao ID=ELF (a primeira é a do --elf). Devolve [(id, elf)]."""
+    for e in edicoes:
+        if not re.fullmatch(r"[a-z0-9]{1,12}", e.get("id") or "") or not e.get("nome"):
+            raise SystemExit(f"{config}: cada edição precisa de 'id' (a-z, 0-9) e 'nome'")
+        if re.search(r'[\\/:*?"<>|\x00-\x1f]', e.get("iso_nome") or ""):
+            raise SystemExit(f"{config}: iso_nome da edição com letra que o FAT32 não aceita")
+    ids = [e["id"] for e in edicoes]
+    pares = [d.partition("=")[::2] for d in dadas]
+    if len(set(ids)) != len(ids) or sorted(p[0] for p in pares) != sorted(ids[1:]):
+        raise SystemExit(f"{config}: as edições são {ids or 'nenhuma'}; passe um --edicao ID=ELF para cada uma depois da primeira")
+    return pares
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config", required=True)
     ap.add_argument("--jogo-js", required=True)
     ap.add_argument("--elf", required=True)
+    ap.add_argument("--edicao", action="append", default=[], metavar="ID=ELF",
+                    help="ELF de cada edição do criador.json além da primeira, que é o --elf (0.66.3)")
     ap.add_argument("--leia-me", help="LEIA-ME.txt que vai na pasta APPS (opcional)")
     ap.add_argument("--versao", required=True, help="versão mostrada (ex.: V62)")
     ap.add_argument("--saida", required=True)
@@ -58,12 +82,13 @@ def main():
         if n is not None and (n in (".", "..") or len(n) > 120 or re.search(r'[\\/:*?"<>|\x00-\x1f]', n)
                               or n != n.strip() or n.endswith(".")):
             raise SystemExit(f"{a.config}: '{k}' não é um nome de arquivo simples")
-    elf = Path(a.elf).read_bytes()
-    if elf[:4] != b"\x7fELF":
-        raise SystemExit(f"{a.elf} não é um ELF")
-    sha = hashlib.sha256(elf).hexdigest()
-    b64 = base64.b64encode(elf).decode()
-    b64 = "\n".join(b64[i:i + 120] for i in range(0, len(b64), 120))
+    sha, b64 = ler_elf(a.elf)
+    elfs = conferir_edicoes(a.config, cfg.get("edicoes") or [], a.edicao)
+    # os ELFs das outras edições vão em <script> próprios, decodificados só quando escolhidos
+    extras = ""
+    for ident, caminho in elfs:
+        s, b = ler_elf(caminho)
+        extras += f'\n<script id="elf-{ident}" data-sha="{s[:16]}" type="application/octet-stream">\n{b}\n</script>'
     leia = Path(a.leia_me).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n") if a.leia_me else ""
     jogo = js_seguro(a.jogo_js, Path(a.jogo_js).read_text(encoding="utf-8"))
     if "JogoCriador" not in jogo:
@@ -76,6 +101,7 @@ def main():
         "@@CFG_JSON@@": json_no_script(cfg),
         "@@LEIAME_JSON@@": json_no_script(leia),
         "@@ELF_B64@@": b64,
+        "<!--@@ELFS_EDICOES@@-->": extras,
         "@@ELF_SHA_CURTO@@": sha[:16],
         "@@VERSAO@@": a.versao.replace("&", "&amp;").replace("<", "&lt;"),
         "@@TITULO@@": cfg["titulo"].replace("&", "&amp;").replace("<", "&lt;"),

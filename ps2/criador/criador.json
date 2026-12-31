@@ -7,6 +7,11 @@
   "iso_id": "SOTN_000.01",
   "iso_nome": "Castlevania SOTN (port nativo)",
   "iso_volume": "SOTN_PS2",
+  "edicoes": [
+    { "id": "en", "nome": "Inglês", "descricao": "O jogo como no disco americano." },
+    { "id": "pt", "nome": "Português do Brasil (beta)", "descricao": "Menus, itens, descrições, falas e loja em português. O save é o mesmo.",
+      "title_cfg": "Castlevania SOTN PT-BR (port nativo)", "iso_nome": "Castlevania SOTN PT-BR (port nativo)" }
+  ],
   "leia_me": "LEIA-ME.txt",
   "aviso_legal": "Castlevania: Symphony of the Night © Konami. Este arquivo não contém o jogo: ele usa a sua cópia. Projeto de fãs, gratuito, sem ligação com a Konami. Feito sobre o sotn-decomp (AGPL-3.0)."
 }

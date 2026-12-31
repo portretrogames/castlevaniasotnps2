@@ -1,5 +1,12 @@
 # Changelog — ps2-port-kit
 
+## 0.66.3 — 31/12/2026 (criador com mais de uma edição do port)
+
+Pedido do Guilherme: o criador do SOTN oferecer inglês ou português.
+
+- **`ferramentas/criador/`**: `"edicoes"` no `criador.json`, `montar_criador.py --edicao ID=ELF` e `criar.js --edicao ID`. A página ganha a
+  escolha no passo 2. Sem `edicoes`, nada muda na página dos outros ports. Só ferramenta de PC: não muda nada no ELF.
+
 ## 0.66.2 — 30/12/2026 (psyq_ia.py fala com o Mistral 5 Nano)
 
 Pedido do Guilherme: Mistral local na equipe, como nova tentativa nas funções difíceis.

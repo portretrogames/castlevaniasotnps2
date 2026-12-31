@@ -54,8 +54,10 @@ Fora daí: as falas dos overlays ainda em assembly (bo2, bo6, rbo2, rbo6) saem d
 
 ## Como está (07/12/2026)
 
-`TRADUCAO=1 bash ferramentas/ps2_compilar.sh` faz o jogo em português; sem isso, inglês (o build normal e
-os pacotes continuam em inglês até a tradução ser revisada).
+`TRADUCAO=1 bash ferramentas/ps2_compilar.sh` faz o jogo em português; sem isso, inglês. Desde a V200
+(31/12/2026) a edição em português é publicada como beta: o `ps2_release.sh` monta o pacote `_PT-BR.zip` e o
+criador deixa escolher a edição (`ps2/criador/criador.json`, "edicoes"). `ferramentas/traducao/prova_elf.py`
+confere que o ELF em português não leva gráfico do jogo.
 
 - **`ps2/traducao/pt-br/textos.tsv`** (~1.150 textos, `inglês<TAB>português`): tudo que está no C — status,
   menus, Sistema, armas/armaduras/acessórios com descrição, bestiário com descrição, relíquias, magias,

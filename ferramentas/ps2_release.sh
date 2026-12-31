@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Monta os arquivos de uma release do GitHub (nunca o jogo):
 #   RetroGames_CastlevaniaSOTN_PS2_<V>.zip            para jogar (APPS/SOTN sem o disco + licenças)
+#   RetroGames_CastlevaniaSOTN_PS2_<V>_PT-BR.zip      o mesmo, em português (TRADUCAO=1)
 #   RetroGames_CastlevaniaSOTN_PS2_<V>_depuracao.zip  sotn_log.elf (grava o log para reportar erro)
-#   Criar_CastlevaniaSOTN_PS2.html                    o criador (monta pasta e/ou ISO no navegador)
+#   Criar_CastlevaniaSOTN_PS2.html                    o criador (pasta e/ou ISO, em inglês ou português)
 #
 # Uso: bash ferramentas/ps2_release.sh [--publicar]
 #   saída: ../RELEASE/<V>/  (fora do git)
-#   --publicar: cria a release <V> no GitHub (pré-lançamento) com os três arquivos, depois de
+#   --publicar: cria a release <V> no GitHub (pré-lançamento) com os quatro arquivos, depois de
 #               conferir que a main está enviada; o site pega o criador sozinho (pages.yml).
 # A versão é a do build (V<nº de commits>): rode com tudo commitado (sem "+").
 set -euo pipefail
@@ -25,20 +26,28 @@ fi
 
 TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
-compilar_limpo 0 "$TMPD/jogo.log" || exit 1
-compilar_limpo 1 "$TMPD/log.log" || exit 1
-for e in "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
+compilar_limpo 0 "$TMPD/pt.log" TRADUCAO=1 || exit 1
+cp "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_pt.elf"
+compilar_limpo 0 "$TMPD/jogo.log" TRADUCAO=0 || exit 1
+compilar_limpo 1 "$TMPD/log.log" TRADUCAO=0 || exit 1
+[ "$(idioma_de "$AQUI/ps2/teste/sotn_pt.elf")$(idioma_de "$AQUI/ps2/teste/sotn.elf")" = pten ] ||
+    { echo "ERRO: idioma trocado em ps2/teste/sotn_pt.elf ou sotn.elf"; exit 1; }
+# a edição em português não pode levar gráfico do jogo (as imagens são montadas no PS2 com o disco do jogador)
+python3 "$AQUI/ferramentas/traducao/prova_elf.py" "$AQUI/ps2/teste/sotn_pt.elf" || { echo "ERRO: gráfico do jogo no ELF em português"; exit 1; }
+for e in "$AQUI/ps2/teste/sotn_pt.elf" "$AQUI/ps2/teste/sotn.elf" "$AQUI/ps2/teste/sotn_log.elf"; do
     if elf_de_teste "$e"; then echo "ERRO: $(basename "$e") é de teste"; exit 1; fi
 done
 VCOMPLETA=$(versao_de "$AQUI/ps2/teste/sotn.elf")
 V="${VCOMPLETA%% *}"
 [[ "$V" =~ ^V[0-9]+$ ]] || { echo "ERRO: versão estranha: '$VCOMPLETA'"; exit 1; }
-[ "$(versao_de "$AQUI/ps2/teste/sotn_log.elf")" = "$VCOMPLETA" ] || { echo "ERRO: versões diferentes"; exit 1; }
+for e in sotn_log sotn_pt; do
+    [ "$(versao_de "$AQUI/ps2/teste/$e.elf")" = "$VCOMPLETA" ] || { echo "ERRO: versões diferentes ($e.elf)"; exit 1; }
+done
 
 # monta em $TMPD/saida e só no fim troca a pasta da versão (falha no meio não apaga a anterior)
 FINAL="$RAIZ/RELEASE/$V"
 OUT="$TMPD/saida"
-J="$TMPD/jogar" D="$TMPD/depuracao"
+J="$TMPD/jogar" JP="$TMPD/jogar_pt" D="$TMPD/depuracao"
 mkdir -p "$OUT" "$J/APPS/SOTN" "$J/Licencas" "$D/APPS/SOTN"
 
 # --- pacote para jogar
@@ -99,6 +108,27 @@ cp "$AQUI"/ps2/licencas/*.txt "$J/Licencas/"
 cp "$AQUI/THIRD-PARTY-NOTICES.txt" "$J/"
 (cd "$J" && zip -qr9X "$OUT/RetroGames_CastlevaniaSOTN_PS2_${V}.zip" APPS Licencas THIRD-PARTY-NOTICES.txt)
 
+# --- o mesmo pacote em português: só mudam os ELFs, o nome no OPL e o aviso no LEIA-ME
+cp -r "$J" "$JP"
+bash "$AQUI/kit/ferramentas/comprimir_elf.sh" "$AQUI/ps2/teste/sotn_pt.elf" "$JP/APPS/SOTN/sotn.elf"
+tirar_simbolos "$AQUI/ps2/teste/sotn_pt.elf" "$JP/APPS/SOTN/sotn_dados.elf"
+printf 'title=Castlevania SOTN PT-BR (port nativo)\nboot=sotn.elf\n' > "$JP/APPS/SOTN/title.cfg"
+printf '%s PT-BR\n' "$VCOMPLETA" > "$JP/APPS/SOTN/VERSAO.txt"
+python3 - "$JP/APPS/SOTN/LEIA-ME.txt" <<'FIM'
+import sys
+p = sys.argv[1]
+t = open(p, encoding="utf-8").read()
+a = "O jogo roda nativo no PS2"
+assert t.count(a) == 1
+t = t.replace(a, """EDIÇÃO EM PORTUGUÊS (PT-BR), BETA: menus, itens, descrições, falas e loja
+traduzidos. Quem já tem a pasta APPS/SOTN com o disco: troque o sotn.elf e o
+sotn_dados.elf por estes, os dois juntos. O save é o mesmo nas duas edições.
+
+""" + a)
+open(p, "w", encoding="utf-8").write(t)
+FIM
+(cd "$JP" && zip -qr9X "$OUT/RetroGames_CastlevaniaSOTN_PS2_${V}_PT-BR.zip" APPS Licencas THIRD-PARTY-NOTICES.txt)
+
 # --- pacote de depuração
 cp "$AQUI/ps2/teste/sotn_log.elf" "$D/APPS/SOTN/sotn_log.elf"   # com símbolos (log de exceção)
 cat > "$D/APPS/SOTN/LEIA-ME-DEPURACAO.txt" <<FIM
@@ -112,7 +142,7 @@ https://github.com/portretrogames/castlevaniasotnps2/issues/new?template=erro.ym
 FIM
 (cd "$D" && zip -qr9X "$OUT/RetroGames_CastlevaniaSOTN_PS2_${V}_depuracao.zip" APPS)
 
-# --- criador (com o sotn.elf normal que acabou de ser compilado)
+# --- criador (com o sotn.elf e o sotn_pt.elf que acabaram de ser compilados)
 bash "$AQUI/ferramentas/ps2_criador.sh" --sem-compilar > "$TMPD/criador.log" 2>&1 ||
     { tail -15 "$TMPD/criador.log"; echo "ERRO no criador"; exit 1; }
 cp "$RAIZ/ELF OU ISO TESTE/CRIADOR/Criar_CastlevaniaSOTN_PS2.html" "$OUT/"

@@ -5,6 +5,7 @@
  *   node kit/ferramentas/criador/criar.js --config ps2/criador/criador.json --elf tekken3.elf \
  *        [--leia-me pacote/LEIA-ME.txt] [--modo app|iso|dois] --destino "../ELF OU ISO TESTE" \
  *        [--jogo-js ps2/criador/jogo.js ARQUIVOS_DO_JOGO...] [--data 2026-12-03T12:00:00-03:00]
+ *        [--edicao pt]   (0.66.3: uma das "edicoes" do criador.json; o --elf tem de ser o dela)
  *
  * Sem --jogo-js (e sem arquivos): só o pacote do port (APPS/<PASTA> com ELF, title.cfg, LEIA-ME), o que
  * vai no GitHub. Com o jogo: a pasta APPS completa, a ISO para o OPL (CD/ ou DVD/) ou os dois, como a
@@ -32,6 +33,7 @@ function args(v) {
     else if (k === '--destino') a.destino = valor();
     else if (k === '--jogo-js') a.jogoJs = valor();
     else if (k === '--data') a.data = valor();
+    else if (k === '--edicao') a.edicao = valor();
     else if (k === '-h' || k === '--help') a.ajuda = true;
     else if (k.startsWith('--')) throw new Error('opção desconhecida: ' + k);
     else a.arquivos.push(k);
@@ -64,10 +66,10 @@ async function main() {
   const a = args(process.argv.slice(2));
   if (a.ajuda || !a.config || !a.elf || !a.destino) {
     console.log('uso: criar.js --config criador.json --elf jogo.elf --destino PASTA [--leia-me LEIA-ME.txt]\n' +
-                '                [--modo app|iso|dois] [--jogo-js jogo.js ARQUIVOS...] [--data ISO8601]');
+                '                [--modo app|iso|dois] [--jogo-js jogo.js ARQUIVOS...] [--data ISO8601] [--edicao ID]');
     return a.ajuda ? 0 : 1;
   }
-  const cfg = N.conferirCfg(JSON.parse(fs.readFileSync(a.config, 'utf8')));
+  const cfg = N.cfgDaEdicao(N.conferirCfg(JSON.parse(fs.readFileSync(a.config, 'utf8'))), a.edicao);
   const elf = new Uint8Array(fs.readFileSync(a.elf));
   const leiaMe = a.leiaMe ? fs.readFileSync(a.leiaMe, 'utf8').replace(/\r\n/g, '\n').replace(/\n/g, '\r\n') : '';
   let jogo = null;
